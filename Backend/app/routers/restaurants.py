@@ -1,0 +1,134 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db
+from app.models.restaurant_model import Restaurant
+from app.models.user_model import User
+from app.schemas.restaurant_schema import (
+    RestaurantCreate,
+    RestaurantUpdate,
+    RestaurantResponse,
+    RestaurantPublic
+)
+from app.core.security import require_employee
+
+router = APIRouter(prefix="/restaurants", tags=["Restaurants"])
+
+
+# =========================
+# CREATE RESTAURANT
+# =========================
+@router.post("", response_model=RestaurantResponse)
+def create_restaurant(
+    restaurant: RestaurantCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_employee)
+):
+    new_restaurant = Restaurant(
+        **restaurant.dict(),
+        owner_id=current_user.id
+    )
+
+    db.add(new_restaurant)
+    db.commit()
+    db.refresh(new_restaurant)
+
+    return new_restaurant
+
+
+# =========================
+# GET MY RESTAURANTS
+# =========================
+@router.get("", response_model=list[RestaurantResponse])
+def get_restaurants(
+    db: Session = Depends(get_db),
+    current_user = Depends(require_employee)
+):
+    # Si el usuario tiene un restaurant_id directo (Empleado o Usuario vinculado)
+    if hasattr(current_user, "restaurant_id") and current_user.restaurant_id:
+        restaurant = db.query(Restaurant).filter(Restaurant.id == current_user.restaurant_id).first()
+        return [restaurant] if restaurant else []
+    
+    # Si es un dueño (User) con múltiples restaurantes
+    return db.query(Restaurant).filter(
+        Restaurant.owner_id == current_user.id
+    ).all()
+
+
+# =========================
+# GET RESTAURANT BY ID
+# =========================
+@router.get("/{restaurant_id}", response_model=RestaurantResponse)
+def get_restaurant(
+    restaurant_id: int,
+    db: Session = Depends(get_db),
+    current_user = Depends(require_employee)
+):
+    # Verificamos si el usuario tiene permiso sobre este restaurante específico
+    is_staff_of_this = hasattr(current_user, "restaurant_id") and current_user.restaurant_id == restaurant_id
+    is_owner_of_this = False
+    
+    restaurant = db.query(Restaurant).filter(Restaurant.id == restaurant_id).first()
+    if not restaurant:
+        raise HTTPException(status_code=404, detail="Restaurant not found")
+        
+    if hasattr(current_user, "id") and restaurant.owner_id == current_user.id:
+        is_owner_of_this = True
+
+    if not (is_staff_of_this or is_owner_of_this):
+        raise HTTPException(status_code=403, detail="No tienes permiso para ver este restaurante")
+
+    return restaurant
+
+
+# =========================
+# UPDATE RESTAURANT
+# =========================
+@router.put("/{restaurant_id}", response_model=RestaurantResponse)
+def update_restaurant(
+    restaurant_id: int,
+    restaurant_data: RestaurantUpdate,
+    db: Session = Depends(get_db),
+    current_user = Depends(require_employee)
+):
+    # Solo el dueño o un admin pueden actualizar el restaurante
+    restaurant = db.query(Restaurant).filter(Restaurant.id == restaurant_id).first()
+    
+    if not restaurant:
+        raise HTTPException(status_code=404, detail="Restaurant not found")
+
+    is_owner = hasattr(current_user, "id") and restaurant.owner_id == current_user.id
+    is_admin = getattr(current_user, "role", "").lower() in ["admin", "administrador"]
+
+    if not (is_owner or is_admin):
+        raise HTTPException(status_code=403, detail="Solo el dueño o un administrador pueden actualizar el restaurante")
+
+    update_data = restaurant_data.dict(exclude_unset=True)
+
+    if not update_data:
+        raise HTTPException(
+            status_code=400,
+            detail="No se enviaron campos para actualizar"
+        )
+
+    for field, value in update_data.items():
+        setattr(restaurant, field, value)
+
+    db.commit()
+    db.refresh(restaurant)
+
+    return restaurant
+
+
+@router.get("/public/{restaurant_id}", response_model=RestaurantPublic)
+def get_restaurant_public(
+    restaurant_id: int,
+    db: Session = Depends(get_db)
+):
+    print(f"DEBUG: Buscando restaurante público ID {restaurant_id}")
+    restaurant = db.query(Restaurant).filter(Restaurant.id == restaurant_id).first()
+    if not restaurant:
+        print(f"DEBUG: Restaurante {restaurant_id} NO ENCONTRADO")
+        raise HTTPException(status_code=404, detail="Restaurant not found")
+    print(f"DEBUG: Restaurante {restaurant_id} encontrado exitosamente")
+    return restaurant

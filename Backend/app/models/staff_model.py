@@ -1,0 +1,25 @@
+from sqlalchemy import Column, Integer, String, Float, ForeignKey, DateTime, Boolean
+from sqlalchemy.orm import relationship
+from datetime import datetime
+from app.db.session import Base
+
+class Staff(Base):
+    __tablename__ = "staff"
+
+    id = Column(Integer, primary_key=True, index=True)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=False)
+    
+    name = Column(String(150), nullable=False)
+    role = Column(String(50), nullable=False)  # Mesero, Cajero, Cocina, Domicilio
+    pin = Column(String(10), nullable=False)  # PIN personal de 4-6 dígitos
+    
+    salary = Column(Float, nullable=False, default=0)
+    salary_type = Column(String(20), nullable=False, default="diario")  # diario, mensual
+    
+    active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    restaurant = relationship("Restaurant", back_populates="staff_members")
+    sales = relationship("Sale", back_populates="staff")
+    cash_sessions = relationship("CashSession", back_populates="staff")
+    expenses = relationship("Expense", back_populates="staff")
