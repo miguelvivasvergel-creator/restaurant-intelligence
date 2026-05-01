@@ -1,0 +1,26 @@
+# Backend (Python)
+venv/
+__pycache__/
+*.pyc
+.env
+Backend/alembic.ini
+Backend/RestaurantDB.mdf
+Backend/RestaurantDB_log.ldf
+sql_data/
+
+# Frontend (Node)
+node_modules/
+dist/
+build/
+.env.local
+.env.development
+.env.production
+
+# IDEs y OS
+.vscode/
+.idea/
+.DS_Store
+
+# Archivos exportados temporales
+Rivelys_Export.zip
+export_project.py
