@@ -88,7 +88,7 @@ const styles = {
   tabBtnActive: {
     background: "var(--surface)",
     color: "var(--primary)",
-    borderColor: "var(--border-strong)",
+    border: "1px solid var(--border-strong)",
     boxShadow: "0 4px 12px rgba(0, 0, 0, 0.1)",
   },
   tabIcon: {

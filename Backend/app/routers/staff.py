@@ -29,7 +29,27 @@ def create_staff(
     db.refresh(new_staff)
     return new_staff
 
-@router.get("/{restaurant_id}", response_model=list[StaffResponse])
+# Endpoint público para validación de PIN en el portal - VA ANTES de /{restaurant_id} para evitar colisión
+@router.post("/public/validate/{restaurant_id}", response_model=StaffPublic)
+async def validate_staff_pin(
+    restaurant_id: int,
+    data: StaffPinRequest,
+    db: Session = Depends(get_db)
+):
+    staff = db.query(Staff).filter(
+        Staff.restaurant_id == restaurant_id,
+        Staff.pin == data.pin,
+        Staff.active == True
+    ).first()
+    
+    if not staff:
+        import asyncio
+        await asyncio.sleep(2) # Anti-bruteforce delay
+        raise HTTPException(status_code=401, detail="PIN inválido")
+    
+    return staff
+
+@router.get("/list/{restaurant_id}", response_model=list[StaffResponse])
 def get_staff_list(
     restaurant_id: int,
     db: Session = Depends(get_db),
@@ -114,22 +134,3 @@ def pay_salary(
     
     return {"message": "Sueldo pagado y registrado como gasto", "expense_id": new_expense.id, "amount": staff.salary}
 
-# Endpoint público para validación de PIN en el portal (POST para seguridad)
-@router.post("/public/validate/{restaurant_id}", response_model=StaffPublic)
-async def validate_staff_pin(
-    restaurant_id: int,
-    data: StaffPinRequest,
-    db: Session = Depends(get_db)
-):
-    staff = db.query(Staff).filter(
-        Staff.restaurant_id == restaurant_id,
-        Staff.pin == data.pin,
-        Staff.active == True
-    ).first()
-    
-    if not staff:
-        import asyncio
-        await asyncio.sleep(2) # Anti-bruteforce delay
-        raise HTTPException(status_code=401, detail="PIN inválido")
-    
-    return staff

@@ -2,7 +2,7 @@ import api, { publicApi } from "../api/api";
 
 export const staffService = {
   /** Obtiene todo el personal de un restaurante */
-  getAll: (restaurantId) => api.get(`/staff/${restaurantId}/`).then(r => r.data),
+  getAll: (restaurantId) => api.get(`/staff/list/${restaurantId}`).then(r => r.data),
 
   /** Crea un nuevo empleado */
   create: (restaurantId, data) => api.post(`/staff/?restaurant_id=${restaurantId}`, data).then(r => r.data),

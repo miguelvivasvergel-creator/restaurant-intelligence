@@ -21,6 +21,6 @@ export const productsService = {
 
   /** Lista productos públicos por restaurante (sin auth) */
   getAllPublic: (restaurantId) =>
-    publicApi.get(`/products/public/${restaurantId}/`).then((r) => r.data),
+    publicApi.get(`/products/public/${restaurantId}`).then((r) => r.data),
 };
 

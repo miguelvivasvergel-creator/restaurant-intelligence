@@ -20,7 +20,8 @@ class ExpenseUpdate(BaseModel):
 class ExpenseResponse(ExpenseBase):
     id: int
     restaurant_id: int
-    user_id: int
+    user_id: Optional[int] = None
+    staff_id: Optional[int] = None
     created_at: datetime
 
     class Config:

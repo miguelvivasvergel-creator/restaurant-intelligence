@@ -21,6 +21,6 @@ export const restaurantService = {
 
   /** Info pública del restaurante (sin auth) */
   getByIdPublic: (id) =>
-    publicApi.get(`/restaurants/public/${id}/`).then((r) => r.data),
+    publicApi.get(`/restaurants/public/${id}`).then((r) => r.data),
 };
 
