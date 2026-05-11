@@ -1,9 +1,16 @@
 import sys
 import os
 from sqlalchemy import create_engine, text
+from dotenv import load_dotenv
 
-# Conexión local usando el puerto mapeado 1533
-DB_URL = "mssql+pyodbc://sa:Rivelys2025*@localhost:1533/restaurant_db?driver=ODBC+Driver+17+for+SQL+Server"
+# Carga variables del archivo .env (para ejecución LOCAL, fuera de Docker)
+load_dotenv()
+
+# Conexión local, usa la misma variable de entorno que el resto del proyecto.
+DB_URL = os.getenv("DATABASE_URL")
+
+if not DB_URL:
+    raise ValueError("[ERROR] DATABASE_URL no está definida. Verifica tu archivo .env")
 
 def fix():
     try:
@@ -16,7 +23,9 @@ def fix():
                 print("Column already exists.")
             except Exception:
                 print("Adding waiter_pin column to restaurants table...")
-                conn.execute(text("ALTER TABLE restaurants ADD waiter_pin NVARCHAR(10) DEFAULT '1234'"))
+                # Oracle usa NVARCHAR2 en lugar de NVARCHAR de SQL Server.
+                conn.execute(text("ALTER TABLE restaurants ADD waiter_pin NVARCHAR2(10) DEFAULT '1234'"))
+
                 conn.execute(text("UPDATE restaurants SET waiter_pin = '1234' WHERE waiter_pin IS NULL"))
                 conn.commit()
                 print("Column added successfully.")

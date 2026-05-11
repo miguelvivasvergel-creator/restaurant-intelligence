@@ -1,12 +1,12 @@
 import axios from "axios";
 
 const api = axios.create({
-  baseURL: `http://${window.location.hostname}:8000`,
+  baseURL: `http://192.168.1.11:8000`,
 });
 
 // ─── Public API (no auth token) ──────────────────────────────────────────────
 export const publicApi = axios.create({
-  baseURL: `http://${window.location.hostname}:8000`,
+  baseURL: `http://192.168.1.11:8000`,
 });
 
 // Trailing-slash normalizer for publicApi

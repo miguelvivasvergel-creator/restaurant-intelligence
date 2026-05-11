@@ -41,7 +41,10 @@ def fix_database():
             
         # Add staff_id to cash_sessions
         try:
-            conn.execute(text("ALTER TABLE cash_sessions ADD staff_id INT FOREIGN KEY REFERENCES staff(id)"))
+            # Oracle no permite FOREIGN KEY inline en ALTER TABLE.
+            # Se debe declarar como CONSTRAINT separado.
+            conn.execute(text("ALTER TABLE cash_sessions ADD staff_id NUMBER(10)"))
+            conn.execute(text("ALTER TABLE cash_sessions ADD CONSTRAINT fk_cs_staff FOREIGN KEY (staff_id) REFERENCES staff(id)"))
             conn.commit()
             print("Added staff_id to cash_sessions table.")
         except Exception as e:
@@ -52,7 +55,9 @@ def fix_database():
 
         # Add staff_id to sales
         try:
-            conn.execute(text("ALTER TABLE sales ADD staff_id INT FOREIGN KEY REFERENCES staff(id)"))
+            # Oracle no permite FOREIGN KEY inline en ALTER TABLE.
+            conn.execute(text("ALTER TABLE sales ADD staff_id NUMBER(10)"))
+            conn.execute(text("ALTER TABLE sales ADD CONSTRAINT fk_sales_staff FOREIGN KEY (staff_id) REFERENCES staff(id)"))
             conn.commit()
             print("Added staff_id to sales table.")
         except Exception as e:
@@ -63,7 +68,9 @@ def fix_database():
 
         # Add staff_id to expenses
         try:
-            conn.execute(text("ALTER TABLE expenses ADD staff_id INT FOREIGN KEY REFERENCES staff(id)"))
+            # Oracle no permite FOREIGN KEY inline en ALTER TABLE.
+            conn.execute(text("ALTER TABLE expenses ADD staff_id NUMBER(10)"))
+            conn.execute(text("ALTER TABLE expenses ADD CONSTRAINT fk_expenses_staff FOREIGN KEY (staff_id) REFERENCES staff(id)"))
             conn.commit()
             print("Added staff_id to expenses table.")
         except Exception as e:
@@ -74,7 +81,9 @@ def fix_database():
 
         # Add created_at to sale_payments
         try:
-            conn.execute(text("ALTER TABLE sale_payments ADD created_at DATETIME DEFAULT GETUTCDATE()"))
+            # Oracle usa TIMESTAMP en lugar de DATETIME.
+            # SYSTIMESTAMP es el equivalente Oracle de GETUTCDATE() de SQL Server.
+            conn.execute(text("ALTER TABLE sale_payments ADD created_at TIMESTAMP DEFAULT SYSTIMESTAMP"))
             conn.commit()
             print("Added created_at to sale_payments table.")
         except Exception as e:

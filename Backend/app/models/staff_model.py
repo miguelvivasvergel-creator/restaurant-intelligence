@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, ForeignKey, DateTime, Boolean
+from sqlalchemy import Column, Integer, String, Float, ForeignKey, DateTime, Boolean, Identity
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.db.session import Base
@@ -6,7 +6,7 @@ from app.db.session import Base
 class Staff(Base):
     __tablename__ = "staff"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, Identity(start=1), primary_key=True)  # Oracle requiere Identity para autoincremento
     restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=False)
     
     name = Column(String(150), nullable=False)

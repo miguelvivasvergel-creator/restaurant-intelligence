@@ -11,7 +11,8 @@ def run_migration():
     with engine.connect() as conn:
         print("Adding logo_url to restaurants...")
         try:
-            conn.execute(text("ALTER TABLE restaurants ADD logo_url VARCHAR(MAX) NULL;"))
+            # Oracle NO tiene VARCHAR(MAX). El equivalente es CLOB para texto ilimitado.
+            conn.execute(text("ALTER TABLE restaurants ADD logo_url CLOB NULL"))
             conn.commit()
             print("Success")
         except Exception as e:
@@ -19,7 +20,8 @@ def run_migration():
 
         print("Adding image_url to products...")
         try:
-            conn.execute(text("ALTER TABLE products ADD image_url VARCHAR(MAX) NULL;"))
+            # Oracle NO tiene VARCHAR(MAX). El equivalente es CLOB para texto ilimitado.
+            conn.execute(text("ALTER TABLE products ADD image_url CLOB NULL"))
             conn.commit()
             print("Success")
         except Exception as e:

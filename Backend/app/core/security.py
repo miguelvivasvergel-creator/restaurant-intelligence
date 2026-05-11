@@ -102,12 +102,16 @@ def require_role(roles: list):
         role_map = {
             "cajero": "cashier",
             "mesero": "waiter",
+            "cocina": "kitchen",
+            "domicilio": "delivery",
             "gerente": "manager",
             "administrador": "admin",
             "admin": "admin",
             "manager": "manager",
             "cashier": "cashier",
-            "waiter": "waiter"
+            "waiter": "waiter",
+            "kitchen": "kitchen",
+            "delivery": "delivery"
         }
         
         normalized_role = role_map.get(raw_role, raw_role)
@@ -139,7 +143,7 @@ def require_manager(user = Depends(require_role(["admin", "manager"]))):
     return user
 
 
-def require_employee(user = Depends(require_role(["admin", "manager", "employee", "cashier", "waiter"]))):
+def require_employee(user = Depends(require_role(["admin", "manager", "employee", "cashier", "waiter", "kitchen", "delivery"]))):
     return user
 
 

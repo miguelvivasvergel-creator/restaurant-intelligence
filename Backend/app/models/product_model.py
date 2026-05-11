@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, ForeignKey, DateTime, Boolean
+from sqlalchemy import Column, Integer, String, Float, ForeignKey, DateTime, Boolean, Identity
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.db.session import Base
@@ -7,7 +7,7 @@ from app.db.session import Base
 class Product(Base):
     __tablename__ = "products"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, Identity(start=1), primary_key=True)  # Oracle requiere Identity para autoincremento
     name = Column(String(150), nullable=False)
     description = Column(String(250), nullable=True)
     price = Column(Float, nullable=False)

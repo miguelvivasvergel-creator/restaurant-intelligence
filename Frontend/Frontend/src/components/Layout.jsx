@@ -23,9 +23,11 @@ const Layout = ({ children }) => {
         const rid = decoded?.restaurant_id || decoded?.restaurantId || decoded?.res_id;
         setUser(rid ? { ...decoded, restaurant_id: rid } : decoded);
         
-        // Sincronizar bloqueo: desbloquear si es staff o si ya se puso el PIN
+        // Sincronizar bloqueo: desbloquear si es admin, si es staff o si ya se puso el PIN
         const sessionUnlocked = sessionStorage.getItem("staff_unlocked") === "true";
-        if (decoded.staff_id || sessionUnlocked) {
+        const isAdmin = decoded.role?.toLowerCase() === "admin" || decoded.role?.toLowerCase() === "administrador";
+
+        if (isAdmin || decoded.staff_id || sessionUnlocked) {
           setIsLocked(false);
         } else {
           setIsLocked(true);
@@ -33,6 +35,8 @@ const Layout = ({ children }) => {
       }
     }
   }, [location.pathname]);
+
+
 
   const handleUnlock = (staffInfo) => {
     // Al desbloquear, el token ya se guardó en localStorage dentro del modal
@@ -91,7 +95,7 @@ const Layout = ({ children }) => {
       {
         label: "Operación",
         path: "/operations-hub",
-        roles: ["admin", "manager", "cashier", "waiter"],
+        roles: ["admin", "manager", "cashier", "waiter", "kitchen", "delivery"],
         icon: (
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
@@ -102,7 +106,7 @@ const Layout = ({ children }) => {
       {
         label: "Ordenes",
         path: "/orders",
-        roles: ["admin", "manager", "cashier", "waiter"],
+        roles: ["admin", "manager", "cashier", "waiter", "kitchen", "delivery"],
         icon: (
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
@@ -187,9 +191,23 @@ const Layout = ({ children }) => {
     if (rawRole === "gerente") role = "manager";
     if (rawRole === "mesero") role = "waiter";
     if (rawRole === "administrador") role = "admin";
+    if (rawRole === "cocina") role = "kitchen";
+    if (rawRole === "domicilio") role = "delivery";
 
     return allItems.filter(item => item.roles.includes(role));
   }, [user]);
+
+  // Redirección de seguridad si no tiene acceso al menú actual
+  useEffect(() => {
+    if (user && menuItems.length > 0) {
+      const hasAccess = menuItems.some(item => location.pathname.startsWith(item.path));
+      const isAdmin = user.role?.toLowerCase() === "admin" || user.role?.toLowerCase() === "administrador";
+      
+      if (!hasAccess && !isAdmin && location.pathname !== "/" && location.pathname !== "/login") {
+        navigate(menuItems[0].path);
+      }
+    }
+  }, [location.pathname, user, menuItems, navigate]);
 
   const currentPage =
     menuItems.find((item) => location.pathname.startsWith(item.path)) || null;

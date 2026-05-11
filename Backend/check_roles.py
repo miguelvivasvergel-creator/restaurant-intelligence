@@ -1,12 +1,11 @@
 
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from app.db.session import engine  # Reutilizamos la conexión central del proyecto.
+                                   # Esta conexión ya está configurada para Oracle
+                                   # y lee las credenciales desde el archivo .env
 from app.models.staff_model import Staff
 from app.models.user_model import User
 
-DATABASE_URL = "mssql+pyodbc://sa:MiguelJv%402026@db:1433/RestaurantDB?driver=ODBC+Driver+17+for+SQL+Server&TrustServerCertificate=yes"
-
-engine = create_engine(DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 db = SessionLocal()
 

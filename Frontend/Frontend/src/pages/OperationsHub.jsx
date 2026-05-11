@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Layout from "../components/Layout";
 import PageHeader from "../components/ui/PageHeader";
 import Sales from "./Sales";
 import Kitchen from "./Kitchen";
 import WaiterPOS from "./WaiterPOS";
+import { decodeToken } from "../utils/authUtils";
 
 /**
  * OperationsHub - Centro de Operación en Vivo
@@ -11,6 +12,19 @@ import WaiterPOS from "./WaiterPOS";
  */
 const OperationsHub = () => {
   const [activeTab, setActiveTab] = useState("pos");
+
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (token) {
+      const user = decodeToken(token);
+      const role = user?.role?.toLowerCase();
+      if (role === "cocina") {
+        setActiveTab("kitchen");
+      } else if (role === "mesero") {
+        setActiveTab("waiter");
+      }
+    }
+  }, []);
 
   const tabs = [
     { id: "pos", label: "Caja / POS", icon: "🖥️" },

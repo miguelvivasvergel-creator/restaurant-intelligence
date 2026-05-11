@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, ForeignKey, DateTime, Float, String, Text, Index, Boolean
+from sqlalchemy import Column, Integer, ForeignKey, DateTime, Float, String, Text, Index, Boolean, Identity
 from sqlalchemy.orm import relationship
 from datetime import datetime
 
@@ -11,7 +11,7 @@ from app.db.session import Base
 class CashSession(Base):
     __tablename__ = "cash_sessions"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, Identity(start=1), primary_key=True)  # Oracle requiere Identity para autoincremento
 
     restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=False)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
@@ -38,7 +38,7 @@ class CashSession(Base):
 class Sale(Base):
     __tablename__ = "sales"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, Identity(start=1), primary_key=True)  # Oracle requiere Identity para autoincremento
 
     restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=False)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
@@ -97,7 +97,7 @@ class Sale(Base):
 class SaleDetail(Base):
     __tablename__ = "sale_details"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, Identity(start=1), primary_key=True)  # Oracle requiere Identity para autoincremento
 
     sale_id = Column(Integer, ForeignKey("sales.id"), nullable=False)
     product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
@@ -117,7 +117,7 @@ class SaleDetail(Base):
 class SalePayment(Base):
     __tablename__ = "sale_payments"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, Identity(start=1), primary_key=True)  # Oracle requiere Identity para autoincremento
 
     sale_id = Column(Integer, ForeignKey("sales.id"), nullable=False)
     payment_method = Column(String(20), nullable=False)  # cash / card / transfer / nequi / daviplata

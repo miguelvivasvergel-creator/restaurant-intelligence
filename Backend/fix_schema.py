@@ -16,21 +16,22 @@ def fix_nullability():
         print("Modificando nullability de user_id en tablas...")
         
         try:
-            conn.execute(text("ALTER TABLE cash_sessions ALTER COLUMN user_id INT NULL;"))
+            # Oracle NO usa 'ALTER COLUMN'. La sintaxis correcta es 'MODIFY'.
+            conn.execute(text("ALTER TABLE cash_sessions MODIFY (user_id NUMBER(10) NULL)"))
             conn.commit()
             print("user_id en cash_sessions ahora permite NULL.")
         except Exception as e:
             print(f"Error en cash_sessions: {str(e)[:100]}...")
 
         try:
-            conn.execute(text("ALTER TABLE sales ALTER COLUMN user_id INT NULL;"))
+            conn.execute(text("ALTER TABLE sales MODIFY (user_id NUMBER(10) NULL)"))
             conn.commit()
             print("user_id en sales ahora permite NULL.")
         except Exception as e:
             print(f"Error en sales: {str(e)[:100]}...")
 
         try:
-            conn.execute(text("ALTER TABLE expenses ALTER COLUMN user_id INT NULL;"))
+            conn.execute(text("ALTER TABLE expenses MODIFY (user_id NUMBER(10) NULL)"))
             conn.commit()
             print("user_id en expenses ahora permite NULL.")
         except Exception as e:

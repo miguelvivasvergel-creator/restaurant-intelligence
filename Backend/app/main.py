@@ -51,23 +51,40 @@ retry_delay = 5
 for attempt in range(max_retries):
     try:
         with engine.connect() as conn:
-            # SQL Server doesn't support 'IF NOT EXISTS' for columns easily in a single statement
-            # but we can wrap in try-except for simplicity in this dev environment
+            # Oracle: verificamos si la columna ya existe antes de agregar.
+            # ALL_TAB_COLUMNS es el catálogo del sistema de Oracle.
             try:
-                conn.execute(text("ALTER TABLE restaurants ADD logo_url VARCHAR(500) NULL"))
-                conn.commit()
+                result = conn.execute(text(
+                    "SELECT COUNT(*) FROM ALL_TAB_COLUMNS "
+                    "WHERE TABLE_NAME = 'RESTAURANTS' AND COLUMN_NAME = 'LOGO_URL'"
+                ))
+                if result.scalar() == 0:
+                    conn.execute(text("ALTER TABLE restaurants ADD logo_url VARCHAR2(500)"))
+                    conn.commit()
             except Exception:
                 pass
             
+            # Oracle: verificamos si la columna 'category' ya existe en 'products'.
             try:
-                conn.execute(text("ALTER TABLE products ADD category VARCHAR(100) NULL"))
-                conn.commit()
+                result = conn.execute(text(
+                    "SELECT COUNT(*) FROM ALL_TAB_COLUMNS "
+                    "WHERE TABLE_NAME = 'PRODUCTS' AND COLUMN_NAME = 'CATEGORY'"
+                ))
+                if result.scalar() == 0:
+                    conn.execute(text("ALTER TABLE products ADD category VARCHAR2(100)"))
+                    conn.commit()
             except Exception:
                 pass
 
+            # Oracle: verificamos si la columna 'image_url' ya existe en 'products'.
             try:
-                conn.execute(text("ALTER TABLE products ADD image_url VARCHAR(500) NULL"))
-                conn.commit()
+                result = conn.execute(text(
+                    "SELECT COUNT(*) FROM ALL_TAB_COLUMNS "
+                    "WHERE TABLE_NAME = 'PRODUCTS' AND COLUMN_NAME = 'IMAGE_URL'"
+                ))
+                if result.scalar() == 0:
+                    conn.execute(text("ALTER TABLE products ADD image_url VARCHAR2(500)"))
+                    conn.commit()
             except Exception:
                 pass
 
@@ -111,7 +128,7 @@ def insufficient_stock_handler(request, exc):
 # =========================
 @app.get("/")
 def root():
-    return {"message": "API Restaurant conectada a SQL Server 🚀"}
+    return {"message": "API Restaurant conectada a Oracle Database 🚀"}
 
 # =========================
 # INCLUIR ROUTERS

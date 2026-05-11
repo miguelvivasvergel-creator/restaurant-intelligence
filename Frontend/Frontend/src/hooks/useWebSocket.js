@@ -21,9 +21,7 @@ export const useWebSocket = (restaurantId, onMessage) => {
     const connect = () => {
       // Determinar protocolo (ws o wss)
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-      const host = window.location.hostname === "localhost" 
-        ? "localhost:8000" 
-        : `${window.location.hostname}:8000`;
+      const host = "192.168.1.11:8000"; // Tu IP local para que el celular la encuentre
 
       const wsUrl = `${protocol}//${host}/ws/${restaurantId}`;
       

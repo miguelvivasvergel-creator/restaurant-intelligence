@@ -5,22 +5,12 @@ ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
-# Instalar dependencias base
+# Instalar dependencias base del sistema operativo.
+# Para oracledb en modo thin, solo necesitamos libaio1.
+# Esto es más liviano que instalar todo el cliente de SQL Server.
 RUN apt-get update && apt-get install -y \
-    curl \
-    gnupg \
-    unixodbc \
-    unixodbc-dev \
-    gcc \
-    g++ \
+    libaio1 \
     && rm -rf /var/lib/apt/lists/*
-
-# Agregar repositorio Microsoft correctamente (sin apt-key)
-RUN curl https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /usr/share/keyrings/microsoft.gpg \
-    && echo "deb [signed-by=/usr/share/keyrings/microsoft.gpg] https://packages.microsoft.com/debian/11/prod bullseye main" \
-    > /etc/apt/sources.list.d/mssql-release.list \
-    && apt-get update \
-    && ACCEPT_EULA=Y apt-get install -y msodbcsql17
 
 COPY requirements.txt .
 
