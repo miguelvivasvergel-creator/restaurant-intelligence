@@ -1,17 +1,15 @@
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import func
 from datetime import datetime
 from fastapi import HTTPException
-import asyncio
 import random
 import string
 
 from app.models.sale_model import Sale, SaleDetail, CashSession, SalePayment
 from app.models.product_model import Product
 from app.models.user_model import User
-from app.models.customer_model import Customer
-from app.schemas.sale_schema import SaleCreate, CashOpenCreate, CashCloseCreate, SalePaymentCreate, AddPaymentRequest
+from app.schemas.sale_schema import SaleCreate, CashOpenCreate, CashCloseCreate, AddPaymentRequest
 from app.core.websocket_manager import manager
+from app.core.tenant_policy import assert_restaurant_access, assert_object_belongs_to_tenant
 
 
 async def _broadcast_safe(restaurant_id: int, data: dict):
@@ -20,12 +18,6 @@ async def _broadcast_safe(restaurant_id: int, data: dict):
         await manager.broadcast_to_restaurant(restaurant_id, data)
     except Exception as e:
         print(f"Error broadcasting: {e}")
-
-
-def _get_owned_restaurant(db: Session, restaurant_id: int, user: User):
-    if not user: return True
-    if user.role == "admin": return True
-    return True
 
 
 def _generate_invoice_number(restaurant_id: int):
@@ -37,16 +29,21 @@ def _generate_invoice_number(restaurant_id: int):
 async def create_sale_service(
     db: Session,
     sale_data: SaleCreate,
-    current_user = None
+    current_user=None,
+    skip_tenant_check: bool = False
 ) -> Sale:
+    # ── AUTORIZACIÓN TENANT ──────────────────────────────────────────────────
+    if not skip_tenant_check:
+        assert_restaurant_access(db, sale_data.restaurant_id, current_user, "crear venta")
+
+    if not sale_data.items or len(sale_data.items) == 0:
+        raise HTTPException(status_code=400, detail="La venta debe tener al menos un producto")
+
     # Buscar sesión de caja abierta
     cash_session = db.query(CashSession).filter(
         CashSession.restaurant_id == sale_data.restaurant_id,
         CashSession.status == "open"
     ).first()
-
-    if not sale_data.items or len(sale_data.items) == 0:
-        raise HTTPException(status_code=400, detail="La venta debe tener al menos un producto")
 
     if sale_data.sale_type == "Dine-in" and sale_data.table_number:
         occupied = db.query(Sale).filter(
@@ -64,20 +61,26 @@ async def create_sale_service(
     subtotal = 0
     detail_rows = []
 
-    for item in sale_data.items:
-        product = db.query(Product).filter(
+    # ── PESSIMISTIC LOCKING Y PREVENCIÓN DE DEADLOCKS ────────────────────────
+    # Ordenar los items por product_id para garantizar un orden de bloqueo determinista
+    sorted_items = sorted(sale_data.items, key=lambda x: x.product_id)
+
+    for item in sorted_items:
+        # Bloquear fila de producto de manera pesimista (FOR UPDATE)
+        _products = db.query(Product).filter(
             Product.id == item.product_id,
-            Product.restaurant_id == sale_data.restaurant_id
-        ).first()
+            Product.restaurant_id == sale_data.restaurant_id,
+            Product.active == True
+        ).with_for_update().all()
+        product = _products[0] if _products else None
 
         if not product:
-            raise HTTPException(status_code=404, detail=f"Producto {item.product_id} no encontrado")
+            raise HTTPException(status_code=404, detail=f"Producto {item.product_id} no encontrado en este restaurante")
 
         if product.stock < item.quantity:
-            raise HTTPException(status_code=400, detail=f"Stock insuficiente para {product.name}")
+            raise HTTPException(status_code=400, detail=f"Stock insuficiente para {product.name} (Stock actual: {product.stock})")
 
         product.stock -= item.quantity
-
         line_total = product.price * item.quantity
         subtotal += line_total
         detail_rows.append({
@@ -90,22 +93,28 @@ async def create_sale_service(
 
     total = subtotal
 
-    # Si hay staff_id, intentamos obtener el nombre para attendant_name
+    # Validar staff_id pertenece a este restaurante (evitar IDOR cross-tenant)
     attendant_name = sale_data.attendant_name
     if sale_data.staff_id:
         from app.models.staff_model import Staff
         staff_member = db.query(Staff).filter(
             Staff.id == sale_data.staff_id,
-            Staff.restaurant_id == sale_data.restaurant_id
+            Staff.restaurant_id == sale_data.restaurant_id,
+            Staff.active == True
         ).first()
         if staff_member:
             attendant_name = staff_member.name
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail="El staff_id indicado no pertenece a este restaurante o está inactivo."
+            )
 
     new_sale = Sale(
         restaurant_id=sale_data.restaurant_id,
-        user_id=current_user.id if current_user and not hasattr(current_user, "pin") else None,
+        user_id=current_user.id if current_user and not hasattr(current_user, "pin_hash") else None,
         cash_session_id=cash_session.id if cash_session else None,
-        staff_id=sale_data.staff_id or (current_user.id if current_user and hasattr(current_user, "pin") else None),
+        staff_id=sale_data.staff_id or (current_user.id if current_user and hasattr(current_user, "pin_hash") else None),
         invoice_number=_generate_invoice_number(sale_data.restaurant_id),
         sale_type=sale_data.sale_type,
         payment_method=sale_data.payments[0].payment_method if sale_data.payments else "pending",
@@ -120,6 +129,25 @@ async def create_sale_service(
         subtotal=subtotal,
         total=total
     )
+
+    # Normalizar payment_method al valor exacto que acepta el CHECK constraint de Oracle:
+    # ('cash','card','transfer','nequi','daviplata')
+    _PAYMENT_METHOD_MAP = {
+        "efectivo": "cash",
+        "cash": "cash",
+        "tarjeta": "card",
+        "card": "card",
+        "credito": "card",
+        "débito": "card",
+        "debito": "card",
+        "transferencia": "transfer",
+        "transfer": "transfer",
+        "nequi": "nequi",
+        "daviplata": "daviplata",
+        "pending": "cash",  # fallback si no hay pago aún
+    }
+    raw_pm = new_sale.payment_method.lower().strip() if new_sale.payment_method else "cash"
+    new_sale.payment_method = _PAYMENT_METHOD_MAP.get(raw_pm, raw_pm)
 
     db.add(new_sale)
     db.flush()
@@ -144,25 +172,25 @@ async def create_sale_service(
 
 
 def open_cash_session_service(db: Session, data: CashOpenCreate, current_user):
-    if current_user.restaurant_id and current_user.restaurant_id != data.restaurant_id:
-        raise HTTPException(status_code=403, detail="No tienes acceso a esta caja")
+    # ── AUTORIZACIÓN TENANT ──────────────────────────────────────────────────
+    assert_restaurant_access(db, data.restaurant_id, current_user, "abrir caja")
 
-    # Cerrar anteriores
+    # Cerrar sesiones anteriores abiertas del mismo restaurante
     old_sessions = db.query(CashSession).filter(
         CashSession.restaurant_id == data.restaurant_id,
         CashSession.status == "open"
     ).all()
-    
+
     for os in old_sessions:
         os.status = "closed"
         os.closed_at = datetime.utcnow()
         os.closing_amount = os.opening_amount
         os.notes = "Cierre forzado del sistema"
-    
+
     new_session = CashSession(
         restaurant_id=data.restaurant_id,
-        user_id=current_user.id if not hasattr(current_user, "pin") else None,
-        staff_id=current_user.id if hasattr(current_user, "pin") else None,
+        user_id=current_user.id if not hasattr(current_user, "pin_hash") else None,
+        staff_id=current_user.id if hasattr(current_user, "pin_hash") else None,
         opening_amount=data.opening_amount,
         notes=data.notes,
         status="open"
@@ -179,9 +207,11 @@ def close_cash_session_service(db: Session, cash_session_id: int, data: CashClos
         CashSession.status == "open"
     ).first()
     if not session:
-        raise HTTPException(status_code=404, detail="No hay caja abierta")
-    if current_user.restaurant_id and session.restaurant_id != current_user.restaurant_id:
-        raise HTTPException(status_code=403, detail="No tienes acceso a esta caja")
+        raise HTTPException(status_code=404, detail="No hay caja abierta con ese ID")
+
+    # ── AUTORIZACIÓN OBJECT-LEVEL ────────────────────────────────────────────
+    assert_object_belongs_to_tenant(session, current_user, db, "sesión de caja")
+
     session.closing_amount = data.closing_amount
     session.notes = data.notes
     session.status = "closed"
@@ -191,6 +221,9 @@ def close_cash_session_service(db: Session, cash_session_id: int, data: CashClos
 
 
 def get_current_cash_session_service(db: Session, restaurant_id: int, current_user):
+    # ── AUTORIZACIÓN TENANT ──────────────────────────────────────────────────
+    assert_restaurant_access(db, restaurant_id, current_user, "consultar caja")
+
     return db.query(CashSession).filter(
         CashSession.restaurant_id == restaurant_id,
         CashSession.status == "open"
@@ -209,13 +242,15 @@ def get_sales_service(
     cash_session_id=None,
     customer_phone=None
 ):
-    if current_user.restaurant_id and current_user.restaurant_id != restaurant_id:
-        raise HTTPException(status_code=403, detail="No tienes acceso a este restaurante")
+    # ── AUTORIZACIÓN TENANT ──────────────────────────────────────────────────
+    assert_restaurant_access(db, restaurant_id, current_user, "listar ventas")
 
+    # Filtro tenant OBLIGATORIO en la query — nunca puede faltar
     query = db.query(Sale).options(
         joinedload(Sale.details),
         joinedload(Sale.payments)
     ).filter(Sale.restaurant_id == restaurant_id)
+
     if start_date:
         query = query.filter(Sale.created_at >= start_date)
     if end_date:
@@ -234,24 +269,62 @@ def get_sales_service(
 
 
 async def update_sale_status_service(db: Session, sale_id: int, status: str, current_user):
-    sale = db.query(Sale).filter(Sale.id == sale_id).first()
+    # ── PESSIMISTIC LOCKING EN SALE ──────────────────────────────────────────
+    # Bloqueamos la venta entera para evitar doble transición (ej. doble cancelación concurrente)
+    _sales = db.query(Sale).filter(Sale.id == sale_id).with_for_update().all()
+    sale = _sales[0] if _sales else None
     if not sale:
-        raise HTTPException(status_code=404, detail="No encontrada")
-    if current_user.restaurant_id and sale.restaurant_id != current_user.restaurant_id:
-        raise HTTPException(status_code=403, detail="No tienes acceso a esta venta")
-    sale.status = status
-    if status == "confirmada" and not sale.stock_discounted:
-        for detail in sale.details:
-            prod = db.query(Product).filter(Product.id == detail.product_id).first()
-            if prod:
-                prod.stock -= detail.quantity
-        sale.stock_discounted = True
-    elif status == "cancelada" and sale.stock_discounted:
-        for detail in sale.details:
-            prod = db.query(Product).filter(Product.id == detail.product_id).first()
+        raise HTTPException(status_code=404, detail="Venta no encontrada")
+
+    # ── AUTORIZACIÓN OBJECT-LEVEL ────────────────────────────────────────────
+    assert_object_belongs_to_tenant(sale, current_user, db, "venta")
+
+    # ── STATE MACHINE (Transiciones permitidas) ──────────────────────────────
+    valid_transitions = {
+        "creada": ["confirmada", "cancelada"],
+        "confirmada": ["preparando", "lista", "cancelada"],
+        "preparando": ["lista", "cancelada"],
+        "lista": ["entregada", "cancelada"],
+        "entregada": [],
+        "cancelada": []
+    }
+
+    if status not in valid_transitions.get(sale.status, []):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Transición inválida: no se puede pasar de '{sale.status}' a '{status}'."
+        )
+
+    # ── PESSIMISTIC LOCKING EN STOCK ─────────────────────────────────────────
+    if status == "cancelada" and sale.stock_discounted:
+        # Ordenamos los items para prevenir deadlocks antes de devolver stock
+        sorted_details = sorted(sale.details, key=lambda d: d.product_id)
+        for detail in sorted_details:
+            _prods = db.query(Product).filter(
+                Product.id == detail.product_id,
+                Product.restaurant_id == sale.restaurant_id
+            ).with_for_update().all()
+            prod = _prods[0] if _prods else None
             if prod:
                 prod.stock += detail.quantity
         sale.stock_discounted = False
+
+    elif status == "confirmada" and not sale.stock_discounted:
+        sorted_details = sorted(sale.details, key=lambda d: d.product_id)
+        for detail in sorted_details:
+            _prods = db.query(Product).filter(
+                Product.id == detail.product_id,
+                Product.restaurant_id == sale.restaurant_id
+            ).with_for_update().all()
+            prod = _prods[0] if _prods else None
+            if prod:
+                # Comprobación estricta al re-descontar
+                if prod.stock < detail.quantity:
+                    raise HTTPException(status_code=400, detail=f"Stock insuficiente para {prod.name}")
+                prod.stock -= detail.quantity
+        sale.stock_discounted = True
+
+    sale.status = status
     db.commit()
 
     await _broadcast_safe(sale.restaurant_id, {
@@ -268,16 +341,31 @@ async def update_sale_status_service(db: Session, sale_id: int, status: str, cur
 
 
 def add_product_to_sale_service(db: Session, sale_id: int, product_id: int, quantity: int, current_user):
-    sale = db.query(Sale).filter(Sale.id == sale_id).first()
+    # Lock the sale to prevent modifying a cancelled order concurrently
+    _sales = db.query(Sale).filter(Sale.id == sale_id).with_for_update().all()
+    sale = _sales[0] if _sales else None
     if not sale:
         raise HTTPException(status_code=404, detail="Venta no encontrada")
-    if current_user.restaurant_id and sale.restaurant_id != current_user.restaurant_id:
-        raise HTTPException(status_code=403, detail="No tienes acceso a esta venta")
-    
-    product = db.query(Product).filter(Product.id == product_id).first()
+
+    # ── AUTORIZACIÓN OBJECT-LEVEL ────────────────────────────────────────────
+    assert_object_belongs_to_tenant(sale, current_user, db, "venta")
+
+    if sale.status in ["cancelada", "entregada"]:
+        raise HTTPException(status_code=400, detail=f"No se puede modificar una venta {sale.status}")
+
+    # Producto siempre filtrado por restaurant_id del sale, con pessimistic locking
+    _products = db.query(Product).filter(
+        Product.id == product_id,
+        Product.restaurant_id == sale.restaurant_id,
+        Product.active == True
+    ).with_for_update().all()
+    product = _products[0] if _products else None
     if not product:
-        raise HTTPException(status_code=404, detail="Producto no encontrado")
-    
+        raise HTTPException(status_code=404, detail="Producto no encontrado en este restaurante")
+
+    if product.stock < quantity:
+        raise HTTPException(status_code=400, detail=f"Stock insuficiente para {product.name} (Stock actual: {product.stock})")
+
     detail = SaleDetail(
         sale_id=sale.id,
         product_id=product.id,
@@ -287,9 +375,11 @@ def add_product_to_sale_service(db: Session, sale_id: int, product_id: int, quan
         line_total=product.price * quantity
     )
     db.add(detail)
+    product.stock -= quantity
     sale.subtotal += detail.line_total
     sale.total += detail.line_total
     db.commit()
+    db.refresh(sale)
     return sale
 
 
@@ -297,15 +387,16 @@ def add_payment_to_sale_service(db: Session, sale_id: int, payments_data: AddPay
     sale = db.query(Sale).filter(Sale.id == sale_id).first()
     if not sale:
         raise HTTPException(status_code=404, detail="Venta no encontrada")
-    if current_user.restaurant_id and sale.restaurant_id != current_user.restaurant_id:
-        raise HTTPException(status_code=403, detail="No tienes acceso a esta venta")
-    
+
+    # ── AUTORIZACIÓN OBJECT-LEVEL ────────────────────────────────────────────
+    assert_object_belongs_to_tenant(sale, current_user, db, "venta")
+
     current_paid = sum(p.amount for p in sale.payments)
     new_payments_total = sum(p.amount for p in payments_data.payments)
 
     if round(current_paid + new_payments_total, 2) > round(sale.total, 2):
         raise HTTPException(status_code=400, detail="El monto de pago excede el total de la orden")
-    
+
     for p in payments_data.payments:
         payment = SalePayment(
             sale_id=sale.id,

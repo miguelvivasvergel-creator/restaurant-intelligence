@@ -19,11 +19,16 @@ export const useWebSocket = (restaurantId, onMessage) => {
     if (!restaurantId) return;
 
     const connect = () => {
-      // Determinar protocolo (ws o wss)
-      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-      const host = "192.168.1.11:8000"; // Tu IP local para que el celular la encuentre
+      // Determinar la URL del API
+      const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+      // Convertir http/https a ws/wss
+      const wsBaseUrl = apiUrl.replace(/^http/, "ws");
+      const token = localStorage.getItem("token");
 
-      const wsUrl = `${protocol}//${host}/ws/${restaurantId}`;
+      // BUG 2: No conectar si no hay token (evita WS con token=null → 403)
+      if (!token) return;
+
+      const wsUrl = `${wsBaseUrl}/ws/${restaurantId}?token=${token}`;
       
       console.log(`Conectando a WebSocket: ${wsUrl}`);
       const ws = new WebSocket(wsUrl);
@@ -48,12 +53,13 @@ export const useWebSocket = (restaurantId, onMessage) => {
 
       ws.onclose = () => {
         console.log("WebSocket desconectado ❌. Intentando reconectar en 3s...");
+        // BUG 3: Se eliminó la llamada a /staff/list que causaba 401 en el portal público.
+        // La reconexión solo ocurre si hay token (el guard en connect() lo valida).
         reconnectTimeoutRef.current = setTimeout(connect, 3000);
       };
 
       ws.onerror = (err) => {
         console.error("Error en WebSocket:", err);
-        ws.close();
       };
     };
 
