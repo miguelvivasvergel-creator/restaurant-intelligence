@@ -12,48 +12,57 @@ import { decodeToken } from "../utils/authUtils";
  */
 const OperationsHub = () => {
   const [activeTab, setActiveTab] = useState("pos");
+  const [userRole, setUserRole] = useState("");
 
   useEffect(() => {
     const token = localStorage.getItem("token");
     if (token) {
       const user = decodeToken(token);
-      const role = user?.role?.toLowerCase();
-      if (role === "cocina") {
+      const role = user?.role?.toLowerCase() || "";
+      setUserRole(role);
+      
+      if (role === "cocina" || role === "kitchen" || role === "cocinero") {
         setActiveTab("kitchen");
-      } else if (role === "mesero") {
+      } else if (role === "mesero" || role === "waiter") {
         setActiveTab("waiter");
       }
     }
   }, []);
 
   const tabs = [
-    { id: "pos", label: "Caja / POS", icon: "🖥️" },
-    { id: "kitchen", label: "Cocina", icon: "🍳" },
-    { id: "waiter", label: "Comandero", icon: "📱" },
+    { id: "pos", label: "Caja / POS", icon: "🖥️", roles: ["admin", "manager", "cashier", "administrador", "gerente"] },
+    { id: "kitchen", label: "Cocina", icon: "🍳", roles: ["admin", "manager", "kitchen", "cocina", "cocinero", "administrador", "gerente"] },
+    { id: "waiter", label: "Comandero", icon: "📱", roles: ["admin", "manager", "waiter", "mesero", "administrador", "gerente"] },
   ];
+
+  const visibleTabs = tabs.filter(tab => tab.roles.includes(userRole));
 
   return (
     <Layout>
-      <PageHeader 
-        title="Centro de Operaciones" 
-        description="Gestión en tiempo real de ventas, preparación en cocina y atención a mesas."
-      />
+      {userRole !== "cocina" && userRole !== "kitchen" && userRole !== "cocinero" && (
+        <PageHeader 
+          title="Centro de Operaciones" 
+          description="Gestión en tiempo real de ventas, preparación en cocina y atención a mesas."
+        />
+      )}
 
-      <div style={styles.tabsContainer}>
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            style={{
-              ...styles.tabBtn,
-              ...(activeTab === tab.id ? styles.tabBtnActive : {}),
-            }}
-          >
-            <span style={styles.tabIcon}>{tab.icon}</span>
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      {visibleTabs.length > 1 && (
+        <div style={styles.tabsContainer}>
+          {visibleTabs.map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              style={{
+                ...styles.tabBtn,
+                ...(activeTab === tab.id ? styles.tabBtnActive : {}),
+              }}
+            >
+              <span style={styles.tabIcon}>{tab.icon}</span>
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div style={styles.content}>
         {activeTab === "pos" && <Sales isComponent={true} />}

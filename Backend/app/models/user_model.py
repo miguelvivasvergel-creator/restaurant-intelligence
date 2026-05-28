@@ -29,3 +29,9 @@ class User(Base):
     sales = relationship("Sale", back_populates="user")
     cash_sessions = relationship("CashSession", back_populates="user")
     expenses = relationship("Expense", back_populates="user")
+    # Plan SaaS del dueño (Módulo 2 — multi-restaurante)
+    subscription = relationship(
+        "RestaurantSubscription",
+        back_populates="owner",
+        uselist=False
+    )

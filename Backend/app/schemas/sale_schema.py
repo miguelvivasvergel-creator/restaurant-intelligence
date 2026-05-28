@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 from datetime import datetime
 from typing import List, Optional
+from decimal import Decimal
 
 
 # =========================
@@ -23,16 +24,51 @@ class SaleItemCreate(BaseModel):
 
 
 # =========================
-# PAGOS MÚLTIPLES
+# PAGOS MÚLTIPLES — Módulo 4: Detalle completo de transacción
 # =========================
 class SalePaymentCreate(BaseModel):
     payment_method: str
     amount: float = Field(gt=0)
 
+    # ── Tarjeta ──────────────────────────────────────────────────────────────
+    card_last4: Optional[str] = Field(None, min_length=4, max_length=4,
+                                      description="Últimos 4 dígitos del PAN (solo para tarjeta)")
+    card_brand: Optional[str] = Field(None, description="Visa, Mastercard, Amex, Diners")
+    card_type: Optional[str] = Field(None, pattern="^(credit|debit)$",
+                                     description="credit | debit")
+    bank_name: Optional[str] = Field(None, description="Bancolombia, Davivienda, BBVA…")
+    auth_code: Optional[str] = Field(None, description="Código de autorización del datáfono")
+    terminal_id: Optional[str] = Field(None, description="ID del terminal POS")
+
+    # ── Transferencia / Nequi / DaviPlata ────────────────────────────────────
+    transaction_ref: Optional[str] = Field(None, description="Referencia/confirmación de la transferencia")
+    sender_phone: Optional[str] = Field(None, description="Teléfono que realizó el pago (Nequi, DaviPlata)")
+
+    # ── Efectivo ─────────────────────────────────────────────────────────────
+    cash_received: Optional[float] = Field(None, ge=0, description="Efectivo entregado por el cliente")
+    cash_change: Optional[float] = Field(None, ge=0, description="Cambio devuelto (calculado automáticamente)")
+
 
 class SalePaymentResponse(BaseModel):
+    id: Optional[int] = None
     payment_method: str
     amount: float
+
+    # ── Tarjeta ──────────────────────────────────────────────────────────────
+    card_last4: Optional[str] = None
+    card_brand: Optional[str] = None
+    card_type: Optional[str] = None
+    bank_name: Optional[str] = None
+    auth_code: Optional[str] = None
+    terminal_id: Optional[str] = None
+
+    # ── Transferencia ─────────────────────────────────────────────────────────
+    transaction_ref: Optional[str] = None
+    sender_phone: Optional[str] = None
+
+    # ── Efectivo ─────────────────────────────────────────────────────────────
+    cash_received: Optional[float] = None
+    cash_change: Optional[float] = None
 
     class Config:
         from_attributes = True
@@ -77,6 +113,9 @@ class SaleDetailResponse(BaseModel):
     quantity: int
     unit_price: float
     line_total: float
+    # Módulo 1 — Snapshots de costo y margen al momento de la venta
+    cost_price_snapshot: Optional[float] = None
+    margin_pct_snapshot: Optional[float] = None
 
     class Config:
         from_attributes = True

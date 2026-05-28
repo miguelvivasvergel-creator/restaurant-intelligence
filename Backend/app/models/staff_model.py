@@ -11,7 +11,7 @@ class Staff(Base):
     
     name = Column(String(150), nullable=False)
     role = Column(String(50), nullable=False)  # Mesero, Cajero, Cocina, Domicilio
-    pin = Column(String(10), nullable=False)  # PIN personal de 4-6 dígitos
+    pin_hash = Column(String(255), nullable=False)  # Hash Bcrypt del PIN personal de 4-10 dígitos
     
     salary = Column(Float, nullable=False, default=0)
     salary_type = Column(String(20), nullable=False, default="diario")  # diario, mensual

@@ -1,0 +1,60 @@
+name: DevSecOps Pipeline
+
+on:
+  push:
+    branches: [ "main", "develop" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  security_scan:
+    name: Security Scans (SAST & SCA)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install Security Tools
+        run: pip install bandit safety
+
+      - name: Run Bandit (SAST - Análisis Estático)
+        # Escanea la carpeta de código buscando vulnerabilidades (ignorando severidad baja)
+        run: bandit -r app/ -ll -ii
+        
+      - name: Run Safety (SCA - Dependencias)
+        # Verifica librerías en requirements.txt contra la base de datos de CVEs
+        run: safety check -r requirements.txt
+
+      - name: Gitleaks (Secrets Detection)
+        # Previene que se suban contraseñas u Oracle URLs
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  container_scan:
+    name: Docker Image Vulnerability Scan
+    runs-on: ubuntu-latest
+    needs: security_scan
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        
+      - name: Build Local Image
+        # Compilamos la imagen con el target 'runner' (la de producción non-root)
+        run: docker build -t restaurant-api:scan --target runner .
+        
+      - name: Run Trivy Vulnerability Scanner
+        # Escanea los binarios de OS dentro del contenedor y detiene si hay CRITICAL o HIGH
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: 'restaurant-api:scan'
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'

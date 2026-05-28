@@ -6,13 +6,19 @@ from datetime import timedelta
 
 
 def register_user(user_data, db: Session):
-    existing_user = db.query(User).filter(
-        (User.email == user_data.email) |
-        (User.username == user_data.username)
-    ).first()
+    existing_email = db.query(User).filter(User.email == user_data.email).first()
+    if existing_email:
+        raise HTTPException(
+            status_code=400,
+            detail="Este correo electrónico ya está registrado. Por favor usa otro o inicia sesión."
+        )
 
-    if existing_user:
-        raise HTTPException(status_code=400, detail="Usuario ya existe")
+    existing_username = db.query(User).filter(User.username == user_data.username).first()
+    if existing_username:
+        raise HTTPException(
+            status_code=400,
+            detail="Este nombre de usuario ya está en uso. Por favor elige otro."
+        )
 
     hashed = hash_password(user_data.password)
 

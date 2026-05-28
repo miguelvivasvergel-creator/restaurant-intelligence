@@ -1,23 +1,20 @@
 import axios from "axios";
 
 const api = axios.create({
-  baseURL: `http://192.168.1.11:8000`,
+  baseURL: import.meta.env.VITE_API_URL || "http://localhost:8000",
+  withCredentials: true,
 });
 
 // ─── Public API (no auth token) ──────────────────────────────────────────────
 export const publicApi = axios.create({
-  baseURL: `http://192.168.1.11:8000`,
+  baseURL: import.meta.env.VITE_API_URL || "http://localhost:8000",
+  withCredentials: true,
 });
 
-// Trailing-slash normalizer for publicApi
 publicApi.interceptors.request.use((config) => {
   return config;
 });
 
-// ─── Trailing-slash normalizer ───────────────────────────────────────────────
-// FastAPI redirects /endpoint → /endpoint/ with a 307.
-// This interceptor adds the trailing slash before the request is sent,
-// eliminating all unnecessary round-trips across the entire app.
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem("token");
   if (token) {
@@ -26,35 +23,69 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// ─── Refresh Token Logic ─────────────────────────────────────────────────────
+let isRefreshing = false;
+let failedQueue = [];
+
+const processQueue = (error, token = null) => {
+  failedQueue.forEach((prom) => {
+    if (error) {
+      prom.reject(error);
+    } else {
+      prom.resolve(token);
+    }
+  });
+  failedQueue = [];
+};
+
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    console.error("API Error:", {
-      url: error.config?.url,
-      method: error.config?.method,
-      status: error.response?.status,
-      data: error.response?.data
-    });
-    
-    if (error.response?.status === 401) {
-      // Si estamos en el portal del mesero, NO redirigimos al login jamás.
-      // El portal del mesero es público y se maneja por PIN interno.
-      const isWaiterPortal = window.location.pathname.includes("/waiter-portal");
-      const isLoginRequest = error.config?.url?.includes("login");
-      
-      if (!isLoginRequest && !isWaiterPortal) {
-        const currentToken = localStorage.getItem("token");
-        
-        if (!currentToken) {
-          localStorage.removeItem("token");
-          localStorage.removeItem("refresh_token");
+  async (error) => {
+    const originalRequest = error.config;
 
-          if (window.location.pathname !== "/login") {
-            window.location.href = "/login";
+    if (error.response?.status === 401 && originalRequest) {
+      const isWaiterPortal = window.location.pathname.includes("/waiter-portal");
+      const isLoginRequest = originalRequest.url?.includes("login");
+      const isRefreshRequest = originalRequest.url?.includes("refresh");
+
+      if (!isLoginRequest && !isWaiterPortal && !isRefreshRequest && !originalRequest._retry) {
+        if (isRefreshing) {
+          try {
+            const token = await new Promise((resolve, reject) => {
+              failedQueue.push({ resolve, reject });
+            });
+            originalRequest.headers.Authorization = "Bearer " + token;
+            return api(originalRequest);
+          } catch (err) {
+            return Promise.reject(err);
           }
-        } else {
-          console.warn("401 detectado pero el token está presente. Evitando redirección automática.");
         }
+
+        originalRequest._retry = true;
+        isRefreshing = true;
+
+        return new Promise(function (resolve, reject) {
+          publicApi.post("/auth/refresh")
+            .then(({ data }) => {
+              const newToken = data.access_token;
+              localStorage.setItem("token", newToken);
+              api.defaults.headers.common["Authorization"] = "Bearer " + newToken;
+              originalRequest.headers.Authorization = "Bearer " + newToken;
+              processQueue(null, newToken);
+              resolve(api(originalRequest));
+            })
+            .catch((err) => {
+              processQueue(err, null);
+              localStorage.removeItem("token");
+              if (window.location.pathname !== "/login") {
+                window.location.href = "/login";
+              }
+              reject(err);
+            })
+            .finally(() => {
+              isRefreshing = false;
+            });
+        });
       } else if (isWaiterPortal) {
         console.log("401 detectado en WaiterPortal. Ignorando redirección al login de admin.");
       }
@@ -64,4 +95,4 @@ api.interceptors.response.use(
   }
 );
 
-export default api;
+export default api;

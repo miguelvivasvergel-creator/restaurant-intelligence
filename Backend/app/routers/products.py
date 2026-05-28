@@ -18,6 +18,18 @@ from app.services.product_service import (
 router = APIRouter(prefix="/products", tags=["Products"])
 
 
+def _get_user_restaurant_ids(db: Session, current_user) -> list:
+    """Obtiene la lista de restaurant_ids accesibles por el usuario."""
+    restaurant_ids = set()
+    if getattr(current_user, 'restaurant_id', None):
+        restaurant_ids.add(current_user.restaurant_id)
+    if getattr(current_user, 'role', '') == "admin":
+        owned = db.query(Restaurant.id).filter(Restaurant.owner_id == current_user.id).all()
+        for r in owned:
+            restaurant_ids.add(r.id)
+    return list(restaurant_ids)
+
+
 @router.post("", response_model=ProductResponse)
 def create_product(
     product: ProductCreate,
@@ -39,16 +51,7 @@ def get_products(
     db: Session = Depends(get_db),
     current_user = Depends(require_employee)
 ):
-    restaurant_ids = set()
-    if current_user.restaurant_id:
-        restaurant_ids.add(current_user.restaurant_id)
-    
-    if current_user.role == "admin":
-        owned_restaurants = db.query(Restaurant.id).filter(Restaurant.owner_id == current_user.id).all()
-        for r in owned_restaurants:
-            restaurant_ids.add(r.id)
-
-    restaurant_ids = list(restaurant_ids)
+    restaurant_ids = _get_user_restaurant_ids(db, current_user)
 
     if not restaurant_ids:
         raise HTTPException(status_code=403, detail="Debes crear un restaurante primero")
@@ -88,16 +91,7 @@ def product_stats(
     db: Session = Depends(get_db),
     current_user = Depends(require_employee)
 ):
-    restaurant_ids = set()
-    if current_user.restaurant_id:
-        restaurant_ids.add(current_user.restaurant_id)
-    
-    if current_user.role == "admin":
-        owned_restaurants = db.query(Restaurant.id).filter(Restaurant.owner_id == current_user.id).all()
-        for r in owned_restaurants:
-            restaurant_ids.add(r.id)
-
-    restaurant_ids = list(restaurant_ids)
+    restaurant_ids = _get_user_restaurant_ids(db, current_user)
 
     if not restaurant_ids:
         raise HTTPException(status_code=403, detail="Debes crear un restaurante primero")
@@ -129,16 +123,7 @@ def get_low_stock_products(
     db: Session = Depends(get_db),
     current_user = Depends(require_employee)
 ):
-    restaurant_ids = set()
-    if current_user.restaurant_id:
-        restaurant_ids.add(current_user.restaurant_id)
-    
-    if current_user.role == "admin":
-        owned_restaurants = db.query(Restaurant.id).filter(Restaurant.owner_id == current_user.id).all()
-        for r in owned_restaurants:
-            restaurant_ids.add(r.id)
-
-    restaurant_ids = list(restaurant_ids)
+    restaurant_ids = _get_user_restaurant_ids(db, current_user)
 
     if not restaurant_ids:
         raise HTTPException(status_code=403, detail="Debes crear un restaurante primero")
@@ -160,11 +145,17 @@ def update_product(
     product_id: int,
     product: ProductUpdate,
     db: Session = Depends(get_db),
-    current_user = Depends(require_manager)
+    current_user=Depends(require_manager)
 ):
     return update_product_service(db, product_id, product, current_user)
 
 
+@router.delete("/{product_id}", status_code=204)
+def delete_product(
+    product_id: int,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_manager)
+):
     return delete_product_service(db, product_id, current_user)
 
 
@@ -173,10 +164,8 @@ def get_products_public(
     restaurant_id: int,
     db: Session = Depends(get_db)
 ):
-    print(f"DEBUG: Buscando productos públicos para restaurante {restaurant_id}")
     products = db.query(Product).filter(
         Product.restaurant_id == restaurant_id,
         Product.active == True
     ).all()
-    print(f"DEBUG: Encontrados {len(products)} productos")
     return products

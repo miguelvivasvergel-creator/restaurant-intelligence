@@ -172,20 +172,42 @@ async def create_public_sale(
     sale: SaleCreate,
     db: Session = Depends(get_db)
 ):
-    # Buscamos un usuario admin para asignar la orden pública
-    admin_user = db.query(User).filter(
-        User.restaurant_id == sale.restaurant_id,
-        User.role == "admin"
+    from app.models.restaurant_model import Restaurant
+
+    # 1. Verificar que el restaurante existe y está activo
+    restaurant = db.query(Restaurant).filter(
+        Restaurant.id == sale.restaurant_id,
+        Restaurant.active == True
     ).first()
+    if not restaurant:
+        raise HTTPException(status_code=404, detail="Restaurante no encontrado o inactivo")
 
-    if not admin_user:
-        from app.models.restaurant_model import Restaurant
-        rest = db.query(Restaurant).filter(Restaurant.id == sale.restaurant_id).first()
-        if not rest:
-            raise HTTPException(status_code=404, detail="Restaurante no encontrado")
-        admin_user = rest.owner
+    # 2. Buscar un usuario para asignar la venta pública
+    #    Primero el owner, luego cualquier admin, luego cualquier usuario
+    proxy_user = None
 
-    return await create_sale_service(db, sale, admin_user)
+    if restaurant.owner:
+        proxy_user = restaurant.owner
+
+    if not proxy_user:
+        proxy_user = db.query(User).filter(
+            User.restaurant_id == sale.restaurant_id,
+            User.role.in_(["admin", "administrador"])
+        ).first()
+
+    if not proxy_user:
+        proxy_user = db.query(User).filter(
+            User.restaurant_id == sale.restaurant_id
+        ).first()
+
+    if not proxy_user:
+        raise HTTPException(
+            status_code=500,
+            detail="El restaurante no tiene usuarios configurados para procesar ventas públicas."
+        )
+
+    # 3. Crear la venta saltando el tenant check (ya validamos el restaurante arriba)
+    return await create_sale_service(db, sale, proxy_user, skip_tenant_check=True)
 
 
 # =========================

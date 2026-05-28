@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, ForeignKey, DateTime, Float, String, Text, Index, Boolean, Identity
+from sqlalchemy import Column, Integer, ForeignKey, DateTime, Float, Numeric, String, Text, Index, Boolean, Identity
 from sqlalchemy.orm import relationship
 from datetime import datetime
 
@@ -107,6 +107,21 @@ class SaleDetail(Base):
     unit_price = Column(Float, nullable=False)
     line_total = Column(Float, nullable=False)
 
+    # ── Snapshots históricos (Módulo 1 — Margen de ganancia) ─────────────────
+    # Inmutables: aunque cost_price del producto cambie mañana, el historial
+    # de hoy debe reflejar el margen real al momento de la venta.
+    cost_price_snapshot = Column(
+        Numeric(12, 4),
+        nullable=True,
+        default=0,
+        comment="Costo de producción al momento de la venta (inmutable)"
+    )
+    margin_pct_snapshot = Column(
+        Numeric(6, 2),
+        nullable=True,
+        comment="Margen % al momento de la venta (inmutable)"
+    )
+
     sale = relationship("Sale", back_populates="details")
     product = relationship("Product", back_populates="sale_details")
 
@@ -121,8 +136,35 @@ class SalePayment(Base):
 
     sale_id = Column(Integer, ForeignKey("sales.id"), nullable=False)
     payment_method = Column(String(20), nullable=False)  # cash / card / transfer / nequi / daviplata
-    amount = Column(Float, nullable=False)
+    amount = Column(Numeric(12, 2), nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+    # ── TARJETA (credit/debit card) ──────────────────────────────────────────
+    # Módulo 4: Detalle completo de transacción para contabilidad y reconciliación
+    card_last4 = Column(String(4), nullable=True,
+                        comment="Últimos 4 dígitos del PAN — NUNCA guardar número completo (PCI-DSS)")
+    card_brand = Column(String(30), nullable=True,
+                        comment="Visa | Mastercard | Amex | Diners")
+    card_type = Column(String(10), nullable=True,
+                       comment="credit | debit")
+    bank_name = Column(String(100), nullable=True,
+                       comment="Bancolombia, Davivienda, BBVA, Nequi (banco emisor)")
+    auth_code = Column(String(50), nullable=True,
+                       comment="Código de autorización del datáfono — clave para reconciliación bancaria")
+    terminal_id = Column(String(50), nullable=True,
+                         comment="ID del datáfono / POS terminal")
+
+    # ── TRANSFERENCIA / NEQUI / DAVIPLATA ────────────────────────────────────
+    transaction_ref = Column(String(100), nullable=True,
+                             comment="Número de referencia/confirmación de la transferencia")
+    sender_phone = Column(String(20), nullable=True,
+                          comment="Número de celular que envió el pago (Nequi, DaviPlata)")
+
+    # ── EFECTIVO ─────────────────────────────────────────────────────────────
+    cash_received = Column(Numeric(12, 2), nullable=True,
+                           comment="Cuánto entregó el cliente físicamente")
+    cash_change = Column(Numeric(12, 2), nullable=True,
+                         comment="Cambio devuelto — calculado por TRG_VALIDATE_PAYMENT_DETAIL")
 
     sale = relationship("Sale", back_populates="payments")
 

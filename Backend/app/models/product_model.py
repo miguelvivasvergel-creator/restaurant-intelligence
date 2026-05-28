@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, ForeignKey, DateTime, Boolean, Identity
+from sqlalchemy import Column, Integer, String, Float, Numeric, ForeignKey, DateTime, Boolean, Identity, CheckConstraint
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.db.session import Base
@@ -14,6 +14,16 @@ class Product(Base):
     category = Column(String(100), nullable=True)
     image_url = Column(String(500), nullable=True)
 
+    # Costo de producción por porción — Módulo 1 (Margen de ganancia)
+    # Si tiene receta en recipe_items, se auto-sincroniza via TRG_SYNC_PRODUCT_COST
+    # Si no tiene receta, se ingresa manualmente
+    cost_price = Column(
+        Numeric(12, 4),
+        nullable=False,
+        default=0.0,
+        comment="Costo de producción estimado por porción"
+    )
+
     stock = Column(Integer, nullable=False, default=0)
     min_stock = Column(Integer, nullable=False, default=5)
     active = Column(Boolean, nullable=False, default=True)
@@ -23,3 +33,9 @@ class Product(Base):
 
     restaurant = relationship("Restaurant", back_populates="products")
     sale_details = relationship("SaleDetail", back_populates="product")
+    # Receta del plato: lista de ingredientes y cantidades por porción
+    recipe_items = relationship(
+        "RecipeItem",
+        back_populates="product",
+        cascade="all, delete-orphan"
+    )

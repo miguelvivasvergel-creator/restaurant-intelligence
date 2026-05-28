@@ -24,3 +24,4 @@ build/
 # Archivos exportados temporales
 Rivelys_Export.zip
 export_project.py
+.venv/

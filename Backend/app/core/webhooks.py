@@ -1,43 +1,92 @@
-import urllib.request
-import json
-import os
+"""
+app/core/webhooks.py
+
+Módulo de webhooks con protección SSRF completa.
+Todos los webhooks salientes pasan por validate_webhook_url() antes de ejecutarse.
+"""
 import logging
 from fastapi import BackgroundTasks
-from datetime import datetime
 
-logger = logging.getLogger(__name__)
+from app.core.ssrf_protection import send_secure_webhook
 
-def json_serial(obj):
-    """JSON serializer for objects not serializable by default json code"""
-    if isinstance(obj, datetime):
-        return obj.isoformat()
-    raise TypeError(f"Type {type(obj)} not serializable")
+logger = logging.getLogger("app.core.webhooks")
 
-def send_webhook(url: str, payload: dict):
-    if not url or url.strip() == "":
+
+def trigger_new_customer_webhook(
+    background_tasks: BackgroundTasks,
+    customer_data: dict
+) -> None:
+    """
+    Dispara el webhook de nuevo cliente de forma asíncrona en background.
+    La URL es validada contra la whitelist SSRF antes de cualquier request.
+    Los datos del cliente se sanitizan para no exponer PII innecesaria.
+    """
+    import os
+    webhook_url = os.getenv("N8N_WEBHOOK_NEW_CUSTOMER", "")
+    if not webhook_url:
         return
-    try:
-        req = urllib.request.Request(url, method="POST")
-        req.add_header('Content-Type', 'application/json; charset=utf-8')
-        
-        # Serialize the payload handling datetimes automatically
-        jsondata = json.dumps(payload, default=json_serial).encode('utf-8')
-        req.add_header('Content-Length', len(jsondata))
-        
-        with urllib.request.urlopen(req, jsondata, timeout=5) as response:
-            logger.info(f"n8n Webhook sent successfully to {url}, status: {response.status}")
-    except urllib.error.HTTPError as e:
-        error_body = e.read().decode('utf-8')
-        logger.error(f"HTTPError sending n8n webhook to {url}: {e.code} - {error_body}")
-    except Exception as e:
-        logger.error(f"Error sending n8n webhook to {url}: {e}")
 
-def trigger_new_customer_webhook(background_tasks: BackgroundTasks, customer_data: dict):
-    webhook_url = os.getenv("N8N_WEBHOOK_NEW_CUSTOMER")
-    if webhook_url:
-        background_tasks.add_task(send_webhook, webhook_url, customer_data)
+    # Sanitizar payload: solo campos necesarios, sin datos sensibles
+    safe_payload = _sanitize_customer_payload(customer_data)
 
-def trigger_cash_close_webhook(background_tasks: BackgroundTasks, cash_data: dict):
-    webhook_url = os.getenv("N8N_WEBHOOK_CASH_CLOSE")
-    if webhook_url:
-        background_tasks.add_task(send_webhook, webhook_url, cash_data)
+    background_tasks.add_task(
+        send_secure_webhook,
+        url=webhook_url,
+        payload=safe_payload,
+        context="new_customer"
+    )
+
+
+def trigger_cash_close_webhook(
+    background_tasks: BackgroundTasks,
+    cash_data: dict
+) -> None:
+    """
+    Dispara el webhook de cierre de caja de forma asíncrona en background.
+    La URL es validada contra la whitelist SSRF antes de cualquier request.
+    """
+    import os
+    webhook_url = os.getenv("N8N_WEBHOOK_CASH_CLOSE", "")
+    if not webhook_url:
+        return
+
+    # Sanitizar payload
+    safe_payload = _sanitize_cash_payload(cash_data)
+
+    background_tasks.add_task(
+        send_secure_webhook,
+        url=webhook_url,
+        payload=safe_payload,
+        context="cash_close"
+    )
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# SANITIZADORES DE PAYLOAD
+# Garantizan que no se envíen datos sensibles a endpoints externos
+# ──────────────────────────────────────────────────────────────────────────────
+
+def _sanitize_customer_payload(data: dict) -> dict:
+    """
+    Extrae solo los campos permitidos del payload de cliente.
+    NUNCA envía: passwords, tokens, hashes, datos bancarios, IDs internos críticos.
+    """
+    _ALLOWED_CUSTOMER_FIELDS = {
+        "name", "email", "phone", "restaurant_id",
+        "visit_count", "created_at", "loyalty_points",
+        "event_type", "timestamp"
+    }
+    return {k: v for k, v in data.items() if k in _ALLOWED_CUSTOMER_FIELDS}
+
+
+def _sanitize_cash_payload(data: dict) -> dict:
+    """
+    Extrae solo los campos permitidos del payload de cierre de caja.
+    NUNCA envía: IDs de usuarios internos, tokens, hashes.
+    """
+    _ALLOWED_CASH_FIELDS = {
+        "restaurant_id", "total_sales", "total_cash",
+        "total_card", "close_time", "open_time",
+        "shift_id", "event_type", "timestamp"
+    }
+    return {k: v for k, v in data.items() if k in _ALLOWED_CASH_FIELDS}

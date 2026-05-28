@@ -37,3 +37,7 @@ class Restaurant(Base):
     customers = relationship("Customer", back_populates="restaurant")
     staff_members = relationship("Staff", back_populates="restaurant", cascade="all, delete-orphan")
     expenses = relationship("Expense", back_populates="restaurant")
+    # Módulo 3 — Inventario por ingredientes
+    ingredients = relationship("Ingredient", back_populates="restaurant")
+    inventory_alerts = relationship("InventoryAlert", back_populates="restaurant")
+    ingredient_movements = relationship("IngredientMovement", back_populates="restaurant")

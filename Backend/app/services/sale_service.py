@@ -1,4 +1,5 @@
 from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import text
 from datetime import datetime
 from fastapi import HTTPException
 import random
@@ -12,6 +13,15 @@ from app.core.websocket_manager import manager
 from app.core.tenant_policy import assert_restaurant_access, assert_object_belongs_to_tenant
 
 
+PAYMENT_METHOD_MAP = {
+    "efectivo": "cash", "cash": "cash",
+    "tarjeta": "card", "card": "card",
+    "credito": "card", "débito": "card", "debito": "card",
+    "transferencia": "transfer", "transfer": "transfer",
+    "nequi": "nequi", "daviplata": "daviplata",
+    "pending": "cash",
+}
+
 async def _broadcast_safe(restaurant_id: int, data: dict):
     """Broadcast WebSocket message safely."""
     try:
@@ -24,6 +34,78 @@ def _generate_invoice_number(restaurant_id: int):
     timestamp = datetime.now().strftime("%Y%m%d%H%M")
     random_str = ''.join(random.choices(string.ascii_uppercase + string.digits, k=4))
     return f"INV-{restaurant_id}-{timestamp}-{random_str}"
+
+
+def _compute_margin_pct(price: float, cost: float) -> float | None:
+    """Calcula el margen % al momento de la venta para el snapshot."""
+    if price and cost and float(price) > 0 and float(cost) > 0:
+        return round(((float(price) - float(cost)) / float(price)) * 100, 2)
+    return None
+
+
+def _descontar_stock_ingredientes(db: Session, product_id: int, quantity: int, sale_id: int):
+    """
+    Intenta descontar ingredientes usando PRC_DESCONTAR_INGREDIENTES (Módulo 3).
+    Si el plato no tiene receta o la función Oracle no está disponible,
+    hace fallback al descuento directo de products.stock (backward compat).
+    Retorna True si usó ingredientes, False si usó fallback.
+    """
+    try:
+        # Verificar si el plato tiene receta registrada
+        has_recipe = db.execute(
+            text("SELECT COUNT(*) FROM recipe_items WHERE product_id = :pid"),
+            {"pid": product_id}
+        ).scalar()
+
+        if has_recipe and int(has_recipe) > 0:
+            # Verificar stock de ingredientes ANTES de descontar
+            stock_ok = db.execute(
+                text("SELECT FN_VERIFICAR_STOCK_INGREDIENTES(:pid, :qty) FROM DUAL"),
+                {"pid": product_id, "qty": quantity}
+            ).scalar()
+
+            if stock_ok != 1:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Stock de ingredientes insuficiente para el producto {product_id}"
+                )
+
+            # Descontar ingredientes según la receta
+            db.execute(
+                text("BEGIN PRC_DESCONTAR_INGREDIENTES(:pid, :qty, :sid); END;"),
+                {"pid": product_id, "qty": quantity, "sid": sale_id}
+            )
+            return True
+        else:
+            return False  # Sin receta: usar fallback a products.stock
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[WARN] PRC_DESCONTAR_INGREDIENTES no disponible, usando fallback: {e}")
+        return False
+
+
+def _devolver_stock_ingredientes(db: Session, product_id: int, quantity: int, sale_id: int):
+    """
+    Devuelve ingredientes al inventario cuando se cancela una venta.
+    Usa PRC_DEVOLVER_INGREDIENTES si el plato tiene receta.
+    """
+    try:
+        has_recipe = db.execute(
+            text("SELECT COUNT(*) FROM recipe_items WHERE product_id = :pid"),
+            {"pid": product_id}
+        ).scalar()
+
+        if has_recipe and int(has_recipe) > 0:
+            db.execute(
+                text("BEGIN PRC_DEVOLVER_INGREDIENTES(:pid, :qty, :sid); END;"),
+                {"pid": product_id, "qty": quantity, "sid": sale_id}
+            )
+            return True
+    except Exception as e:
+        print(f"[WARN] PRC_DEVOLVER_INGREDIENTES no disponible: {e}")
+    return False
 
 
 async def create_sale_service(
@@ -75,12 +157,42 @@ async def create_sale_service(
         product = _products[0] if _products else None
 
         if not product:
-            raise HTTPException(status_code=404, detail=f"Producto {item.product_id} no encontrado en este restaurante")
+            raise HTTPException(
+                status_code=404,
+                detail=f"Producto {item.product_id} no encontrado en este restaurante"
+            )
 
-        if product.stock < item.quantity:
-            raise HTTPException(status_code=400, detail=f"Stock insuficiente para {product.name} (Stock actual: {product.stock})")
+        # ── VERIFICACIÓN DE STOCK (Módulo 3: primero ingredientes, luego producto) ──
+        # FN_VERIFICAR_STOCK_INGREDIENTES: retorna 1=OK, 0=Sin stock
+        # Es backward-compatible: retorna 1 si el plato no tiene receta
+        try:
+            stock_check = db.execute(
+                text("SELECT FN_VERIFICAR_STOCK_INGREDIENTES(:p_product_id, :p_cantidad) FROM DUAL"),
+                {"p_product_id": item.product_id, "p_cantidad": item.quantity},
+            ).scalar()
+        except Exception:
+            # Fallback si la función Oracle no existe todavía
+            stock_check = 1 if product.stock >= item.quantity else 0
 
-        product.stock -= item.quantity
+        if stock_check != 1:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Stock insuficiente para {product.name}"
+            )
+
+        # ── SNAPSHOT DE COSTO Y MARGEN (Módulo 1) ────────────────────────────
+        # Intentar obtener el costo real por receta; si no, usar cost_price manual
+        try:
+            real_cost = db.execute(
+                text("SELECT FN_COSTO_REAL_PLATO(:pid) FROM DUAL"),
+                {"pid": item.product_id}
+            ).scalar()
+            effective_cost = float(real_cost) if real_cost else float(product.cost_price or 0)
+        except Exception:
+            effective_cost = float(product.cost_price or 0)
+
+        margin_pct_snap = _compute_margin_pct(product.price, effective_cost)
+
         line_total = product.price * item.quantity
         subtotal += line_total
         detail_rows.append({
@@ -88,7 +200,11 @@ async def create_sale_service(
             "product_name": product.name,
             "quantity": item.quantity,
             "unit_price": product.price,
-            "line_total": line_total
+            "line_total": line_total,
+            "cost_price_snapshot": effective_cost,
+            "margin_pct_snapshot": margin_pct_snap,
+            # Bandera interna: ¿usamos ingredientes para este item?
+            "_use_ingredients": False,   # se determina después del flush
         })
 
     total = subtotal
@@ -130,28 +246,14 @@ async def create_sale_service(
         total=total
     )
 
-    # Normalizar payment_method al valor exacto que acepta el CHECK constraint de Oracle:
-    # ('cash','card','transfer','nequi','daviplata')
-    _PAYMENT_METHOD_MAP = {
-        "efectivo": "cash",
-        "cash": "cash",
-        "tarjeta": "card",
-        "card": "card",
-        "credito": "card",
-        "débito": "card",
-        "debito": "card",
-        "transferencia": "transfer",
-        "transfer": "transfer",
-        "nequi": "nequi",
-        "daviplata": "daviplata",
-        "pending": "cash",  # fallback si no hay pago aún
-    }
+    # Normalizar payment_method al valor exacto que acepta el CHECK constraint de Oracle
     raw_pm = new_sale.payment_method.lower().strip() if new_sale.payment_method else "cash"
-    new_sale.payment_method = _PAYMENT_METHOD_MAP.get(raw_pm, raw_pm)
+    new_sale.payment_method = PAYMENT_METHOD_MAP.get(raw_pm, raw_pm)
 
     db.add(new_sale)
-    db.flush()
+    db.flush()  # Obtener new_sale.id sin commit
 
+    # ── CREAR DETALLES + DESCONTAR STOCK ─────────────────────────────────────
     for row in detail_rows:
         detail = SaleDetail(
             sale_id=new_sale.id,
@@ -159,9 +261,50 @@ async def create_sale_service(
             product_name=row["product_name"],
             quantity=row["quantity"],
             unit_price=row["unit_price"],
-            line_total=row["line_total"]
+            line_total=row["line_total"],
+            cost_price_snapshot=row["cost_price_snapshot"],
+            margin_pct_snapshot=row["margin_pct_snapshot"],
         )
         db.add(detail)
+
+        # ── Módulo 3: Descuento de ingredientes (REEMPLAZA PRC_AJUSTAR_STOCK) ──
+        used_ingredients = _descontar_stock_ingredientes(
+            db, row["product_id"], row["quantity"], new_sale.id
+        )
+
+        if not used_ingredients:
+            # Fallback legacy: descontar directamente de products.stock
+            # (para productos sin receta de ingredientes)
+            _prods = db.query(Product).filter(
+                Product.id == row["product_id"]
+            ).with_for_update().all()
+            if _prods:
+                _prods[0].stock = max(0, _prods[0].stock - row["quantity"])
+
+    # ── CREAR PAGOS con detalle completo (Módulo 4) ───────────────────────────
+    for p in sale_data.payments:
+        raw_pm_pay = p.payment_method.lower().strip()
+        normalized_pm = PAYMENT_METHOD_MAP.get(raw_pm_pay, raw_pm_pay)
+
+        payment = SalePayment(
+            sale_id=new_sale.id,
+            payment_method=normalized_pm,
+            amount=p.amount,
+            # Tarjeta
+            card_last4=p.card_last4,
+            card_brand=p.card_brand,
+            card_type=p.card_type,
+            bank_name=p.bank_name,
+            auth_code=p.auth_code,
+            terminal_id=p.terminal_id,
+            # Transferencia
+            transaction_ref=p.transaction_ref,
+            sender_phone=p.sender_phone,
+            # Efectivo
+            cash_received=p.cash_received,
+            cash_change=p.cash_change,
+        )
+        db.add(payment)
 
     db.commit()
     db.refresh(new_sale)
@@ -175,29 +318,33 @@ def open_cash_session_service(db: Session, data: CashOpenCreate, current_user):
     # ── AUTORIZACIÓN TENANT ──────────────────────────────────────────────────
     assert_restaurant_access(db, data.restaurant_id, current_user, "abrir caja")
 
-    # Cerrar sesiones anteriores abiertas del mismo restaurante
-    old_sessions = db.query(CashSession).filter(
-        CashSession.restaurant_id == data.restaurant_id,
-        CashSession.status == "open"
-    ).all()
+    # Ejecutar procedimiento Oracle para abrir caja
+    try:
+        db.execute(
+            text("BEGIN PRC_ABRIR_CAJA(:p_restaurant_id, :p_opening_amount, :p_session_id); END;"),
+            {
+                "p_restaurant_id": data.restaurant_id,
+                "p_opening_amount": data.opening_amount,
+                "p_session_id": 0,
+            },
+        )
+    except Exception:
+        # Fallback: crear sesión directamente si el proc no está disponible
+        new_session = CashSession(
+            restaurant_id=data.restaurant_id,
+            user_id=current_user.id if not hasattr(current_user, "pin_hash") else None,
+            opening_amount=data.opening_amount,
+            notes=data.notes,
+            status="open"
+        )
+        db.add(new_session)
+        db.commit()
+        db.refresh(new_session)
+        return new_session
 
-    for os in old_sessions:
-        os.status = "closed"
-        os.closed_at = datetime.utcnow()
-        os.closing_amount = os.opening_amount
-        os.notes = "Cierre forzado del sistema"
-
-    new_session = CashSession(
-        restaurant_id=data.restaurant_id,
-        user_id=current_user.id if not hasattr(current_user, "pin_hash") else None,
-        staff_id=current_user.id if hasattr(current_user, "pin_hash") else None,
-        opening_amount=data.opening_amount,
-        notes=data.notes,
-        status="open"
-    )
-    db.add(new_session)
-    db.commit()
-    db.refresh(new_session)
+    new_session = db.query(CashSession).filter(
+        CashSession.restaurant_id == data.restaurant_id
+    ).order_by(CashSession.id.desc()).first()
     return new_session
 
 
@@ -212,11 +359,14 @@ def close_cash_session_service(db: Session, cash_session_id: int, data: CashClos
     # ── AUTORIZACIÓN OBJECT-LEVEL ────────────────────────────────────────────
     assert_object_belongs_to_tenant(session, current_user, db, "sesión de caja")
 
-    session.closing_amount = data.closing_amount
-    session.notes = data.notes
-    session.status = "closed"
-    session.closed_at = datetime.utcnow()
-    db.commit()
+    db.execute(
+        text("BEGIN PRC_CERRAR_CAJA(:p_session_id, :p_closing_amount); END;"),
+        {
+            "p_session_id": cash_session_id,
+            "p_closing_amount": data.closing_amount,
+        },
+    )
+    db.refresh(session)
     return session
 
 
@@ -245,7 +395,6 @@ def get_sales_service(
     # ── AUTORIZACIÓN TENANT ──────────────────────────────────────────────────
     assert_restaurant_access(db, restaurant_id, current_user, "listar ventas")
 
-    # Filtro tenant OBLIGATORIO en la query — nunca puede faltar
     query = db.query(Sale).options(
         joinedload(Sale.details),
         joinedload(Sale.payments)
@@ -270,7 +419,6 @@ def get_sales_service(
 
 async def update_sale_status_service(db: Session, sale_id: int, status: str, current_user):
     # ── PESSIMISTIC LOCKING EN SALE ──────────────────────────────────────────
-    # Bloqueamos la venta entera para evitar doble transición (ej. doble cancelación concurrente)
     _sales = db.query(Sale).filter(Sale.id == sale_id).with_for_update().all()
     sale = _sales[0] if _sales else None
     if not sale:
@@ -279,7 +427,7 @@ async def update_sale_status_service(db: Session, sale_id: int, status: str, cur
     # ── AUTORIZACIÓN OBJECT-LEVEL ────────────────────────────────────────────
     assert_object_belongs_to_tenant(sale, current_user, db, "venta")
 
-    # ── STATE MACHINE (Transiciones permitidas) ──────────────────────────────
+    # ── STATE MACHINE ────────────────────────────────────────────────────────
     valid_transitions = {
         "creada": ["confirmada", "cancelada"],
         "confirmada": ["preparando", "lista", "cancelada"],
@@ -295,18 +443,23 @@ async def update_sale_status_service(db: Session, sale_id: int, status: str, cur
             detail=f"Transición inválida: no se puede pasar de '{sale.status}' a '{status}'."
         )
 
-    # ── PESSIMISTIC LOCKING EN STOCK ─────────────────────────────────────────
+    # ── CANCELACIÓN: devolver stock ───────────────────────────────────────────
     if status == "cancelada" and sale.stock_discounted:
-        # Ordenamos los items para prevenir deadlocks antes de devolver stock
         sorted_details = sorted(sale.details, key=lambda d: d.product_id)
         for detail in sorted_details:
-            _prods = db.query(Product).filter(
-                Product.id == detail.product_id,
-                Product.restaurant_id == sale.restaurant_id
-            ).with_for_update().all()
-            prod = _prods[0] if _prods else None
-            if prod:
-                prod.stock += detail.quantity
+            # Módulo 3: intentar devolver ingredientes primero
+            devuelto = _devolver_stock_ingredientes(
+                db, detail.product_id, detail.quantity, sale.id
+            )
+            if not devuelto:
+                # Fallback legacy: devolver a products.stock
+                _prods = db.query(Product).filter(
+                    Product.id == detail.product_id,
+                    Product.restaurant_id == sale.restaurant_id
+                ).with_for_update().all()
+                prod = _prods[0] if _prods else None
+                if prod:
+                    prod.stock += detail.quantity
         sale.stock_discounted = False
 
     elif status == "confirmada" and not sale.stock_discounted:
@@ -318,9 +471,11 @@ async def update_sale_status_service(db: Session, sale_id: int, status: str, cur
             ).with_for_update().all()
             prod = _prods[0] if _prods else None
             if prod:
-                # Comprobación estricta al re-descontar
                 if prod.stock < detail.quantity:
-                    raise HTTPException(status_code=400, detail=f"Stock insuficiente para {prod.name}")
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Stock insuficiente para {prod.name}"
+                    )
                 prod.stock -= detail.quantity
         sale.stock_discounted = True
 
@@ -341,19 +496,16 @@ async def update_sale_status_service(db: Session, sale_id: int, status: str, cur
 
 
 def add_product_to_sale_service(db: Session, sale_id: int, product_id: int, quantity: int, current_user):
-    # Lock the sale to prevent modifying a cancelled order concurrently
     _sales = db.query(Sale).filter(Sale.id == sale_id).with_for_update().all()
     sale = _sales[0] if _sales else None
     if not sale:
         raise HTTPException(status_code=404, detail="Venta no encontrada")
 
-    # ── AUTORIZACIÓN OBJECT-LEVEL ────────────────────────────────────────────
     assert_object_belongs_to_tenant(sale, current_user, db, "venta")
 
     if sale.status in ["cancelada", "entregada"]:
         raise HTTPException(status_code=400, detail=f"No se puede modificar una venta {sale.status}")
 
-    # Producto siempre filtrado por restaurant_id del sale, con pessimistic locking
     _products = db.query(Product).filter(
         Product.id == product_id,
         Product.restaurant_id == sale.restaurant_id,
@@ -364,7 +516,14 @@ def add_product_to_sale_service(db: Session, sale_id: int, product_id: int, quan
         raise HTTPException(status_code=404, detail="Producto no encontrado en este restaurante")
 
     if product.stock < quantity:
-        raise HTTPException(status_code=400, detail=f"Stock insuficiente para {product.name} (Stock actual: {product.stock})")
+        raise HTTPException(
+            status_code=400,
+            detail=f"Stock insuficiente para {product.name} (Stock actual: {product.stock})"
+        )
+
+    # Snapshot de costo al momento de agregar el producto
+    effective_cost = float(product.cost_price or 0)
+    margin_pct_snap = _compute_margin_pct(product.price, effective_cost)
 
     detail = SaleDetail(
         sale_id=sale.id,
@@ -372,7 +531,9 @@ def add_product_to_sale_service(db: Session, sale_id: int, product_id: int, quan
         product_name=product.name,
         quantity=quantity,
         unit_price=product.price,
-        line_total=product.price * quantity
+        line_total=product.price * quantity,
+        cost_price_snapshot=effective_cost,
+        margin_pct_snapshot=margin_pct_snap,
     )
     db.add(detail)
     product.stock -= quantity
@@ -388,20 +549,31 @@ def add_payment_to_sale_service(db: Session, sale_id: int, payments_data: AddPay
     if not sale:
         raise HTTPException(status_code=404, detail="Venta no encontrada")
 
-    # ── AUTORIZACIÓN OBJECT-LEVEL ────────────────────────────────────────────
     assert_object_belongs_to_tenant(sale, current_user, db, "venta")
 
     current_paid = sum(p.amount for p in sale.payments)
     new_payments_total = sum(p.amount for p in payments_data.payments)
 
-    if round(current_paid + new_payments_total, 2) > round(sale.total, 2):
+    if round(current_paid + new_payments_total, 2) > round(float(sale.total), 2):
         raise HTTPException(status_code=400, detail="El monto de pago excede el total de la orden")
 
     for p in payments_data.payments:
+        normalized_pm = PAYMENT_METHOD_MAP.get(p.payment_method.lower().strip(), p.payment_method)
         payment = SalePayment(
             sale_id=sale.id,
-            payment_method=p.payment_method,
-            amount=p.amount
+            payment_method=normalized_pm,
+            amount=p.amount,
+            # Módulo 4: campos de detalle de transacción
+            card_last4=p.card_last4,
+            card_brand=p.card_brand,
+            card_type=p.card_type,
+            bank_name=p.bank_name,
+            auth_code=p.auth_code,
+            terminal_id=p.terminal_id,
+            transaction_ref=p.transaction_ref,
+            sender_phone=p.sender_phone,
+            cash_received=p.cash_received,
+            cash_change=p.cash_change,
         )
         db.add(payment)
     db.commit()

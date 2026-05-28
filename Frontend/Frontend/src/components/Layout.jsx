@@ -5,6 +5,7 @@ import ToastContainer from "./ui/ToastContainer";
 import GlobalOrderAlert from "./GlobalOrderAlert";
 import { decodeToken } from "../utils/authUtils";
 import StaffLockScreen from "./StaffLockScreen";
+import api from "../api/api";
 
 const Layout = ({ children }) => {
   const navigate = useNavigate();
@@ -13,7 +14,8 @@ const Layout = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 1024);
   const [user, setUser] = useState(null);
-  const [isLocked, setIsLocked] = useState(false);
+  const [isLocked, setIsLocked] = useState(true); // Default to locked until we know otherwise
+  const [isCheckingStaff, setIsCheckingStaff] = useState(true);
 
   useEffect(() => {
     const token = localStorage.getItem("token");
@@ -23,16 +25,37 @@ const Layout = ({ children }) => {
         const rid = decoded?.restaurant_id || decoded?.restaurantId || decoded?.res_id;
         setUser(rid ? { ...decoded, restaurant_id: rid } : decoded);
         
-        // Sincronizar bloqueo: desbloquear si es admin, si es staff o si ya se puso el PIN
-        const sessionUnlocked = sessionStorage.getItem("staff_unlocked") === "true";
-        const isAdmin = decoded.role?.toLowerCase() === "admin" || decoded.role?.toLowerCase() === "administrador";
+        // REGLA 3: Verificar si hay empleados
+        api.get(`/staff/list/${rid}`)
+          .then(res => {
+            const count = res.data.length;
+            const sessionUnlocked = sessionStorage.getItem("staff_unlocked") === "true";
 
-        if (isAdmin || decoded.staff_id || sessionUnlocked) {
-          setIsLocked(false);
-        } else {
-          setIsLocked(true);
-        }
+            const isAdmin = decoded?.role === "admin" || decoded?.role === "administrador";
+
+            if (count === 0 || isAdmin) {
+              // Si no hay empleados registrados, o si es Administrador, NO pedimos PIN.
+              setIsLocked(false);
+            } else {
+              // REGLA 1: Si hay empleados, siempre pedimos PIN al entrar (a menos que ya esté desbloqueado en esta sesión)
+              if (!sessionUnlocked) {
+                setIsLocked(true);
+              } else {
+                setIsLocked(false);
+              }
+            }
+          })
+          .catch(() => {
+            setIsLocked(false);
+          })
+          .finally(() => {
+            setIsCheckingStaff(false);
+          });
+      } else {
+        setIsCheckingStaff(false);
       }
+    } else {
+      setIsCheckingStaff(false);
     }
   }, [location.pathname]);
 
@@ -71,7 +94,12 @@ const Layout = ({ children }) => {
     }
   }, [location.pathname, isMobile]);
 
-  const logout = () => {
+  const logout = async () => {
+    try {
+      await api.post("/auth/logout");
+    } catch (err) {
+      console.error("Error en logout:", err);
+    }
     localStorage.removeItem("token");
     localStorage.removeItem("refresh_token");
     sessionStorage.removeItem("staff_unlocked");
@@ -211,6 +239,40 @@ const Layout = ({ children }) => {
 
   const currentPage =
     menuItems.find((item) => location.pathname.startsWith(item.path)) || null;
+
+  const userRole = user?.role?.toLowerCase() || "";
+  const isKitchen = userRole === "cocina" || userRole === "kitchen" || userRole === "cocinero";
+
+  // REGLA 2: Aislamiento total de Cocina (KDS)
+  if (isKitchen && !isLocked && !isCheckingStaff) {
+    return (
+      <div style={{ background: "var(--bg)", minHeight: "100vh", color: "var(--text)" }}>
+        <header style={{
+          display: "flex", 
+          justifyContent: "space-between", 
+          alignItems: "center", 
+          padding: "15px 30px",
+          background: "var(--surface)",
+          borderBottom: "1px solid var(--border)"
+        }}>
+          <h2 style={{ margin: 0, color: "var(--primary)", fontSize: "20px" }}>🍳 MONITOR KDS</h2>
+          <div style={{ display: "flex", gap: "15px" }}>
+            <button onClick={switchUser} style={{ padding: "8px 16px", borderRadius: 8, border: "1px solid var(--primary)", background: "transparent", color: "var(--primary)", cursor: "pointer", fontWeight: "600" }}>Cambiar Usuario</button>
+            <button onClick={logout} style={{ padding: "8px 16px", borderRadius: 8, border: "none", background: "#ef4444", color: "white", cursor: "pointer", fontWeight: "600" }}>Salir</button>
+          </div>
+        </header>
+        <main style={{ padding: "30px" }}>
+          {children}
+        </main>
+        <ToastContainer />
+      </div>
+    );
+  }
+
+  // Prevenir parpadeo mientras comprobamos
+  if (isCheckingStaff && isLocked) {
+    return <div style={{ background: "var(--bg)", minHeight: "100vh" }}></div>;
+  }
 
   return (
     <div style={styles.app}>

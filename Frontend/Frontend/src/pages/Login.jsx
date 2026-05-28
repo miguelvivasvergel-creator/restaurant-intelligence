@@ -61,9 +61,6 @@ const Login = () => {
       }
 
       localStorage.setItem("token", authData.access_token);
-      if (authData.refresh_token) {
-        localStorage.setItem("refresh_token", authData.refresh_token);
-      }
 
       // Trigger Welcome Animation!
       setShowWelcome(true);
@@ -75,8 +72,10 @@ const Login = () => {
 
     } catch (error) {
       console.error(error);
-      toast.error(isLogin ? "Usuario o contraseña incorrectos" : "Error al registrar la cuenta");
-      setError(error.response?.data?.detail || "Ha ocurrido un error inesperado.");
+      const detail = error.response?.data?.detail;
+      const fallbackMsg = isLogin ? "Usuario o contraseña incorrectos" : "Error al registrar la cuenta";
+      toast.error(detail || fallbackMsg);
+      setError(detail || "Ha ocurrido un error inesperado.");
     } finally {
       setLoading(false);
     }
