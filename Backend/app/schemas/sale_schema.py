@@ -82,11 +82,14 @@ class SaleCreate(BaseModel):
     sale_type: str  # onsite / delivery / pickup
 
     # ahora puede venir vacío para permitir órdenes sin pago
+    payment_method: Optional[str] = None
     payments: List[SalePaymentCreate] = Field(default_factory=list)
 
     customer_name: Optional[str] = None
     customer_phone: Optional[str] = None
     delivery_address: Optional[str] = None
+    payment_proof: Optional[str] = None
+    delivery_fee: Optional[float] = 0.0
     notes: Optional[str] = None
 
     table_number: Optional[str] = None
@@ -142,6 +145,8 @@ class SaleResponse(BaseModel):
     customer_name: Optional[str] = None
     customer_phone: Optional[str] = None
     delivery_address: Optional[str] = None
+    payment_proof: Optional[str] = None
+    delivery_fee: float
     notes: Optional[str] = None
 
     subtotal: float

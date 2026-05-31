@@ -1,9 +1,58 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Layout from "../components/Layout";
+import PageHeader from "../components/ui/PageHeader";
+import MetricCard from "../components/ui/MetricCard";
+import SectionCard from "../components/ui/SectionCard";
+import EmptyState from "../components/ui/EmptyState";
 import useCustomerStore from "../store/useCustomerStore";
 import { salesService } from "../services/salesService";
 import { restaurantService } from "../services/restaurantService";
+
+/* ═══════════════════════════════════════════════════════════════════
+   SVG ICONS
+   ═══════════════════════════════════════════════════════════════════ */
+const IconSearch = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+  </svg>
+);
+
+const IconPlus = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+  </svg>
+);
+
+const IconPhone = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+  </svg>
+);
+
+const IconMail = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/>
+  </svg>
+);
+
+const IconTrash = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+  </svg>
+);
+
+const IconUser = () => (
+  <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+  </svg>
+);
+
+const IconCalendar = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+  </svg>
+);
 
 // ─── Sub-component: Create Modal ─────────────────────────────────────────────
 const CreateCustomerModal = ({ onClose, onCreate }) => {
@@ -29,43 +78,60 @@ const CreateCustomerModal = ({ onClose, onCreate }) => {
     <div style={styles.modalOverlay} onClick={onClose}>
       <motion.div
         style={styles.modal}
-        initial={{ scale: 0.9, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.9, opacity: 0 }}
+        initial={{ scale: 0.95, opacity: 0, y: 15 }}
+        animate={{ scale: 1, opacity: 1, y: 0 }}
+        exit={{ scale: 0.95, opacity: 0, y: 15 }}
+        transition={{ duration: 0.25, ease: "easeOut" }}
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 style={styles.modalTitle}>Nuevo Cliente</h3>
+        <div style={styles.modalHeader}>
+          <h3 style={styles.modalTitle}>Nuevo Cliente</h3>
+          <button style={styles.modalCloseBtn} onClick={onClose}>✕</button>
+        </div>
         {err && <div style={styles.errorBanner}>{err}</div>}
         <form onSubmit={handleSubmit} style={styles.form}>
-          <label style={styles.label}>Nombre *</label>
-          <input
-            style={styles.input}
-            placeholder="Carlos Mendoza"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-          />
-          <label style={styles.label}>Correo</label>
-          <input
-            style={styles.input}
-            type="email"
-            placeholder="correo@ejemplo.com"
-            value={form.email}
-            onChange={(e) => setForm({ ...form, email: e.target.value })}
-          />
-          <label style={styles.label}>Teléfono</label>
-          <input
-            style={styles.input}
-            placeholder="+57 300 000 0000"
-            value={form.phone}
-            onChange={(e) => setForm({ ...form, phone: e.target.value })}
-          />
+          <div style={styles.inputGroup}>
+            <label style={styles.label}>Nombre *</label>
+            <input
+              style={styles.input}
+              placeholder="Ej. Carlos Mendoza"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              autoFocus
+            />
+          </div>
+          <div style={styles.inputGroup}>
+            <label style={styles.label}>Correo Electrónico</label>
+            <input
+              style={styles.input}
+              type="email"
+              placeholder="Ej. correo@ejemplo.com"
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+            />
+          </div>
+          <div style={styles.inputGroup}>
+            <label style={styles.label}>Teléfono</label>
+            <input
+              style={styles.input}
+              placeholder="Ej. +57 300 000 0000"
+              value={form.phone}
+              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+            />
+          </div>
           <div style={styles.modalActions}>
             <button type="button" style={styles.cancelBtn} onClick={onClose}>
               Cancelar
             </button>
-            <button type="submit" style={styles.saveBtn} disabled={saving}>
+            <motion.button 
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              type="submit" 
+              style={styles.saveBtn} 
+              disabled={saving}
+            >
               {saving ? "Guardando…" : "Crear Cliente"}
-            </button>
+            </motion.button>
           </div>
         </form>
       </motion.div>
@@ -134,16 +200,20 @@ const Customers = () => {
 
   const formatDate = (dateStr) => {
     if (!dateStr) return "—";
-    return new Date(dateStr).toLocaleDateString("es-CO");
+    return new Date(dateStr).toLocaleDateString("es-CO", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
   };
 
   const getStatusStyle = (status) => {
     const map = {
-      VIP: { bg: "var(--premium)", color: "#000" },
-      Frecuente: { bg: "var(--info)", color: "#fff" },
-      Nuevo: { bg: "var(--success)", color: "#fff" },
+      VIP: { bg: "rgba(168,85,247,0.15)", color: "#c084fc", border: "1px solid rgba(168,85,247,0.3)" },
+      Frecuente: { bg: "rgba(59,130,246,0.15)", color: "#60a5fa", border: "1px solid rgba(59,130,246,0.3)" },
+      Nuevo: { bg: "rgba(34,197,94,0.15)", color: "#4ade80", border: "1px solid rgba(34,197,94,0.3)" },
     };
-    return map[status] ?? { bg: "var(--surface-soft)", color: "var(--text)" };
+    return map[status] ?? { bg: "rgba(255,255,255,0.05)", color: "var(--text-muted)", border: "1px solid var(--border)" };
   };
 
   const handleDelete = async (id) => {
@@ -151,239 +221,287 @@ const Customers = () => {
     await deleteCustomer(id);
   };
 
+  const pageHeaderActions = (
+    <div style={styles.headerActions}>
+      <div style={styles.searchWrapper}>
+        <span style={styles.searchIcon}><IconSearch /></span>
+        <input
+          type="text"
+          placeholder="Buscar cliente..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          style={styles.searchInput}
+        />
+      </div>
+      <motion.button
+        whileHover={{ scale: 1.02, filter: "brightness(1.1)" }}
+        whileTap={{ scale: 0.98 }}
+        style={styles.addBtn}
+        onClick={() => setShowCreateModal(true)}
+      >
+        <IconPlus /> Nuevo Cliente
+      </motion.button>
+    </div>
+  );
+
   return (
     <Layout>
       <div style={styles.container}>
-        {/* Header */}
-        <div style={styles.header}>
-          <h2 style={styles.title}>Directorio de Clientes</h2>
-          <div style={styles.headerActions}>
-            <div style={styles.searchWrapper}>
-              <span style={styles.searchIcon}>🔍</span>
-              <input
-                type="text"
-                placeholder="Buscar por nombre, correo o teléfono…"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                style={styles.searchInput}
-              />
-            </div>
-            <button
-              style={styles.addBtn}
-              onClick={() => setShowCreateModal(true)}
-            >
-              + Nuevo Cliente
-            </button>
-          </div>
-        </div>
+        <PageHeader
+          title="Directorio de Clientes"
+          description="Controla la base de datos de tus clientes habituales, su historial de consumo, frecuencia de pedidos y nivel de fidelidad."
+          actions={pageHeaderActions}
+        />
 
-        {/* Error global */}
         {error && <div style={styles.errorBanner}>{error}</div>}
 
         <div style={styles.grid}>
-          {/* Tabla */}
-          <div style={styles.tableContainer}>
+          {/* Tabla de Clientes */}
+          <SectionCard padding={0}>
             {isLoading ? (
               <div style={styles.loadingState}>
                 <span style={styles.spinner} />
-                Cargando clientes…
+                Cargando clientes registrados…
+              </div>
+            ) : filtered.length === 0 ? (
+              <div style={{ padding: "60px 24px" }}>
+                <EmptyState
+                  title={customers.length === 0 ? "Sin clientes aún" : "No hay resultados"}
+                  description={
+                    customers.length === 0
+                      ? "Aún no tienes clientes registrados. Los clientes te permiten analizar hábitos de consumo."
+                      : "No encontramos ningún cliente que coincida con tu búsqueda."
+                  }
+                  action={
+                    customers.length === 0 && (
+                      <button style={styles.emptyAddBtn} onClick={() => setShowCreateModal(true)}>
+                        Registrar Primer Cliente
+                      </button>
+                    )
+                  }
+                />
               </div>
             ) : (
-              <table style={styles.table}>
-                <thead>
-                  <tr>
-                    {["Cliente", "Contacto", "Pedidos", "Gastado", "Última Visita", "Estado", ""].map(
-                      (h) => (
-                        <th key={h} style={styles.th}>
-                          {h}
-                        </th>
-                      )
+              <div style={styles.tableWrapper}>
+                <table style={styles.table}>
+                  <thead>
+                    <tr>
+                      <th style={styles.th}>Cliente</th>
+                      <th style={styles.th}>Contacto</th>
+                      <th style={styles.th}>Pedidos</th>
+                      <th style={styles.th}>Gastado</th>
+                      <th style={styles.th}>Última Visita</th>
+                      <th style={styles.th}>Estado</th>
+                      <th style={styles.th}></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map((customer) => {
+                      const isSelected = selectedCustomer?.id === customer.id;
+                      const statusStyle = getStatusStyle(customer.status);
+                      return (
+                        <tr
+                          key={customer.id}
+                          onClick={() => selectCustomer(customer)}
+                          style={{
+                            ...styles.tr,
+                            ...(isSelected ? styles.trSelected : {}),
+                          }}
+                        >
+                          <td style={styles.td}>
+                            <div style={styles.customerProfile}>
+                              <div style={styles.avatar}>
+                                {customer.name.charAt(0).toUpperCase()}
+                              </div>
+                              <div>
+                                <div style={styles.customerName}>{customer.name}</div>
+                                <div style={styles.customerId}>ID: #{customer.id}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td style={styles.td}>
+                            <div style={styles.contactInfo}>
+                              {customer.phone && (
+                                <span style={styles.contactIconText}>
+                                  <span style={styles.iconSpan}><IconPhone /></span> {customer.phone}
+                                </span>
+                              )}
+                              {customer.email && (
+                                <span style={styles.contactIconText}>
+                                  <span style={styles.iconSpan}><IconMail /></span> {customer.email}
+                                </span>
+                              )}
+                              {!customer.phone && !customer.email && (
+                                <span style={{ color: "var(--text-muted)" }}>—</span>
+                              )}
+                            </div>
+                          </td>
+                          <td style={styles.td}>
+                            <span style={styles.statPill}>{customer.total_orders}</span>
+                          </td>
+                          <td style={styles.td}>
+                            <strong style={styles.spentAmount}>{formatCurrency(customer.total_spent)}</strong>
+                          </td>
+                          <td style={styles.td}>
+                            <div style={styles.dateCell}>{formatDate(customer.last_visit)}</div>
+                          </td>
+                          <td style={styles.td}>
+                            <span
+                              style={{
+                                ...styles.statusBadge,
+                                background: statusStyle.bg,
+                                color: statusStyle.color,
+                                border: statusStyle.border,
+                              }}
+                            >
+                              {customer.status}
+                            </span>
+                          </td>
+                          <td style={styles.td}>
+                            <motion.button
+                              whileHover={{ scale: 1.15, color: "var(--danger)" }}
+                              whileTap={{ scale: 0.9 }}
+                              style={styles.deleteBtn}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDelete(customer.id);
+                              }}
+                              title="Eliminar cliente"
+                            >
+                              <IconTrash />
+                            </motion.button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </SectionCard>
+
+          {/* Panel Lateral de Detalle */}
+          <AnimatePresence mode="wait">
+            {selectedCustomer ? (
+              <motion.div
+                key={selectedCustomer.id}
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 20 }}
+                transition={{ duration: 0.25 }}
+                style={styles.sidePanel}
+              >
+                <div style={styles.panelHeader}>
+                  <div style={styles.panelTitleBox}>
+                    <div style={styles.panelAvatar}>
+                      {selectedCustomer.name.charAt(0).toUpperCase()}
+                    </div>
+                    <div>
+                      <h3 style={styles.panelName}>{selectedCustomer.name}</h3>
+                      <p style={styles.panelId}>Cliente ID: #{selectedCustomer.id}</p>
+                    </div>
+                  </div>
+                  <button style={styles.closeButton} onClick={clearSelection}>✕</button>
+                </div>
+
+                <div style={styles.panelContent}>
+                  <div style={styles.infoCards}>
+                    <MetricCard
+                      title="Pedidos Realizados"
+                      value={selectedCustomer.total_orders}
+                      color="var(--primary)"
+                    />
+                    <MetricCard
+                      title="Total Consumido"
+                      value={formatCurrency(selectedCustomer.total_spent)}
+                      color="var(--success)"
+                    />
+                  </div>
+
+                  <div style={styles.contactBox}>
+                    <h4 style={styles.sectionSubtitle}>Detalles de Contacto</h4>
+                    
+                    <div style={styles.contactRow}>
+                      <span style={styles.contactLabel}>Teléfono</span>
+                      <span style={styles.contactVal}>{selectedCustomer.phone ?? "No registrado"}</span>
+                    </div>
+                    
+                    <div style={styles.contactRow}>
+                      <span style={styles.contactLabel}>Correo</span>
+                      <span style={styles.contactVal}>{selectedCustomer.email ?? "No registrado"}</span>
+                    </div>
+
+                    <div style={styles.contactRow}>
+                      <span style={styles.contactLabel}>Fidelización</span>
+                      <span>
+                        <span
+                          style={{
+                            ...styles.statusBadge,
+                            ...getStatusStyle(selectedCustomer.status),
+                            fontSize: "11px",
+                            padding: "3px 8px",
+                          }}
+                        >
+                          {selectedCustomer.status}
+                        </span>
+                      </span>
+                    </div>
+
+                    <div style={styles.contactRow}>
+                      <span style={styles.contactLabel}>Miembro desde</span>
+                      <span style={styles.contactVal}>{formatDate(selectedCustomer.created_at)}</span>
+                    </div>
+
+                    <div style={styles.contactRow}>
+                      <span style={styles.contactLabel}>Última visita</span>
+                      <span style={styles.contactVal}>{formatDate(selectedCustomer.last_visit)}</span>
+                    </div>
+                  </div>
+
+                  {/* Historial de Órdenes */}
+                  <div style={styles.historySection}>
+                    <h4 style={styles.sectionSubtitle}>Historial de Compras</h4>
+                    {loadingHistory ? (
+                      <div style={styles.historyLoading}>
+                        <span style={styles.spinnerSmall} /> Cargando pedidos...
+                      </div>
+                    ) : history.length > 0 ? (
+                      <div style={styles.historyList}>
+                        {history.map((order) => (
+                          <div key={order.id} style={styles.historyItem}>
+                            <div style={styles.historyItemHeader}>
+                              <span style={styles.historyInvoice}>{order.invoice_number}</span>
+                              <span style={{
+                                ...styles.historyStatus,
+                                background: order.status === "Pagado" ? "rgba(34,197,94,0.15)" : "rgba(234,179,8,0.15)",
+                                color: order.status === "Pagado" ? "#4ade80" : "#facc15",
+                                border: order.status === "Pagado" ? "1px solid rgba(34,197,94,0.3)" : "1px solid rgba(234,179,8,0.3)",
+                              }}>{order.status}</span>
+                            </div>
+                            <div style={styles.historyItemFooter}>
+                              <span style={styles.historyDateIcon}>
+                                <span style={{ marginRight: 4, display: "inline-flex", verticalAlign: "middle" }}><IconCalendar /></span>
+                                {formatDate(order.created_at)}
+                              </span>
+                              <strong style={{ color: "var(--text)" }}>{formatCurrency(order.total)}</strong>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div style={styles.historyEmpty}>Este cliente no registra pedidos de venta cerrados.</div>
                     )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((customer) => {
-                    const isSelected = selectedCustomer?.id === customer.id;
-                    const statusStyle = getStatusStyle(customer.status);
-                    return (
-                      <tr
-                        key={customer.id}
-                        onClick={() => selectCustomer(customer)}
-                        style={{
-                          ...styles.tr,
-                          ...(isSelected ? styles.trSelected : {}),
-                        }}
-                      >
-                        <td style={styles.td}>
-                          <div style={styles.customerProfile}>
-                            <div style={styles.avatar}>
-                              {customer.name.charAt(0).toUpperCase()}
-                            </div>
-                            <div>
-                              <div style={styles.customerName}>{customer.name}</div>
-                              <div style={styles.customerId}>#{customer.id}</div>
-                            </div>
-                          </div>
-                        </td>
-                        <td style={styles.td}>
-                          <div style={styles.contactInfo}>
-                            {customer.phone && <span>📞 {customer.phone}</span>}
-                            {customer.email && <span>✉️ {customer.email}</span>}
-                            {!customer.phone && !customer.email && (
-                              <span style={{ color: "var(--text-muted)" }}>—</span>
-                            )}
-                          </div>
-                        </td>
-                        <td style={styles.td}>
-                          <span style={styles.statPill}>{customer.total_orders}</span>
-                        </td>
-                        <td style={styles.td}>
-                          <strong>{formatCurrency(customer.total_spent)}</strong>
-                        </td>
-                        <td style={styles.td}>{formatDate(customer.last_visit)}</td>
-                        <td style={styles.td}>
-                          <span
-                            style={{
-                              ...styles.statusBadge,
-                              background: statusStyle.bg,
-                              color: statusStyle.color,
-                            }}
-                          >
-                            {customer.status}
-                          </span>
-                        </td>
-                        <td style={styles.td}>
-                          <button
-                            style={styles.deleteBtn}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDelete(customer.id);
-                            }}
-                            title="Eliminar cliente"
-                          >
-                            🗑️
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-
-            {!isLoading && filtered.length === 0 && (
-              <div style={styles.emptyState}>
-                {customers.length === 0
-                  ? "Aún no tienes clientes registrados. ¡Crea el primero!"
-                  : "No se encontraron clientes con esa búsqueda."}
+                  </div>
+                </div>
+              </motion.div>
+            ) : (
+              <div style={styles.sidePanelEmpty}>
+                <div style={styles.emptyIcon}><IconUser /></div>
+                <h4 style={{ margin: "0 0 8px 0", color: "var(--text)", fontWeight: 600 }}>Vista de Detalle</h4>
+                <p style={{ margin: 0, fontSize: "13px" }}>Selecciona un cliente del directorio para ver su actividad, nivel y compras detalladas.</p>
               </div>
             )}
-          </div>
-
-          {/* Panel lateral */}
-          {selectedCustomer ? (
-            <div style={styles.sidePanel}>
-              <div style={styles.panelHeader}>
-                <div style={styles.panelTitleBox}>
-                  <div style={styles.panelAvatar}>
-                    {selectedCustomer.name.charAt(0).toUpperCase()}
-                  </div>
-                  <div>
-                    <h3 style={styles.panelName}>{selectedCustomer.name}</h3>
-                    <p style={styles.panelId}>#{selectedCustomer.id}</p>
-                  </div>
-                </div>
-                <button style={styles.closeButton} onClick={clearSelection}>
-                  ✕
-                </button>
-              </div>
-
-              <div style={styles.panelContent}>
-                <div style={styles.infoCards}>
-                  <div style={styles.infoCard}>
-                    <div style={styles.infoCardLabel}>Total Pedidos</div>
-                    <div style={styles.infoCardValue}>
-                      {selectedCustomer.total_orders}
-                    </div>
-                  </div>
-                  <div style={styles.infoCard}>
-                    <div style={styles.infoCardLabel}>Valor Total</div>
-                    <div style={styles.infoCardValue}>
-                      {formatCurrency(selectedCustomer.total_spent)}
-                    </div>
-                  </div>
-                </div>
-
-                <div style={styles.contactBox}>
-                  <h4 style={{ margin: "0 0 12px 0", fontSize: 14 }}>
-                    Información de Contacto
-                  </h4>
-                  <p style={styles.contactRow}>
-                    <strong>Teléfono:</strong>{" "}
-                    {selectedCustomer.phone ?? "—"}
-                  </p>
-                  <p style={styles.contactRow}>
-                    <strong>Correo:</strong>{" "}
-                    {selectedCustomer.email ?? "—"}
-                  </p>
-                  <p style={styles.contactRow}>
-                    <strong>Registrado:</strong>{" "}
-                    {formatDate(selectedCustomer.created_at)}
-                  </p>
-                  <p style={styles.contactRow}>
-                    <strong>Última visita:</strong>{" "}
-                    {formatDate(selectedCustomer.last_visit)}
-                  </p>
-                </div>
-
-                <div style={{ marginTop: 16 }}>
-                  <span
-                    style={{
-                      ...styles.statusBadge,
-                      ...getStatusStyle(selectedCustomer.status),
-                      fontSize: 14,
-                      padding: "6px 14px",
-                    }}
-                  >
-                    {selectedCustomer.status}
-                  </span>
-                </div>
-
-                {/* Historial de Órdenes */}
-                <div style={styles.historySection}>
-                  <h4 style={styles.historyTitle}>Historial de Órdenes</h4>
-                  {loadingHistory ? (
-                    <p style={styles.historyLoading}>Cargando historial...</p>
-                  ) : history.length > 0 ? (
-                    <div style={styles.historyList}>
-                      {history.map((order) => (
-                        <div key={order.id} style={styles.historyItem}>
-                          <div style={styles.historyItemHeader}>
-                            <span style={styles.historyInvoice}>{order.invoice_number}</span>
-                            <span style={{
-                              ...styles.historyStatus,
-                              ...getStatusStyle(order.status)
-                            }}>{order.status}</span>
-                          </div>
-                          <div style={styles.historyItemFooter}>
-                            <span>{formatDate(order.created_at)}</span>
-                            <strong>{formatCurrency(order.total)}</strong>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p style={styles.historyEmpty}>No hay órdenes previas.</p>
-                  )}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div style={styles.sidePanelEmpty}>
-              <div style={styles.emptyIcon}>👤</div>
-              <p>Selecciona un cliente para ver su perfil</p>
-            </div>
-          )}
+          </AnimatePresence>
         </div>
       </div>
 
@@ -402,66 +520,59 @@ const Customers = () => {
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const styles = {
-  container: { display: "flex", flexDirection: "column", gap: 20, height: "100%" },
-
-  header: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 16,
-    flexWrap: "wrap",
-  },
-
-  title: { margin: 0, fontSize: 24, color: "var(--text)" },
-
+  container: { display: "flex", flexDirection: "column", gap: 10, height: "100%" },
   headerActions: {
     display: "flex",
     alignItems: "center",
     gap: 12,
     flexWrap: "wrap",
   },
-
-  searchWrapper: { position: "relative", maxWidth: 360, width: "100%" },
+  searchWrapper: { position: "relative", minWidth: 260 },
   searchIcon: {
     position: "absolute",
     left: 14,
     top: "50%",
     transform: "translateY(-50%)",
     color: "var(--text-muted)",
+    display: "flex",
+    alignItems: "center",
   },
   searchInput: {
     width: "100%",
-    padding: "10px 14px 10px 40px",
+    padding: "10px 14px 10px 38px",
     borderRadius: 12,
-    border: "1px solid var(--border-strong)",
-    background: "var(--surface)",
+    border: "1px solid var(--border)",
+    background: "var(--bg-soft)",
     color: "var(--text)",
     outline: "none",
     boxSizing: "border-box",
     fontSize: 14,
+    transition: "border-color 0.2s, box-shadow 0.2s",
   },
-
   addBtn: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
     padding: "10px 18px",
     borderRadius: 12,
     border: "none",
-    background: "var(--primary)",
+    background: "linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%)",
     color: "#fff",
     fontWeight: 700,
     cursor: "pointer",
     fontSize: 14,
     whiteSpace: "nowrap",
+    boxShadow: "0 4px 12px rgba(34,197,94,0.2)",
   },
-
   errorBanner: {
-    background: "rgba(239,68,68,0.15)",
-    color: "var(--danger)",
-    border: "1px solid var(--danger)",
-    borderRadius: 10,
-    padding: "10px 16px",
+    background: "rgba(239,68,68,0.12)",
+    color: "#ef4444",
+    border: "1px solid rgba(239,68,68,0.2)",
+    borderRadius: 12,
+    padding: "12px 16px",
     fontSize: 14,
+    marginBottom: 10,
   },
-
   loadingState: {
     display: "flex",
     alignItems: "center",
@@ -471,37 +582,41 @@ const styles = {
     color: "var(--text-muted)",
     fontSize: 15,
   },
-
   spinner: {
-    width: 20,
-    height: 20,
+    width: 22,
+    height: 22,
     border: "3px solid var(--border)",
     borderTop: "3px solid var(--primary)",
     borderRadius: "50%",
     display: "inline-block",
     animation: "spin 0.8s linear infinite",
   },
-
+  spinnerSmall: {
+    width: 14,
+    height: 14,
+    border: "2px solid var(--border)",
+    borderTop: "2px solid var(--primary)",
+    borderRadius: "50%",
+    display: "inline-block",
+    animation: "spin 0.8s linear infinite",
+    marginRight: 6,
+    verticalAlign: "middle",
+  },
   grid: {
     display: "grid",
-    gridTemplateColumns: "1fr 380px",
-    gap: 20,
+    gridTemplateColumns: "1fr 390px",
+    gap: 24,
     alignItems: "start",
   },
-
-  tableContainer: {
-    background: "var(--surface)",
-    borderRadius: 16,
-    border: "1px solid var(--border)",
-    overflow: "hidden",
+  tableWrapper: {
+    width: "100%",
+    overflowX: "auto",
   },
-
   table: { width: "100%", borderCollapse: "collapse" },
-
   th: {
     textAlign: "left",
-    padding: "14px 16px",
-    background: "rgba(0,0,0,0.2)",
+    padding: "16px 20px",
+    background: "rgba(255,255,255,0.01)",
     color: "var(--text-muted)",
     fontWeight: 600,
     fontSize: 12,
@@ -509,167 +624,213 @@ const styles = {
     textTransform: "uppercase",
     letterSpacing: "0.05em",
   },
-
   tr: {
     borderBottom: "1px solid var(--border)",
     cursor: "pointer",
-    transition: "background 0.15s ease",
+    transition: "background 0.2s, transform 0.15s",
   },
-  trSelected: { background: "var(--primary-soft)" },
-  td: { padding: "14px 16px", fontSize: 14, color: "var(--text)" },
-
+  trSelected: {
+    background: "rgba(34,197,94,0.06)",
+    borderLeft: "3px solid var(--primary)",
+  },
+  td: { padding: "16px 20px", fontSize: 14, color: "var(--text)" },
   customerProfile: { display: "flex", alignItems: "center", gap: 12 },
   avatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    background: "var(--primary)",
-    color: "var(--bg)",
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    background: "linear-gradient(135deg, var(--primary) 0%, #15803d 100%)",
+    color: "#fff",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
     fontWeight: 800,
     fontSize: 16,
     flexShrink: 0,
+    boxShadow: "0 2px 6px rgba(0,0,0,0.15)",
   },
-  customerName: { fontWeight: 700 },
+  customerName: { fontWeight: 700, color: "var(--text)" },
   customerId: { fontSize: 11, color: "var(--text-muted)", marginTop: 2 },
-
   contactInfo: {
     display: "flex",
     flexDirection: "column",
-    gap: 3,
+    gap: 4,
     fontSize: 12,
     color: "var(--text-muted)",
   },
-
+  contactIconText: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+  },
+  iconSpan: {
+    display: "inline-flex",
+    color: "var(--text-muted)",
+  },
   statPill: {
-    background: "var(--bg)",
-    padding: "3px 10px",
+    background: "rgba(255,255,255,0.03)",
+    padding: "4px 10px",
     borderRadius: 8,
     border: "1px solid var(--border)",
     fontWeight: 600,
+    fontSize: 13,
   },
-
-  statusBadge: {
-    padding: "3px 10px",
-    borderRadius: 8,
-    fontSize: 12,
+  spentAmount: {
+    color: "var(--success)",
     fontWeight: 700,
   },
-
+  dateCell: {
+    fontSize: 13,
+    color: "var(--text-muted)",
+  },
+  statusBadge: {
+    padding: "4px 10px",
+    borderRadius: 8,
+    fontSize: 11,
+    fontWeight: 700,
+    letterSpacing: "0.02em",
+    display: "inline-block",
+  },
   deleteBtn: {
     background: "transparent",
     border: "none",
     cursor: "pointer",
-    fontSize: 16,
-    opacity: 0.5,
-    transition: "opacity 0.2s",
-    padding: 4,
-  },
-
-  emptyState: {
-    padding: "48px 40px",
-    textAlign: "center",
     color: "var(--text-muted)",
+    transition: "color 0.2s",
+    padding: 6,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyAddBtn: {
+    padding: "10px 20px",
+    borderRadius: 12,
+    border: "none",
+    background: "var(--primary)",
+    color: "#fff",
+    fontWeight: 700,
+    cursor: "pointer",
     fontSize: 14,
   },
 
   // Side panel
   sidePanel: {
     background: "var(--surface)",
-    borderRadius: 16,
+    borderRadius: 24,
     border: "1px solid var(--border)",
+    boxShadow: "var(--shadow-lg)",
+    backdropFilter: "blur(20px)",
     display: "flex",
     flexDirection: "column",
-    height: "calc(100vh - 180px)",
+    maxHeight: "calc(100vh - 160px)",
     position: "sticky",
     top: 100,
     overflow: "hidden",
   },
-
   sidePanelEmpty: {
     background: "var(--surface)",
-    borderRadius: 16,
-    border: "1px dashed var(--border-strong)",
+    borderRadius: 24,
+    border: "1px dashed var(--border)",
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
-    height: "calc(100vh - 180px)",
-    position: "sticky",
-    top: 100,
+    height: "380px",
     color: "var(--text-muted)",
     textAlign: "center",
-    padding: 20,
+    padding: 30,
+    boxSizing: "border-box",
   },
-
-  emptyIcon: { fontSize: 48, marginBottom: 16, opacity: 0.4 },
-
+  emptyIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: "50%",
+    background: "rgba(255,255,255,0.02)",
+    border: "1px solid var(--border)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: 32,
+    marginBottom: 16,
+    color: "var(--text-muted)",
+    opacity: 0.8,
+  },
   panelHeader: {
-    padding: "18px 20px",
+    padding: "20px 24px",
     borderBottom: "1px solid var(--border)",
     display: "flex",
     justifyContent: "space-between",
-    alignItems: "flex-start",
-    background: "rgba(0,0,0,0.1)",
+    alignItems: "center",
+    background: "rgba(255,255,255,0.01)",
   },
   panelTitleBox: { display: "flex", alignItems: "center", gap: 14 },
   panelAvatar: {
-    width: 48,
-    height: 48,
+    width: 44,
+    height: 44,
     borderRadius: 12,
-    background: "var(--primary)",
-    color: "var(--bg)",
+    background: "linear-gradient(135deg, var(--primary) 0%, #15803d 100%)",
+    color: "#fff",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
     fontWeight: 800,
-    fontSize: 22,
+    fontSize: 20,
+    boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
   },
-  panelName: { margin: 0, fontSize: 18, color: "var(--text)" },
-  panelId: { margin: "4px 0 0", fontSize: 12, color: "var(--text-muted)" },
-
+  panelName: { margin: 0, fontSize: 16, color: "var(--text)", fontWeight: 800 },
+  panelId: { margin: "2px 0 0", fontSize: 11, color: "var(--text-muted)" },
   closeButton: {
     background: "transparent",
     border: "none",
     color: "var(--text-muted)",
-    fontSize: 20,
+    fontSize: 18,
     cursor: "pointer",
+    padding: 6,
   },
-
-  panelContent: { padding: 20, overflowY: "auto", flex: 1 },
-
+  panelContent: { padding: 24, overflowY: "auto", flex: 1 },
   infoCards: {
-    display: "grid",
-    gridTemplateColumns: "1fr 1fr",
-    gap: 12,
-    marginBottom: 20,
+    display: "flex",
+    flexDirection: "column",
+    gap: 16,
+    marginBottom: 24,
   },
-  infoCard: {
-    background: "var(--bg)",
-    padding: 16,
-    borderRadius: 12,
-    border: "1px solid var(--border)",
+  sectionSubtitle: {
+    margin: "0 0 16px 0",
+    fontSize: 13,
+    fontWeight: 700,
+    color: "var(--text)",
+    textTransform: "uppercase",
+    letterSpacing: "0.05em",
   },
-  infoCardLabel: { fontSize: 11, color: "var(--text-muted)", marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.05em" },
-  infoCardValue: { fontSize: 20, fontWeight: 700, color: "var(--text)" },
-
   contactBox: {
     background: "rgba(255,255,255,0.02)",
-    padding: 16,
-    borderRadius: 12,
+    padding: 20,
+    borderRadius: 16,
     border: "1px solid var(--border)",
-    marginBottom: 16,
+    marginBottom: 24,
   },
-  contactRow: { margin: "6px 0", fontSize: 13 },
+  contactRow: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: "8px 0",
+    borderBottom: "1px solid rgba(255,255,255,0.03)",
+    fontSize: 13,
+  },
+  contactLabel: {
+    color: "var(--text-muted)",
+  },
+  contactVal: {
+    color: "var(--text)",
+    fontWeight: 600,
+  },
 
-  // Modal
+  // Modal styling
   modalOverlay: {
     position: "fixed",
     inset: 0,
-    background: "rgba(0,0,0,0.6)",
-    backdropFilter: "blur(4px)",
+    background: "rgba(0,0,0,0.75)",
+    backdropFilter: "blur(8px)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -677,43 +838,64 @@ const styles = {
   },
   modal: {
     background: "var(--surface)",
-    borderRadius: 20,
+    borderRadius: 24,
     border: "1px solid var(--border)",
-    padding: 32,
+    padding: 30,
     width: "100%",
     maxWidth: 440,
-    boxShadow: "0 24px 80px rgba(0,0,0,0.5)",
+    boxShadow: "0 24px 60px rgba(0,0,0,0.6)",
+    backdropFilter: "blur(20px)",
   },
-  modalTitle: { margin: "0 0 20px 0", fontSize: 20, color: "var(--text)" },
-  form: { display: "flex", flexDirection: "column", gap: 6 },
-  label: { fontSize: 12, color: "var(--text-muted)", marginTop: 10, textTransform: "uppercase", letterSpacing: "0.05em" },
+  modalHeader: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 20,
+  },
+  modalTitle: { margin: 0, fontSize: 20, color: "var(--text)", fontWeight: 800 },
+  modalCloseBtn: {
+    background: "transparent",
+    border: "none",
+    color: "var(--text-muted)",
+    fontSize: 18,
+    cursor: "pointer",
+  },
+  form: { display: "flex", flexDirection: "column", gap: 16 },
+  inputGroup: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
+  },
+  label: { fontSize: 11, color: "var(--text-muted)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em" },
   input: {
-    padding: "11px 14px",
-    borderRadius: 10,
-    border: "1px solid var(--border-strong)",
-    background: "var(--bg)",
+    padding: "12px 14px",
+    borderRadius: 12,
+    border: "1px solid var(--border)",
+    background: "var(--bg-soft)",
     color: "var(--text)",
     fontSize: 14,
     outline: "none",
+    transition: "border-color 0.2s, box-shadow 0.2s",
   },
   modalActions: {
     display: "flex",
     gap: 12,
     justifyContent: "flex-end",
-    marginTop: 24,
+    marginTop: 10,
   },
   cancelBtn: {
-    padding: "10px 20px",
-    borderRadius: 10,
+    padding: "11px 20px",
+    borderRadius: 12,
     border: "1px solid var(--border)",
     background: "transparent",
     color: "var(--text-muted)",
     cursor: "pointer",
     fontWeight: 600,
+    fontSize: 14,
   },
   saveBtn: {
-    padding: "10px 24px",
-    borderRadius: 10,
+    padding: "11px 24px",
+    borderRadius: 12,
     border: "none",
     background: "var(--primary)",
     color: "#fff",
@@ -721,46 +903,47 @@ const styles = {
     fontWeight: 700,
     fontSize: 14,
   },
-  // History Styles
+
+  // History section inside lateral panel
   historySection: {
     marginTop: 24,
     borderTop: "1px solid var(--border)",
     paddingTop: 20,
   },
-  historyTitle: {
-    margin: "0 0 16px 0",
-    fontSize: 14,
-    color: "var(--text)",
-    textTransform: "uppercase",
-    letterSpacing: "0.05em",
-  },
   historyLoading: { fontSize: 13, color: "var(--text-muted)" },
   historyEmpty: { fontSize: 13, color: "var(--text-muted)", fontStyle: "italic" },
-  historyList: { display: "flex", flexDirection: "column", gap: 10 },
+  historyList: { display: "flex", flexDirection: "column", gap: 12, maxHeight: 240, overflowY: "auto", paddingRight: 4 },
   historyItem: {
-    padding: 12,
-    borderRadius: 10,
-    background: "rgba(255,255,255,0.03)",
+    padding: 14,
+    borderRadius: 14,
+    background: "rgba(255,255,255,0.01)",
     border: "1px solid var(--border)",
+    transition: "border-color 0.2s",
   },
   historyItemHeader: {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 6,
+    marginBottom: 8,
   },
   historyInvoice: { fontSize: 12, fontWeight: 700, color: "var(--primary)" },
   historyStatus: {
     fontSize: 10,
     padding: "2px 6px",
-    borderRadius: 4,
+    borderRadius: 6,
     fontWeight: 700,
   },
   historyItemFooter: {
     display: "flex",
     justifyContent: "space-between",
+    alignItems: "center",
     fontSize: 12,
     color: "var(--text-muted)",
+  },
+  historyDateIcon: {
+    display: "flex",
+    alignItems: "center",
+    fontSize: 11,
   },
 };
 

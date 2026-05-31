@@ -10,7 +10,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("app.core.config")
 
 # Cargar variables de entorno
-load_dotenv()
+load_dotenv(override=True)
 
 class Settings(BaseModel):
     DATABASE_URL: str
@@ -22,6 +22,14 @@ class Settings(BaseModel):
     ALLOWED_ORIGINS: List[str]
     JWT_ISSUER: str = "rivelis_auth_server"
     JWT_AUDIENCE: str = "rivelis_restaurant_clients"
+    GEMINI_API_KEY: str = ""
+    WHATSAPP_VERIFY_TOKEN: str = ""
+    WHATSAPP_PHONE_NUMBER_ID: str = ""
+    WHATSAPP_ACCESS_TOKEN: str = ""
+    WHATSAPP_RESTAURANT_ID: int = 1
+    WHATSAPP_APP_SECRET: str = ""
+    FERNET_SECRET_KEY: str = ""
+    N8N_WEBHOOK_DELIVERY_NOTIFY: str = ""
 
     @field_validator("DATABASE_URL")
     @classmethod
@@ -86,7 +94,15 @@ try:
         REFRESH_TOKEN_EXPIRE_DAYS=int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7")),
         ALLOWED_ORIGINS=origins_list,
         JWT_ISSUER=os.getenv("JWT_ISSUER", "rivelis_auth_server"),
-        JWT_AUDIENCE=os.getenv("JWT_AUDIENCE", "rivelis_restaurant_clients")
+        JWT_AUDIENCE=os.getenv("JWT_AUDIENCE", "rivelis_restaurant_clients"),
+        GEMINI_API_KEY=os.getenv("GEMINI_API_KEY", ""),
+        WHATSAPP_VERIFY_TOKEN=os.getenv("WHATSAPP_VERIFY_TOKEN", ""),
+        WHATSAPP_PHONE_NUMBER_ID=os.getenv("WHATSAPP_PHONE_NUMBER_ID", ""),
+        WHATSAPP_ACCESS_TOKEN=os.getenv("WHATSAPP_ACCESS_TOKEN", ""),
+        WHATSAPP_RESTAURANT_ID=int(os.getenv("WHATSAPP_RESTAURANT_ID", "1")),
+        WHATSAPP_APP_SECRET=os.getenv("WHATSAPP_APP_SECRET", ""),
+        FERNET_SECRET_KEY=os.getenv("FERNET_SECRET_KEY", ""),
+        N8N_WEBHOOK_DELIVERY_NOTIFY=os.getenv("N8N_WEBHOOK_DELIVERY_NOTIFY", "")
     )
 except Exception as e:
     logger.critical(f"FATAL: Error crítico de configuración de seguridad al iniciar: {e}")

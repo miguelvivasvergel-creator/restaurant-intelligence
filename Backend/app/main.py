@@ -17,6 +17,7 @@ import logging
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from dotenv import load_dotenv
 from sqlalchemy import text
 
@@ -36,7 +37,7 @@ from app.models import (
 # Routers
 from app.routers import (
     auth, restaurants, products, sales, ai, reports, customers, expenses, staff,
-    ingredients, owner
+    ingredients, owner, whatsapp, delivery_services
 )
 
 # Core: seguridad y excepciones
@@ -68,7 +69,7 @@ from app.core.secure_logger import configure_secure_logging, audit_log
 # ──────────────────────────────────────────────────────────────────────────────
 # CARGAR VARIABLES DE ENTORNO
 # ──────────────────────────────────────────────────────────────────────────────
-load_dotenv()
+load_dotenv(override=True)
 
 # ──────────────────────────────────────────────────────────────────────────────
 # CONFIGURAR LOGGING SEGURO (ANTES DE CUALQUIER OTRA COSA)
@@ -122,6 +123,10 @@ app = FastAPI(
     openapi_url="/openapi.json" if ENVIRONMENT != "production" else None,
 )
 
+# Montar archivos estáticos para comprobantes de pago de WhatsApp
+os.makedirs("app/static/uploads/proofs", exist_ok=True)
+app.mount("/static", StaticFiles(directory="app/static"), name="static")
+
 # ──────────────────────────────────────────────────────────────────────────────
 # MIDDLEWARES — ORDEN CRÍTICO
 # En Starlette, add_middleware() envuelve la app existente:
@@ -162,68 +167,87 @@ app.add_middleware(
 )
 
 # ──────────────────────────────────────────────────────────────────────────────
-# STARTUP: BASE DE DATOS Y MIGRACIONES
-# ──────────────────────────────────────────────────────────────────────────────
-max_retries = 10
-retry_delay = 5
-
-for attempt in range(max_retries):
-    try:
-        with engine.connect() as conn:
-            # Oracle: verificamos si la columna ya existe antes de agregar.
-            try:
-                result = conn.execute(text(
-                    "SELECT COUNT(*) FROM ALL_TAB_COLUMNS "
-                    "WHERE TABLE_NAME = 'RESTAURANTS' AND COLUMN_NAME = 'LOGO_URL'"
-                ))
-                if result.scalar() == 0:
-                    conn.execute(text("ALTER TABLE restaurants ADD logo_url VARCHAR2(500)"))
-                    conn.commit()
-            except Exception:
-                pass
-
-            try:
-                result = conn.execute(text(
-                    "SELECT COUNT(*) FROM ALL_TAB_COLUMNS "
-                    "WHERE TABLE_NAME = 'PRODUCTS' AND COLUMN_NAME = 'CATEGORY'"
-                ))
-                if result.scalar() == 0:
-                    conn.execute(text("ALTER TABLE products ADD category VARCHAR2(100)"))
-                    conn.commit()
-            except Exception:
-                pass
-
-            try:
-                result = conn.execute(text(
-                    "SELECT COUNT(*) FROM ALL_TAB_COLUMNS "
-                    "WHERE TABLE_NAME = 'PRODUCTS' AND COLUMN_NAME = 'IMAGE_URL'"
-                ))
-                if result.scalar() == 0:
-                    conn.execute(text("ALTER TABLE products ADD image_url VARCHAR2(500)"))
-                    conn.commit()
-            except Exception:
-                pass
-
-        Base.metadata.create_all(bind=engine)
-        logger.info("Database connection and migrations completed successfully.")
-        break
-    except Exception as e:
-        if attempt < max_retries - 1:
-            logger.warning(
-                f"Database connection failed. Retrying in {retry_delay}s... "
-                f"({attempt + 1}/{max_retries})"
-            )
-            time.sleep(retry_delay)
-        else:
-            logger.error("Failed to connect to the database after maximum retries.")
-            raise e
-
-
-# ──────────────────────────────────────────────────────────────────────────────
 # STARTUP EVENT
 # ──────────────────────────────────────────────────────────────────────────────
 @app.on_event("startup")
 async def startup_event():
+    import asyncio
+    from app.services.cleanup_service import TokenCleanupService
+
+    # --- INICIO DE MIGRACIONES ---
+    max_retries = 10
+    retry_delay = 5
+    for attempt in range(max_retries):
+        try:
+            with engine.connect() as conn:
+                try:
+                    result = conn.execute(text(
+                        "SELECT COUNT(*) FROM ALL_TAB_COLUMNS "
+                        "WHERE TABLE_NAME = 'RESTAURANTS' AND COLUMN_NAME = 'LOGO_URL'"
+                    ))
+                    if result.scalar() == 0:
+                        conn.execute(text("ALTER TABLE restaurants ADD logo_url VARCHAR2(500)"))
+                        conn.commit()
+                except Exception:
+                    pass
+
+                try:
+                    result = conn.execute(text(
+                        "SELECT COUNT(*) FROM ALL_TAB_COLUMNS "
+                        "WHERE TABLE_NAME = 'PRODUCTS' AND COLUMN_NAME = 'CATEGORY'"
+                    ))
+                    if result.scalar() == 0:
+                        conn.execute(text("ALTER TABLE products ADD category VARCHAR2(100)"))
+                        conn.commit()
+                except Exception:
+                    pass
+
+                try:
+                    result = conn.execute(text(
+                        "SELECT COUNT(*) FROM ALL_TAB_COLUMNS "
+                        "WHERE TABLE_NAME = 'PRODUCTS' AND COLUMN_NAME = 'IMAGE_URL'"
+                    ))
+                    if result.scalar() == 0:
+                        conn.execute(text("ALTER TABLE products ADD image_url VARCHAR2(500)"))
+                        conn.commit()
+                except Exception:
+                    pass
+
+                try:
+                    result = conn.execute(text(
+                        "SELECT COUNT(*) FROM ALL_TAB_COLUMNS "
+                        "WHERE TABLE_NAME = 'RESTAURANTS' AND COLUMN_NAME = 'TRANSFER_INSTRUCTIONS'"
+                    ))
+                    if result.scalar() == 0:
+                        conn.execute(text("ALTER TABLE restaurants ADD transfer_instructions VARCHAR2(1000) NULL"))
+                        conn.commit()
+                except Exception:
+                    pass
+
+                try:
+                    result = conn.execute(text(
+                        "SELECT COUNT(*) FROM ALL_TAB_COLUMNS "
+                        "WHERE TABLE_NAME = 'SALES' AND COLUMN_NAME = 'DELIVERY_SERVICE_ID'"
+                    ))
+                    if result.scalar() == 0:
+                        conn.execute(text("ALTER TABLE sales ADD delivery_service_id NUMBER NULL"))
+                        conn.commit()
+                except Exception:
+                    pass
+
+            Base.metadata.create_all(bind=engine)
+            logger.info("Database connection and migrations completed successfully.")
+            break
+        except Exception as e:
+            if attempt < max_retries - 1:
+                logger.warning(
+                    f"Database connection failed. Retrying in {retry_delay}s... "
+                    f"({attempt + 1}/{max_retries})"
+                )
+                time.sleep(retry_delay)
+            else:
+                logger.error("Failed to connect to the database after maximum retries.")
+    # --- FIN DE MIGRACIONES ---
     import asyncio
     from app.services.cleanup_service import TokenCleanupService
 
@@ -344,6 +368,8 @@ app.include_router(expenses.router)
 app.include_router(staff.router)
 app.include_router(ingredients.router)
 app.include_router(owner.router)
+app.include_router(whatsapp.router)
+app.include_router(delivery_services.router)
 
 
 # ──────────────────────────────────────────────────────────────────────────────

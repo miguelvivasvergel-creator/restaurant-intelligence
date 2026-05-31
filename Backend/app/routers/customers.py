@@ -67,6 +67,33 @@ def get_customer(
 
 
 # =========================
+# OBTENER HISTORIAL DE ORDENES DEL CLIENTE
+# =========================
+@router.get("/{customer_id}/sales")
+def get_customer_sales(
+    customer_id: int,
+    db: Session = Depends(get_db),
+    current_user = Depends(require_employee)
+):
+    from app.models.sale_model import Sale
+    restaurant = _get_restaurant(db, current_user)
+    
+    customer = db.query(Customer).filter(
+        Customer.id == customer_id,
+        Customer.restaurant_id == restaurant.id
+    ).first()
+    if not customer:
+        raise HTTPException(status_code=404, detail="Cliente no encontrado")
+
+    sales = db.query(Sale).filter(
+        Sale.customer_id == customer_id,
+        Sale.restaurant_id == restaurant.id
+    ).order_by(Sale.created_at.desc()).all()
+    
+    return sales
+
+
+# =========================
 # CREAR CLIENTE
 # =========================
 @router.post("", response_model=CustomerResponse, status_code=201)

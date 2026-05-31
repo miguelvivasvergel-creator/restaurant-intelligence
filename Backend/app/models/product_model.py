@@ -24,8 +24,10 @@ class Product(Base):
         comment="Costo de producción estimado por porción"
     )
 
-    stock = Column(Integer, nullable=False, default=0)
-    min_stock = Column(Integer, nullable=False, default=5)
+    # stock y min_stock ELIMINADOS — el inventario se controla
+    # a nivel de ingredientes (tabla ingredients + recipe_items).
+    # El stock disponible de un plato se calcula dinámicamente:
+    #   porciones posibles = MIN(ingrediente.stock_qty / receta.quantity_needed)
     active = Column(Boolean, nullable=False, default=True)
     last_updated = Column(DateTime, default=datetime.utcnow)
 

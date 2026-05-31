@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import { useParams } from "react-router-dom";
+import { motion, AnimatePresence } from "framer-motion";
 import { productsService } from "../services/productsService";
 import { salesService } from "../services/salesService";
 import { restaurantService } from "../services/restaurantService";
@@ -7,8 +8,9 @@ import { toast } from "../store/useToastStore";
 import ToastContainer from "../components/ui/ToastContainer";
 
 /**
- * PublicMenu.jsx - Rediseño Premium Mobile-First
- * Estilo Rivelys: Elegante, dinámico y con soporte para imágenes.
+ * PublicMenu.jsx - Carta digital pública QR
+ * Rediseño Premium Mobile-First
+ * Estilo Rivelis: Elegante, dinámico y con soporte para imágenes.
  */
 
 const formatCurrency = (val) => {
@@ -19,6 +21,40 @@ const formatCurrency = (val) => {
     maximumFractionDigits: 0
   }).format(val || 0);
 };
+
+const getCategoryIcon = (cat) => {
+  const c = (cat || "").toLowerCase();
+  if (c.includes('bebida') || c.includes('jugo')) return '🥤';
+  if (c.includes('pizza')) return '🍕';
+  if (c.includes('hamburguesa') || c.includes('burger')) return '🍔';
+  if (c.includes('postre') || c.includes('dulce')) return '🍰';
+  if (c.includes('entrada')) return '🥗';
+  if (c.includes('carne') || c.includes('asado')) return '🥩';
+  if (c.includes('pasta')) return '🍝';
+  if (c.includes('licor') || c.includes('trago')) return '🍸';
+  return '🍽️';
+};
+
+/* ═══════════════════════════════════════════════════════════════════
+   SVG ICONS
+   ═══════════════════════════════════════════════════════════════════ */
+const IconSearch = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+  </svg>
+);
+
+const IconCart = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
+  </svg>
+);
+
+const IconClose = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+  </svg>
+);
 
 const PublicMenu = () => {
   const { restaurantId } = useParams();
@@ -131,12 +167,8 @@ const PublicMenu = () => {
           product_id: item.id,
           quantity: item.quantity
         })),
-        payments: [
-          {
-            payment_method: orderInfo.payment_method,
-            amount: total
-          }
-        ]
+        payment_method: orderInfo.payment_method,
+        payments: []
       };
 
       const result = await salesService.createPublic(saleData);
@@ -153,49 +185,95 @@ const PublicMenu = () => {
   };
 
   if (successOrder) {
+    const isTransfer = orderInfo.payment_method === "transfer";
+    const restaurantPhone = restaurant?.phone ? restaurant.phone.replace(/\D/g, '') : null;
+    const orderSummaryText = encodeURIComponent(
+      `Hola! He realizado el pedido ${successOrder.invoice_number} desde la carta digital de ${restaurant?.name || 'el restaurante'} por un total de $${(successOrder.total || 0).toLocaleString('es-CO')} COP. Mi nombre es ${successOrder.customer_name}. Adjunto el comprobante de pago.`
+    );
+    const whatsappUrl = restaurantPhone ? `https://wa.me/${restaurantPhone}?text=${orderSummaryText}` : null;
+
     return (
       <div style={styles.successContainer}>
-        <div style={styles.successCard}>
+        <motion.div 
+          initial={{ scale: 0.95, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          style={styles.successCard}
+        >
           <div style={styles.successIconWrapper}>
-            <span style={styles.successIcon}>✨</span>
+            <span style={styles.successIcon}>{isTransfer ? '📲' : '✨'}</span>
           </div>
-          <h1 style={styles.successTitle}>¡Pedido Recibido!</h1>
-          <p style={styles.successText}>Tu orden está en camino a la cocina.</p>
+          <h1 style={styles.successTitle}>{isTransfer ? '¡Pedido Registrado!' : '¡Pedido Recibido!'}</h1>
+          <p style={styles.successText}>
+            {isTransfer
+              ? 'Tu pedido está en espera. Envía el comprobante de la transferencia para que el restaurante lo confirme.'
+              : 'Tu orden ha sido registrada y está en preparación.'}
+          </p>
           
           <div style={styles.orderTicket}>
-            <div style={styles.ticketLabel}>ORDEN #</div>
+            <div style={styles.ticketLabel}>ORDEN FACTURA</div>
             <div style={styles.ticketValue}>{successOrder.invoice_number}</div>
           </div>
 
           <div style={styles.orderSummary}>
             <div style={styles.summaryRow}>
-              <span>Para:</span>
+              <span>Cliente:</span>
               <strong>{successOrder.customer_name}</strong>
             </div>
             <div style={styles.summaryRow}>
               <span>Servicio:</span>
               <strong>
-                {successOrder.sale_type === 'onsite' ? 'Comer aquí' : 
-                 successOrder.sale_type === 'pickup' ? 'Recoger' : 'Domicilio'}
+                {successOrder.sale_type === 'onsite' ? 'Comer en Salón' : 
+                 successOrder.sale_type === 'pickup' ? 'Para Recoger' : 'Domicilio'}
               </strong>
             </div>
             <div style={styles.summaryRow}>
-              <span>Total:</span>
+              <span>Total Orden:</span>
               <strong style={{color: 'var(--primary)', fontSize: '1.2rem'}}>{formatCurrency(successOrder.total)}</strong>
             </div>
           </div>
 
-          <button style={styles.primaryBtn} onClick={() => setSuccessOrder(null)}>
-            Seguir Comprando
+          {isTransfer && whatsappUrl && (
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={styles.whatsappBtn}
+            >
+              <span style={styles.waBtnIcon}>💬</span>
+              <span>Enviar Comprobante por WhatsApp</span>
+            </a>
+          )}
+
+
+          <div style={styles.waOrderTip}>
+            <span style={styles.waOrderTipIcon}>💡</span>
+            <p style={styles.waOrderTipText}>
+              <strong>¿Sabías que puedes pedir directamente por WhatsApp?</strong>{' '}
+              Escríbenos y nuestro asistente virtual toma tu pedido sin necesidad de abrir la carta digital.
+              {restaurantPhone && (
+                <a
+                  href={`https://wa.me/${restaurantPhone}?text=${encodeURIComponent('¡Hola! Quisiera hacer un pedido.')}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={styles.waOrderLink}
+                >
+                  {' '}Pedí ahora por WhatsApp →
+                </a>
+              )}
+            </p>
+          </div>
+
+          <button style={styles.primaryActionBtn} onClick={() => setSuccessOrder(null)}>
+            Volver a la Carta
           </button>
-        </div>
+        </motion.div>
       </div>
     );
   }
 
   return (
     <div style={styles.page}>
-      {/* Header con Logo */}
+      {/* Hero header */}
       <header style={styles.hero}>
         <div style={styles.heroBackground} />
         <div style={styles.heroContent}>
@@ -206,22 +284,22 @@ const PublicMenu = () => {
               <div style={styles.logoPlaceholder}>{restaurant?.name?.charAt(0) || "R"}</div>
             )}
           </div>
-          <h1 style={styles.restaurantName}>{restaurant?.name || "Cargando..."}</h1>
+          <h1 style={styles.restaurantName}>{restaurant?.name || "Rivelis Restaurant"}</h1>
           <p style={styles.restaurantMeta}>
-            {restaurant?.address ? `📍 ${restaurant.address}` : "Calidad y Sabor en cada bocado"}
+            {restaurant?.address ? `📍 ${restaurant.address}` : "Menú digital disponible"}
           </p>
-          <div style={styles.statusBadge}>ABIERTOS AHORA</div>
+          <div style={styles.statusBadge}>CARTA DIGITAL</div>
         </div>
       </header>
 
-      {/* Buscador y Categorías */}
+      {/* Sticky search & category nav */}
       <div style={styles.stickyHeader}>
         <div style={styles.searchContainer}>
           <div style={styles.searchBox}>
-            <span style={styles.searchIcon}>🔍</span>
+            <span style={styles.searchIcon}><IconSearch /></span>
             <input 
               type="text" 
-              placeholder="Busca tu plato favorito..." 
+              placeholder="Busca tus platos favoritos del menú..." 
               value={search}
               onChange={e => setSearch(e.target.value)}
               style={styles.searchInput}
@@ -230,7 +308,8 @@ const PublicMenu = () => {
         </div>
         <div style={styles.categoryNav}>
           {categories.map(cat => (
-            <button 
+            <motion.button 
+              whileTap={{ scale: 0.95 }}
               key={cat}
               onClick={() => setSelectedCategory(cat)}
               style={{
@@ -238,31 +317,37 @@ const PublicMenu = () => {
                 ...(selectedCategory === cat ? styles.catChipActive : {})
               }}
             >
+              <span style={{ marginRight: 6 }}>{getCategoryIcon(cat)}</span>
               {cat}
-            </button>
+            </motion.button>
           ))}
         </div>
       </div>
 
-      {/* Lista de Productos */}
+      {/* Products list */}
       <main style={styles.main}>
         {loading ? (
           <div style={styles.loadingWrapper}>
-            <div style={styles.loader} />
-            <p>Preparando el menú...</p>
+            <span style={styles.spinner} />
+            <p style={{ marginTop: 14 }}>Preparando tu carta digital...</p>
           </div>
         ) : filteredProducts.length === 0 ? (
-          <div style={styles.statusMsg}>No encontramos platos con ese nombre.</div>
+          <div style={styles.statusMsg}>No se encontraron platos que coincidan con la búsqueda.</div>
         ) : (
           <div style={styles.productGrid}>
             {filteredProducts.map(product => (
-              <div key={product.id} style={styles.productCard} onClick={() => addToCart(product)}>
+              <motion.div 
+                whileTap={{ scale: 0.98 }}
+                key={product.id} 
+                style={styles.productCard} 
+                onClick={() => addToCart(product)}
+              >
                 <div style={styles.cardImage}>
                   {product.image_url ? (
                     <img src={product.image_url} alt={product.name} style={styles.productImg} />
                   ) : (
                     <div style={styles.productPlaceholder}>
-                      {product.category?.toLowerCase().includes('bebida') ? '🥤' : '🍽️'}
+                      {getCategoryIcon(product.category)}
                     </div>
                   )}
                   <div style={styles.addOverlay}>
@@ -271,209 +356,248 @@ const PublicMenu = () => {
                 </div>
                 <div style={styles.cardBody}>
                   <h3 style={styles.productTitle}>{product.name}</h3>
-                  <p style={styles.productDescription}>{product.description || "Ingredientes frescos y sabor inigualable."}</p>
+                  <p style={styles.productDescription}>{product.description || "Ingredientes frescos seleccionados del día."}</p>
                   <div style={styles.priceRow}>
                     <span style={styles.priceTag}>{formatCurrency(product.price)}</span>
                     <button style={styles.addBtnSmall}>Añadir</button>
                   </div>
                 </div>
-              </div>
+              </motion.div>
             ))}
           </div>
         )}
       </main>
 
-      {/* Barra de Carrito Flotante */}
-      {cart.length > 0 && !isCartOpen && !isCheckoutOpen && (
-        <div style={styles.cartBarWrapper}>
-          <button style={styles.cartBar} onClick={() => setIsCartOpen(true)}>
-            <div style={styles.cartInfo}>
-              <div style={styles.cartBadge}>{cart.reduce((a, b) => a + b.quantity, 0)}</div>
-              <span style={styles.cartLabel}>Ver mi pedido</span>
-            </div>
-            <strong style={styles.cartTotal}>{formatCurrency(total)}</strong>
-          </button>
-        </div>
-      )}
+      {/* Floating cart bar */}
+      <AnimatePresence>
+        {cart.length > 0 && !isCartOpen && !isCheckoutOpen && (
+          <div style={styles.cartBarWrapper}>
+            <motion.button 
+              initial={{ y: 80, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 80, opacity: 0 }}
+              style={styles.cartBar} 
+              onClick={() => setIsCartOpen(true)}
+            >
+              <div style={styles.cartInfo}>
+                <div style={styles.cartBadge}>{cart.reduce((a, b) => a + b.quantity, 0)}</div>
+                <span style={styles.cartLabel}>Ver mi pedido</span>
+              </div>
+              <strong style={styles.cartTotal}>{formatCurrency(total)}</strong>
+            </motion.button>
+          </div>
+        )}
+      </AnimatePresence>
 
-      {/* Modal Carrito */}
-      {isCartOpen && (
-        <div style={styles.modalBackdrop} onClick={() => setIsCartOpen(false)}>
-          <div style={styles.bottomSheet} onClick={e => e.stopPropagation()}>
-            <div style={styles.sheetHandle} />
-            <div style={styles.sheetHeader}>
-              <h2 style={styles.sheetTitle}>Mi Carrito</h2>
-              <button style={styles.closeBtn} onClick={() => setIsCartOpen(false)}>✕</button>
-            </div>
-            
-            <div style={styles.cartItemsScroll}>
-              {cart.map(item => (
-                <div key={item.id} style={styles.cartItem}>
-                  <div style={styles.cartItemImg}>
-                    {item.image_url ? <img src={item.image_url} alt={item.name} style={styles.itemImg} /> : <span>🍴</span>}
+      {/* Cart bottom drawer */}
+      <AnimatePresence>
+        {isCartOpen && (
+          <div style={styles.modalBackdrop} onClick={() => setIsCartOpen(false)}>
+            <motion.div 
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", damping: 25, stiffness: 200 }}
+              style={styles.bottomSheet} 
+              onClick={e => e.stopPropagation()}
+            >
+              <div style={styles.sheetHandle} />
+              <div style={styles.sheetHeader}>
+                <h2 style={styles.sheetTitle}>Mi Carrito</h2>
+                <button style={styles.closeBtn} onClick={() => setIsCartOpen(false)}>
+                  <IconClose />
+                </button>
+              </div>
+              
+              <div style={styles.cartItemsScroll}>
+                {cart.map(item => (
+                  <div key={item.id} style={styles.cartItem}>
+                    <div style={styles.cartItemImg}>
+                      {item.image_url ? <img src={item.image_url} alt={item.name} style={styles.itemImg} /> : <span>🍴</span>}
+                    </div>
+                    <div style={styles.cartItemText}>
+                      <span style={styles.itemName}>{item.name}</span>
+                      <span style={styles.itemPrice}>{formatCurrency(item.price)}</span>
+                    </div>
+                    <div style={styles.qtyControl}>
+                      <button style={styles.qtyBtn} onClick={() => updateQuantity(item.id, -1)}>−</button>
+                      <span style={styles.qtyVal}>{item.quantity}</span>
+                      <button style={styles.qtyBtn} onClick={() => updateQuantity(item.id, 1)}>+</button>
+                    </div>
                   </div>
-                  <div style={styles.cartItemText}>
-                    <span style={styles.itemName}>{item.name}</span>
-                    <span style={styles.itemPrice}>{formatCurrency(item.price)}</span>
-                  </div>
-                  <div style={styles.qtyControl}>
-                    <button style={styles.qtyBtn} onClick={() => updateQuantity(item.id, -1)}>−</button>
-                    <span style={styles.qtyVal}>{item.quantity}</span>
-                    <button style={styles.qtyBtn} onClick={() => updateQuantity(item.id, 1)}>+</button>
+                ))}
+              </div>
+
+              <div style={styles.sheetFooter}>
+                <div style={styles.subtotalRow}>
+                  <span>Total estimado</span>
+                  <strong style={styles.totalValue}>{formatCurrency(total)}</strong>
+                </div>
+                <motion.button 
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.99 }}
+                  style={styles.primaryActionBtn} 
+                  onClick={() => { setIsCartOpen(false); setIsCheckoutOpen(true); }}
+                >
+                  Continuar Pedido
+                </motion.button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Checkout Modal Sheet */}
+      <AnimatePresence>
+        {isCheckoutOpen && (
+          <div style={styles.modalBackdrop} onClick={() => setIsCheckoutOpen(false)}>
+            <motion.div 
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", damping: 25, stiffness: 200 }}
+              style={styles.fullSheet} 
+              onClick={e => e.stopPropagation()}
+            >
+              <div style={styles.sheetHandle} />
+              <div style={styles.sheetHeader}>
+                <h2 style={styles.sheetTitle}>Confirmar Pedido</h2>
+                <button style={styles.closeBtn} onClick={() => setIsCheckoutOpen(false)}>
+                  <IconClose />
+                </button>
+              </div>
+
+              <div style={styles.formContent}>
+                <div style={styles.formSection}>
+                  <label style={styles.inputLabel}>¿Dónde vas a consumir?</label>
+                  <div style={styles.typeSelector}>
+                    {[
+                      {id: 'onsite', icon: '🏠', label: 'Aquí'},
+                      {id: 'pickup', icon: '🥡', label: 'Para llevar'},
+                      {id: 'delivery', icon: '🛵', label: 'Domicilio'}
+                    ].map(type => (
+                      <button 
+                        key={type.id}
+                        style={{...styles.typeChip, ...(orderInfo.sale_type === type.id ? styles.typeChipActive : {})}}
+                        onClick={() => setOrderInfo({...orderInfo, sale_type: type.id})}
+                      >
+                        <span style={styles.typeIcon}>{type.icon}</span>
+                        <span>{type.label}</span>
+                      </button>
+                    ))}
                   </div>
                 </div>
-              ))}
-            </div>
 
-            <div style={styles.sheetFooter}>
-              <div style={styles.subtotalRow}>
-                <span>Total</span>
-                <strong style={styles.totalValue}>{formatCurrency(total)}</strong>
-              </div>
-              <button style={styles.primaryActionBtn} onClick={() => { setIsCartOpen(false); setIsCheckoutOpen(true); }}>
-                Continuar al pago
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+                <div style={styles.inputWrap}>
+                  <label style={styles.inputLabel}>Nombre Completo *</label>
+                  <input 
+                    style={styles.input} 
+                    placeholder="Ej. Juan Pérez"
+                    value={orderInfo.customer_name}
+                    onChange={e => setOrderInfo({...orderInfo, customer_name: e.target.value})}
+                  />
+                </div>
 
-      {/* Modal Checkout */}
-      {isCheckoutOpen && (
-        <div style={styles.modalBackdrop} onClick={() => setIsCheckoutOpen(false)}>
-          <div style={styles.fullSheet} onClick={e => e.stopPropagation()}>
-            <div style={styles.sheetHandle} />
-            <div style={styles.sheetHeader}>
-              <h2 style={styles.sheetTitle}>Finalizar Pedido</h2>
-              <button style={styles.closeBtn} onClick={() => setIsCheckoutOpen(false)}>✕</button>
-            </div>
+                <div style={styles.inputWrap}>
+                  <label style={styles.inputLabel}>Teléfono / WhatsApp *</label>
+                  <input 
+                    style={styles.input} 
+                    placeholder="Ej. 300 123 4567"
+                    value={orderInfo.customer_phone}
+                    onChange={e => setOrderInfo({...orderInfo, customer_phone: e.target.value})}
+                  />
+                </div>
 
-            <div style={styles.formContent}>
-              <div style={styles.formSection}>
-                <label style={styles.inputLabel}>¿Dónde comerás?</label>
-                <div style={styles.typeSelector}>
-                  {[
-                    {id: 'onsite', icon: '🏠', label: 'Aquí'},
-                    {id: 'pickup', icon: '🥡', label: 'Para llevar'},
-                    {id: 'delivery', icon: '🛵', label: 'Domicilio'}
-                  ].map(type => (
-                    <button 
-                      key={type.id}
-                      style={{...styles.typeChip, ...(orderInfo.sale_type === type.id ? styles.typeChipActive : {})}}
-                      onClick={() => setOrderInfo({...orderInfo, sale_type: type.id})}
+                {orderInfo.sale_type === 'onsite' && (
+                  <div style={styles.inputWrap}>
+                    <label style={styles.inputLabel}>Número de Mesa (Opcional)</label>
+                    <input 
+                      style={styles.input} 
+                      placeholder="Mesa #"
+                      value={orderInfo.table_number}
+                      onChange={e => setOrderInfo({...orderInfo, table_number: e.target.value})}
+                    />
+                  </div>
+                )}
+
+                {orderInfo.sale_type === 'delivery' && (
+                  <div style={styles.inputWrap}>
+                    <label style={styles.inputLabel}>Dirección de Entrega *</label>
+                    <input 
+                      style={styles.input} 
+                      placeholder="Ej. Calle 123 # 45-67 Apt 201"
+                      value={orderInfo.delivery_address}
+                      onChange={e => setOrderInfo({...orderInfo, delivery_address: e.target.value})}
+                    />
+                  </div>
+                )}
+
+                <div style={styles.inputWrap}>
+                  <label style={styles.inputLabel}>Método de Pago</label>
+                  <div style={styles.paymentSelect}>
+                    <select 
+                      style={styles.select}
+                      value={orderInfo.payment_method}
+                      onChange={e => setOrderInfo({...orderInfo, payment_method: e.target.value})}
                     >
-                      <span style={styles.typeIcon}>{type.icon}</span>
-                      <span>{type.label}</span>
-                    </button>
-                  ))}
+                      <option value="cash">Efectivo</option>
+                      <option value="transfer">Transferencia Digital</option>
+                      <option value="card">Tarjeta Bancaria</option>
+                    </select>
+                  </div>
                 </div>
-              </div>
 
-              <div style={styles.inputWrap}>
-                <label style={styles.inputLabel}>Nombre Completo</label>
-                <input 
-                  style={styles.input} 
-                  placeholder="¿A quién buscamos?"
-                  value={orderInfo.customer_name}
-                  onChange={e => setOrderInfo({...orderInfo, customer_name: e.target.value})}
-                />
-              </div>
-
-              <div style={styles.inputWrap}>
-                <label style={styles.inputLabel}>Teléfono / WhatsApp</label>
-                <input 
-                  style={styles.input} 
-                  placeholder="Ej: 300 123 4567"
-                  value={orderInfo.customer_phone}
-                  onChange={e => setOrderInfo({...orderInfo, customer_phone: e.target.value})}
-                />
-              </div>
-
-              {orderInfo.sale_type === 'onsite' && (
                 <div style={styles.inputWrap}>
-                  <label style={styles.inputLabel}>Número de Mesa</label>
-                  <input 
-                    style={styles.input} 
-                    placeholder="Mesa #"
-                    value={orderInfo.table_number}
-                    onChange={e => setOrderInfo({...orderInfo, table_number: e.target.value})}
+                  <label style={styles.inputLabel}>Indicaciones Especiales (Opcional)</label>
+                  <textarea 
+                    style={styles.textarea} 
+                    placeholder="Ej. Término 3/4, aderezos aparte..."
+                    value={orderInfo.notes}
+                    onChange={e => setOrderInfo({...orderInfo, notes: e.target.value})}
                   />
                 </div>
-              )}
-
-              {orderInfo.sale_type === 'delivery' && (
-                <div style={styles.inputWrap}>
-                  <label style={styles.inputLabel}>Dirección de Entrega</label>
-                  <input 
-                    style={styles.input} 
-                    placeholder="Calle, Carrera, Barrio..."
-                    value={orderInfo.delivery_address}
-                    onChange={e => setOrderInfo({...orderInfo, delivery_address: e.target.value})}
-                  />
-                </div>
-              )}
-
-              <div style={styles.inputWrap}>
-                <label style={styles.inputLabel}>Método de Pago</label>
-                <div style={styles.paymentSelect}>
-                  <select 
-                    style={styles.select}
-                    value={orderInfo.payment_method}
-                    onChange={e => setOrderInfo({...orderInfo, payment_method: e.target.value})}
-                  >
-                    <option value="cash">💵 Efectivo</option>
-                    <option value="transfer">📲 Transferencia</option>
-                    <option value="card">💳 Tarjeta (Datáfono)</option>
-                  </select>
-                </div>
               </div>
 
-              <div style={styles.inputWrap}>
-                <label style={styles.inputLabel}>Notas (Opcional)</label>
-                <textarea 
-                  style={styles.textarea} 
-                  placeholder="¿Alguna instrucción especial?"
-                  value={orderInfo.notes}
-                  onChange={e => setOrderInfo({...orderInfo, notes: e.target.value})}
-                />
+              <div style={styles.sheetFooter}>
+                <motion.button 
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.99 }}
+                  style={{...styles.primaryActionBtn, background: '#10b981', opacity: orderLoading ? 0.7 : 1}} 
+                  onClick={handleSendOrder}
+                  disabled={orderLoading}
+                >
+                  {orderLoading ? "Procesando..." : `Confirmar Orden - ${formatCurrency(total)}`}
+                </motion.button>
               </div>
-            </div>
-
-            <div style={styles.sheetFooter}>
-              <button 
-                style={{...styles.primaryActionBtn, background: '#10b981', opacity: orderLoading ? 0.7 : 1}} 
-                onClick={handleSendOrder}
-                disabled={orderLoading}
-              >
-                {orderLoading ? "Procesando..." : `Confirmar Orden - ${formatCurrency(total)}`}
-              </button>
-            </div>
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
 
       <ToastContainer />
     </div>
   );
 };
 
+// ─── Styles ───────────────────────────────────────────────────────────────────
 const styles = {
   page: { 
     minHeight: '100vh', 
-    backgroundColor: '#f8fafc', 
-    color: '#1e293b', 
-    fontFamily: '"Outfit", sans-serif',
+    backgroundColor: '#0F172A', 
+    color: '#fff', 
+    fontFamily: 'inherit',
     overflowX: 'hidden'
   },
   
   // Hero Section
   hero: { 
     position: 'relative', 
-    padding: '60px 20px 40px',
-    backgroundColor: '#0f172a',
+    padding: '48px 20px 32px',
+    backgroundColor: '#0F172A',
     textAlign: 'center',
     color: '#fff',
-    overflow: 'hidden'
+    overflow: 'hidden',
+    borderBottom: '1px solid var(--border)',
   },
   heroBackground: {
     position: 'absolute',
@@ -483,289 +607,339 @@ const styles = {
   },
   heroContent: { position: 'relative', zIndex: 1 },
   logoContainer: {
-    width: '100px',
-    height: '100px',
-    margin: '0 auto 20px',
-    borderRadius: '24px',
-    background: '#fff',
-    padding: '5px',
-    boxShadow: '0 10px 30px rgba(0,0,0,0.3)',
+    width: '90px',
+    height: '90px',
+    margin: '0 auto 16px',
+    borderRadius: '20px',
+    background: 'var(--surface)',
+    border: '1px solid var(--border)',
+    padding: '4px',
+    boxShadow: 'var(--shadow-md)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden'
   },
   logoImg: { width: '100%', height: '100%', objectFit: 'cover' },
-  logoPlaceholder: { fontSize: '40px', fontWeight: 'bold', color: '#0f172a' },
-  restaurantName: { fontSize: '32px', fontWeight: '800', margin: '0 0 8px 0', letterSpacing: '-1px' },
-  restaurantMeta: { fontSize: '15px', color: '#94a3b8', marginBottom: '15px' },
+  logoPlaceholder: { fontSize: '36px', fontWeight: 'bold', color: 'var(--primary)' },
+  restaurantName: { fontSize: '24px', fontWeight: '800', margin: '0 0 6px 0', letterSpacing: '-0.02em', color: 'var(--text)' },
+  restaurantMeta: { fontSize: '13px', color: 'var(--text-muted)', marginBottom: '14px' },
   statusBadge: {
     display: 'inline-block',
-    padding: '6px 16px',
-    backgroundColor: 'rgba(16, 185, 129, 0.2)',
-    color: '#10b981',
+    padding: '4px 12px',
+    backgroundColor: 'rgba(34,197,94,0.12)',
+    color: '#4ade80',
     borderRadius: '99px',
-    fontSize: '12px',
+    fontSize: '11px',
     fontWeight: '700',
-    border: '1px solid #10b981'
+    border: '1px solid rgba(34,197,94,0.2)'
   },
 
   // Search & Filters
   stickyHeader: {
     position: 'sticky',
     top: 0,
-    backgroundColor: 'rgba(255,255,255,0.8)',
-    backdropFilter: 'blur(12px)',
+    backgroundColor: 'rgba(15,23,42,0.8)',
+    backdropFilter: 'blur(16px)',
     zIndex: 100,
-    padding: '15px 0',
-    borderBottom: '1px solid #e2e8f0'
+    padding: '12px 0',
+    borderBottom: '1px solid var(--border)'
   },
-  searchContainer: { padding: '0 20px', marginBottom: '15px' },
+  searchContainer: { padding: '0 16px', marginBottom: '12px' },
   searchBox: {
     display: 'flex',
     alignItems: 'center',
-    backgroundColor: '#f1f5f9',
-    borderRadius: '16px',
-    padding: '0 16px',
-    border: '1px solid #e2e8f0'
+    backgroundColor: 'var(--bg-soft)',
+    borderRadius: '12px',
+    padding: '0 14px',
+    border: '1px solid var(--border)'
   },
-  searchIcon: { fontSize: '18px', marginRight: '10px' },
+  searchIcon: { display: 'flex', color: 'var(--text-muted)', marginRight: '10px' },
   searchInput: {
     flex: 1,
-    padding: '14px 0',
+    padding: '12px 0',
     border: 'none',
     backgroundColor: 'transparent',
-    fontSize: '16px',
+    fontSize: '15px',
     outline: 'none',
-    color: '#1e293b'
+    color: 'var(--text)'
   },
   categoryNav: {
     display: 'flex',
     overflowX: 'auto',
-    gap: '10px',
-    padding: '0 20px',
+    gap: '8px',
+    padding: '0 16px',
     scrollbarWidth: 'none',
     msOverflowStyle: 'none'
   },
   catChip: {
-    padding: '10px 24px',
-    borderRadius: '14px',
-    border: '1px solid #e2e8f0',
-    backgroundColor: '#fff',
-    color: '#64748b',
-    fontSize: '14px',
+    padding: '8px 18px',
+    borderRadius: '12px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--surface)',
+    color: 'var(--text-muted)',
+    fontSize: '13px',
     fontWeight: '700',
     whiteSpace: 'nowrap',
     cursor: 'pointer',
-    transition: 'all 0.2s ease'
+    transition: 'all 0.2s ease',
+    display: 'flex',
+    alignItems: 'center',
   },
   catChipActive: {
-    backgroundColor: '#0f172a',
-    color: '#fff',
-    borderColor: '#0f172a',
-    boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
+    backgroundColor: 'var(--primary-soft)',
+    color: 'var(--primary)',
+    borderColor: 'var(--primary)',
   },
 
   // Product Grid
-  main: { maxWidth: '1200px', margin: '0 auto', padding: '20px 20px 140px' },
+  main: { maxWidth: '800px', margin: '0 auto', padding: '16px 16px 100px' },
   productGrid: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))',
-    gap: '20px'
+    gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))',
+    gap: '16px'
   },
   productCard: {
-    backgroundColor: '#fff',
-    borderRadius: '24px',
+    backgroundColor: 'var(--surface)',
+    borderRadius: '20px',
     overflow: 'hidden',
-    boxShadow: '0 4px 6px -1px rgba(0,0,0,0.05)',
-    border: '1px solid #f1f5f9',
+    border: '1px solid var(--border)',
     cursor: 'pointer',
-    transition: 'transform 0.2s ease, box-shadow 0.2s ease'
+    display: 'flex',
+    flexDirection: 'column',
+    boxShadow: 'var(--shadow-sm)'
   },
   cardImage: {
     position: 'relative',
-    height: '160px',
-    backgroundColor: '#f8fafc',
-    overflow: 'hidden'
+    height: '110px',
+    backgroundColor: 'rgba(255,255,255,0.01)',
+    overflow: 'hidden',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderBottom: '1px solid var(--border)'
   },
   productImg: { width: '100%', height: '100%', objectFit: 'cover' },
   productPlaceholder: {
-    width: '100%', height: '100%',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: '60px'
+    fontSize: '44px'
   },
   addOverlay: {
     position: 'absolute',
-    bottom: '12px', right: '12px',
-    width: '36px', height: '36px',
-    backgroundColor: '#0f172a',
-    borderRadius: '12px',
+    bottom: '10px', right: '10px',
+    width: '24px', height: '24px',
+    backgroundColor: 'var(--primary)',
+    borderRadius: '6px',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
-    color: '#fff', opacity: 0.9
+    color: '#fff',
   },
-  addIcon: { fontSize: '24px', fontWeight: 'bold' },
-  cardBody: { padding: '16px' },
-  productTitle: { fontSize: '16px', fontWeight: '800', margin: '0 0 6px 0', color: '#0f172a' },
+  addIcon: { fontSize: '16px', fontWeight: 'bold' },
+  cardBody: { padding: '12px', flex: 1, display: "flex", flexDirection: "column" },
+  productTitle: { fontSize: '14px', fontWeight: '800', margin: '0 0 4px 0', color: 'var(--text)' },
   productDescription: { 
-    fontSize: '13px', 
-    color: '#64748b', 
-    margin: '0 0 16px 0', 
+    fontSize: '12px', 
+    color: 'var(--text-muted)', 
+    margin: '0 0 12px 0', 
     lineHeight: '1.4',
-    height: '36px',
+    height: '32px',
     overflow: 'hidden',
     display: '-webkit-box',
     WebkitLineClamp: 2,
     WebkitBoxOrient: 'vertical'
   },
-  priceRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
-  priceTag: { fontSize: '18px', fontWeight: '900', color: '#0f172a' },
+  priceRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: "auto" },
+  priceTag: { fontSize: '15px', fontWeight: '900', color: 'var(--success)' },
   addBtnSmall: {
-    padding: '6px 12px',
-    backgroundColor: '#f1f5f9',
-    border: 'none',
-    borderRadius: '8px',
-    fontSize: '12px',
+    padding: '4px 8px',
+    backgroundColor: 'rgba(255,255,255,0.02)',
+    border: '1px solid var(--border)',
+    borderRadius: '6px',
+    fontSize: '10px',
     fontWeight: '700',
-    color: '#0f172a'
+    color: 'var(--text-muted)'
   },
 
   // Floating Cart Bar
   cartBarWrapper: {
     position: 'fixed',
-    bottom: '30px', left: '50%',
-    transform: 'translateX(-50%)',
-    width: 'calc(100% - 40px)',
-    maxWidth: '500px',
+    bottom: '20px', left: '50%',
+    width: 'calc(100% - 32px)',
+    maxWidth: '480px',
     zIndex: 1000
   },
   cartBar: {
     width: '100%',
-    backgroundColor: '#0f172a',
-    borderRadius: '24px',
-    padding: '18px 24px',
+    background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%)',
+    borderRadius: '20px',
+    padding: '16px 20px',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
     border: 'none',
     color: '#fff',
-    boxShadow: '0 20px 40px rgba(0,0,0,0.3)',
+    boxShadow: '0 12px 30px rgba(34,197,94,0.3)',
     cursor: 'pointer'
   },
-  cartInfo: { display: 'flex', alignItems: 'center', gap: '15px' },
+  cartInfo: { display: 'flex', alignItems: 'center', gap: '12px' },
   cartBadge: { 
-    backgroundColor: '#3b82f6', 
+    backgroundColor: 'rgba(255,255,255,0.2)', 
     color: '#fff', 
-    minWidth: '24px', height: '24px', 
-    borderRadius: '8px', 
+    minWidth: '22px', height: '22px', 
+    borderRadius: '6px', 
     display: 'flex', alignItems: 'center', justifyContent: 'center', 
-    fontSize: '14px', fontWeight: '900' 
+    fontSize: '12px', fontWeight: '900' 
   },
-  cartLabel: { fontWeight: '700', fontSize: '16px' },
-  cartTotal: { fontSize: '18px', fontWeight: '800' },
+  cartLabel: { fontWeight: '700', fontSize: '15px' },
+  cartTotal: { fontSize: '16px', fontWeight: '800' },
 
-  // Modals & Sheets
+  // Sheets & Modals
   modalBackdrop: {
     position: 'fixed', inset: 0,
-    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    backgroundColor: 'rgba(0,0,0,0.75)',
     backdropFilter: 'blur(8px)',
     zIndex: 2000,
     display: 'flex', alignItems: 'flex-end'
   },
   bottomSheet: {
     width: '100%',
-    backgroundColor: '#fff',
-    borderTopLeftRadius: '32px', borderTopRightRadius: '32px',
+    backgroundColor: 'var(--surface)',
+    borderTopLeftRadius: '28px', borderTopRightRadius: '28px',
+    border: '1px solid var(--border)',
+    borderBottom: 'none',
     padding: '24px',
-    maxHeight: '85vh',
+    maxHeight: '80vh',
     display: 'flex', flexDirection: 'column',
-    boxShadow: '0 -10px 40px rgba(0,0,0,0.1)'
+    boxShadow: '0 -15px 40px rgba(0,0,0,0.4)',
+    backdropFilter: 'blur(20px)',
   },
   fullSheet: {
     width: '100%',
-    backgroundColor: '#fff',
-    borderTopLeftRadius: '32px', borderTopRightRadius: '32px',
+    backgroundColor: 'var(--surface)',
+    borderTopLeftRadius: '28px', borderTopRightRadius: '28px',
+    border: '1px solid var(--border)',
+    borderBottom: 'none',
     padding: '24px',
-    height: '94vh',
-    display: 'flex', flexDirection: 'column'
+    height: '92vh',
+    display: 'flex', flexDirection: 'column',
+    boxShadow: '0 -15px 40px rgba(0,0,0,0.4)',
+    backdropFilter: 'blur(20px)',
   },
-  sheetHandle: { width: '40px', height: '6px', backgroundColor: '#e2e8f0', borderRadius: '10px', margin: '0 auto 20px' },
-  sheetHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' },
-  sheetTitle: { margin: 0, fontSize: '24px', fontWeight: '900', color: '#0f172a' },
-  closeBtn: { border: 'none', backgroundColor: '#f1f5f9', width: '40px', height: '40px', borderRadius: '14px', cursor: 'pointer', fontSize: '18px' },
+  sheetHandle: { width: '36px', height: '4px', backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: '10px', margin: '0 auto 16px' },
+  sheetHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' },
+  sheetTitle: { margin: 0, fontSize: 18, fontWeight: '800', color: 'var(--text)' },
+  closeBtn: { border: 'none', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid var(--border)', width: '34px', height: '34px', borderRadius: '10px', cursor: 'pointer', display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)" },
   
-  cartItemsScroll: { flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '16px', paddingBottom: '20px' },
+  cartItemsScroll: { flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px', paddingBottom: '16px' },
   cartItem: { 
-    display: 'flex', alignItems: 'center', gap: '15px',
-    padding: '12px', backgroundColor: '#f8fafc', borderRadius: '20px' 
+    display: 'flex', alignItems: 'center', gap: '12px',
+    padding: '12px', backgroundColor: 'var(--bg-soft)', border: '1px solid var(--border)', borderRadius: '16px' 
   },
   cartItemImg: { 
-    width: '60px', height: '60px', borderRadius: '12px', 
-    backgroundColor: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
-    overflow: 'hidden', border: '1px solid #e2e8f0'
+    width: '48px', height: '48px', borderRadius: '10px', 
+    backgroundColor: 'rgba(255,255,255,0.02)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+    overflow: 'hidden', border: '1px solid var(--border)',
+    fontSize: 20
   },
   itemImg: { width: '100%', height: '100%', objectFit: 'cover' },
   cartItemText: { flex: 1, display: 'flex', flexDirection: 'column', gap: '2px' },
-  itemName: { fontWeight: '800', fontSize: '15px', color: '#0f172a' },
-  itemPrice: { color: '#64748b', fontSize: '13px', fontWeight: '700' },
+  itemName: { fontWeight: '700', fontSize: '14px', color: 'var(--text)' },
+  itemPrice: { color: 'var(--text-muted)', fontSize: '12px', fontWeight: '700' },
   qtyControl: { 
-    display: 'flex', alignItems: 'center', gap: '12px', 
-    backgroundColor: '#fff', padding: '8px 14px', borderRadius: '14px', border: '1px solid #e2e8f0' 
+    display: 'flex', alignItems: 'center', gap: '10px', 
+    backgroundColor: 'rgba(0,0,0,0.15)', padding: '6px 12px', borderRadius: '10px', border: '1px solid var(--border)' 
   },
-  qtyBtn: { border: 'none', background: 'none', fontSize: '18px', fontWeight: 'bold', cursor: 'pointer', color: '#0f172a' },
-  qtyVal: { fontWeight: '900', fontSize: '16px', minWidth: '24px', textAlign: 'center' },
+  qtyBtn: { border: 'none', background: 'none', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', color: 'var(--text)', padding: "0 4px" },
+  qtyVal: { fontWeight: '900', fontSize: '14px', minWidth: '20px', textAlign: 'center', color: "var(--text)" },
 
-  sheetFooter: { paddingTop: '24px', borderTop: '1px solid #f1f5f9' },
-  subtotalRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' },
-  totalValue: { fontSize: '24px', fontWeight: '900', color: '#0f172a' },
+  sheetFooter: { paddingTop: '16px', borderTop: '1px solid var(--border)' },
+  subtotalRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' },
+  totalValue: { fontSize: '20px', fontWeight: '900', color: 'var(--success)' },
   primaryActionBtn: { 
-    width: '100%', padding: '20px', borderRadius: '20px', 
-    border: 'none', backgroundColor: '#0f172a', color: '#fff', 
-    fontSize: '18px', fontWeight: '800', cursor: 'pointer', 
-    boxShadow: '0 10px 20px rgba(0,0,0,0.1)' 
+    width: '100%', padding: '14px', borderRadius: '12px', 
+    border: 'none', backgroundColor: 'var(--primary)', color: '#fff', 
+    fontSize: '15px', fontWeight: '800', cursor: 'pointer', 
+    boxShadow: '0 4px 12px rgba(34,197,94,0.2)' 
   },
 
   // Checkout Form
-  formContent: { flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '24px', paddingBottom: '20px' },
-  formSection: { display: 'flex', flexDirection: 'column', gap: '12px' },
-  inputLabel: { fontSize: '14px', fontWeight: '800', color: '#64748b', marginBottom: '4px' },
-  typeSelector: { display: 'flex', gap: '10px' },
+  formContent: { flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '20px', paddingBottom: '16px' },
+  formSection: { display: 'flex', flexDirection: 'column', gap: '8px' },
+  inputLabel: { fontSize: '11px', fontWeight: '800', color: 'var(--text-muted)', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: "0.05em" },
+  typeSelector: { display: 'flex', gap: '8px' },
   typeChip: { 
-    flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px',
-    padding: '16px 10px', borderRadius: '20px', border: '2px solid #f1f5f9', 
-    backgroundColor: '#f8fafc', fontSize: '13px', fontWeight: '800', cursor: 'pointer', transition: 'all 0.2s ease' 
+    flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px',
+    padding: '12px 8px', borderRadius: '14px', border: '1px solid var(--border)', 
+    backgroundColor: 'rgba(255,255,255,0.01)', fontSize: '12px', fontWeight: '700', cursor: 'pointer', transition: 'all 0.2s ease', color: "var(--text-muted)" 
   },
-  typeIcon: { fontSize: '24px' },
-  typeChipActive: { backgroundColor: '#0f172a', color: '#fff', borderColor: '#0f172a', transform: 'scale(1.05)' },
-  inputWrap: { display: 'flex', flexDirection: 'column', gap: '8px' },
+  typeIcon: { fontSize: '20px' },
+  typeChipActive: { backgroundColor: 'var(--primary-soft)', color: 'var(--primary)', borderColor: 'var(--primary)' },
+  inputWrap: { display: 'flex', flexDirection: 'column', gap: '6px' },
   input: { 
-    padding: '16px', borderRadius: '16px', border: '1px solid #e2e8f0', 
-    fontSize: '16px', outline: 'none', backgroundColor: '#f8fafc',
-    transition: 'border-color 0.2s ease'
+    padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--border)', 
+    fontSize: '14px', outline: 'none', backgroundColor: 'var(--bg-soft)', color: "var(--text)",
+    transition: 'border-color 0.2s ease', boxSizing: "border-box", width: "100%"
   },
-  select: { padding: '16px', borderRadius: '16px', border: '1px solid #e2e8f0', fontSize: '16px', width: '100%', backgroundColor: '#f8fafc' },
-  textarea: { padding: '16px', borderRadius: '16px', border: '1px solid #e2e8f0', fontSize: '16px', minHeight: '100px', backgroundColor: '#f8fafc', resize: 'none' },
+  select: { padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--border)', fontSize: '14px', width: '100%', backgroundColor: 'var(--bg-soft)', color: "var(--text)", cursor: "pointer" },
+  textarea: { padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--border)', fontSize: '14px', minHeight: '60px', backgroundColor: 'var(--bg-soft)', color: "var(--text)", resize: 'vertical', boxSizing: "border-box", width: "100%", fontFamily: "inherit" },
 
   // Success Screen
-  successContainer: { minHeight: '100vh', backgroundColor: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' },
-  successCard: { backgroundColor: '#fff', borderRadius: '48px', padding: '48px 32px', width: '100%', maxWidth: '500px', textAlign: 'center', boxShadow: '0 40px 80px rgba(0,0,0,0.08)' },
-  successIconWrapper: { width: '80px', height: '80px', backgroundColor: '#ecfdf5', borderRadius: '30px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 24px' },
-  successIcon: { fontSize: '40px' },
-  successTitle: { fontSize: '32px', fontWeight: '900', margin: '0 0 10px 0', color: '#0f172a' },
-  successText: { color: '#64748b', fontSize: '17px', marginBottom: '32px' },
-  orderTicket: { backgroundColor: '#f8fafc', borderRadius: '24px', padding: '30px', marginBottom: '32px', border: '2px dashed #cbd5e1' },
-  ticketLabel: { fontSize: '12px', fontWeight: '900', color: '#94a3b8', letterSpacing: '2px', marginBottom: '8px' },
-  ticketValue: { fontSize: '42px', fontWeight: '900', color: '#0f172a' },
-  orderSummary: { backgroundColor: '#f1f5f9', borderRadius: '24px', padding: '24px', marginBottom: '32px', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '14px' },
-  summaryRow: { display: 'flex', justifyContent: 'space-between', fontSize: '16px', color: '#475569' },
-  primaryBtn: { width: '100%', padding: '20px', borderRadius: '24px', border: 'none', backgroundColor: '#0f172a', color: '#fff', fontSize: '18px', fontWeight: '800', cursor: 'pointer' },
+  successContainer: { minHeight: '100vh', backgroundColor: '#0F172A', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' },
+  successCard: { backgroundColor: 'var(--surface)', borderRadius: '32px', padding: '36px 24px', width: '100%', maxWidth: '440px', textAlign: 'center', border: "1px solid var(--border)", boxShadow: "var(--shadow-lg)", backdropFilter: "blur(20px)" },
+  successIconWrapper: { width: '70px', height: '70px', backgroundColor: 'rgba(34,197,94,0.12)', borderRadius: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' },
+  successIcon: { fontSize: '32px' },
+  successTitle: { fontSize: '24px', fontWeight: '800', margin: '0 0 8px 0', color: 'var(--text)' },
+  successText: { color: 'var(--text-muted)', fontSize: '14px', marginBottom: '24px', lineHeight: 1.5 },
+  orderTicket: { backgroundColor: 'rgba(255,255,255,0.01)', borderRadius: '16px', padding: '20px', marginBottom: '24px', border: '1px dashed var(--border)' },
+  ticketLabel: { fontSize: '10px', fontWeight: '900', color: 'var(--text-muted)', letterSpacing: '2px', marginBottom: '6px' },
+  ticketValue: { fontSize: '32px', fontWeight: '900', color: 'var(--primary)', fontFamily: "monospace" },
+  orderSummary: { backgroundColor: 'var(--bg-soft)', borderRadius: '16px', border: "1px solid var(--border)", padding: '18px', marginBottom: '24px', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '10px' },
+  summaryRow: { display: 'flex', justifyContent: 'space-between', fontSize: '13.5px', color: 'var(--text-muted)' },
+  whatsappBtn: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '10px',
+    width: '100%',
+    padding: '15px',
+    borderRadius: '14px',
+    border: 'none',
+    background: 'linear-gradient(135deg, #25D366 0%, #128C7E 100%)',
+    color: '#fff',
+    fontSize: '15px',
+    fontWeight: '800',
+    cursor: 'pointer',
+    textDecoration: 'none',
+    marginBottom: '16px',
+    boxShadow: '0 6px 20px rgba(37,211,102,0.35)',
+    letterSpacing: '-0.01em',
+  },
+  waBtnIcon: { fontSize: '20px' },
+  waOrderTip: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: '10px',
+    background: 'rgba(37,211,102,0.07)',
+    border: '1px solid rgba(37,211,102,0.2)',
+    borderRadius: '14px',
+    padding: '14px',
+    marginBottom: '18px',
+    textAlign: 'left',
+  },
+  waOrderTipIcon: { fontSize: '18px', flexShrink: 0, marginTop: '1px' },
+  waOrderTipText: { margin: 0, fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.5 },
+  waOrderLink: { color: '#25D366', fontWeight: '700', textDecoration: 'none' },
 
   // Loader
-  loadingWrapper: { textAlign: 'center', padding: '100px 0' },
-  loader: { 
-    width: '40px', height: '40px', border: '4px solid #f3f3f3', borderTop: '4px solid #0f172a', 
-    borderRadius: '50%', margin: '0 auto 15px', animation: 'spin 1s linear infinite' 
+  loadingWrapper: { textAlign: 'center', padding: '100px 0', color: "var(--text-muted)" },
+  spinner: {
+    width: 24,
+    height: 24,
+    border: "3px solid var(--border)",
+    borderTop: "3px solid var(--primary)",
+    borderRadius: "50%",
+    animation: "spin 0.8s linear infinite",
+    display: "inline-block",
   },
-  statusMsg: { textAlign: 'center', padding: '80px 20px', color: '#94a3b8', fontSize: '18px' }
+  statusMsg: { textAlign: 'center', padding: '80px 20px', color: 'var(--text-muted)', fontSize: '15px' }
 };
 
 export default PublicMenu;

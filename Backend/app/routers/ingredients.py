@@ -50,14 +50,29 @@ def create_ingredient(
 
     existing = db.query(Ingredient).filter(
         Ingredient.restaurant_id == data.restaurant_id,
-        Ingredient.name == data.name,
-        Ingredient.active == True
+        Ingredient.name == data.name
     ).first()
     if existing:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Ya existe un ingrediente llamado '{data.name}' en este restaurante"
-        )
+        if existing.active:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Ya existe un ingrediente llamado '{data.name}' en este restaurante"
+            )
+        else:
+            # Reactivar ingrediente inactivo existente con los nuevos valores
+            existing.active = True
+            existing.description = data.description
+            existing.unit = data.unit
+            existing.stock_qty = data.stock_qty
+            existing.min_stock_qty = data.min_stock_qty
+            existing.cost_per_unit = data.cost_per_unit
+            existing.supplier_name = data.supplier_name
+            existing.supplier_phone = data.supplier_phone
+            existing.track_inventory = data.track_inventory
+            existing.last_updated = date.today()
+            db.commit()
+            db.refresh(existing)
+            return existing
 
     ingredient = Ingredient(
         restaurant_id=data.restaurant_id,
@@ -69,6 +84,7 @@ def create_ingredient(
         cost_per_unit=data.cost_per_unit,
         supplier_name=data.supplier_name,
         supplier_phone=data.supplier_phone,
+        track_inventory=data.track_inventory,
     )
     db.add(ingredient)
     db.commit()
@@ -92,7 +108,7 @@ def get_ingredients(
             text("""
                 SELECT ingredient_id, nombre, unidad, cantidad_actual, cantidad_minima,
                        costo_por_unidad, valor_inventario, proveedor, last_updated,
-                       estado, alertas_activas, usado_en_platos
+                       estado, alertas_activas, usado_en_platos, track_inventory
                 FROM VW_INVENTARIO_ESTADO
                 WHERE restaurant_id = :rid
                 ORDER BY
@@ -108,12 +124,14 @@ def get_ingredients(
                 ingredient_id=r[0], nombre=r[1], unidad=r[2],
                 cantidad_actual=float(r[3] or 0), cantidad_minima=float(r[4] or 0),
                 costo_por_unidad=float(r[5] or 0), valor_inventario=float(r[6] or 0),
-                proveedor=r[7], last_updated=r[8], estado=r[9] or "OK",
-                alertas_activas=int(r[10] or 0), usado_en_platos=int(r[11] or 0)
+                proveedor=r[7], last_updated=r[8], estado=r[9],
+                alertas_activas=r[10], usado_en_platos=r[11],
+                track_inventory=bool(r[12])
             )
             for r in rows
         ]
-    except Exception:
+    except Exception as e:
+        print(f"Error accessing VW_INVENTARIO_ESTADO: {e}")
         # Fallback: consulta directa sin la vista
         ingredients = db.query(Ingredient).filter(
             Ingredient.restaurant_id == restaurant_id,
@@ -139,7 +157,8 @@ def get_ingredients(
                 costo_por_unidad=float(i.cost_per_unit or 0),
                 valor_inventario=round(qty * float(i.cost_per_unit or 0), 2),
                 proveedor=i.supplier_name, last_updated=i.last_updated,
-                estado=estado, alertas_activas=0, usado_en_platos=0
+                estado=estado, alertas_activas=0, usado_en_platos=0,
+                track_inventory=i.track_inventory
             ))
         return result
 
@@ -241,7 +260,7 @@ def restock_ingredient(
         db.execute(
             text("""
                 BEGIN
-                    PRC_RESTOCK_INGREDIENTE(
+                    PKG_INVENTARIO.PRC_RESTOCK_INGREDIENTE(
                         :p_ingredient_id, :p_cantidad, :p_costo,
                         :p_proveedor, :p_notas, :p_user_id
                     );
@@ -369,7 +388,7 @@ def get_recipe(
     # Calcular costo real usando Oracle o manualmente
     try:
         costo_real = db.execute(
-            text("SELECT FN_COSTO_REAL_PLATO(:pid) FROM DUAL"),
+            text("SELECT PKG_INVENTARIO.FN_COSTO_REAL_PLATO(:pid) FROM DUAL"),
             {"pid": product_id}
         ).scalar()
         costo_real = float(costo_real or 0)
@@ -462,7 +481,7 @@ def add_recipe_item(
     # Sincronizar cost_price del producto usando FN_COSTO_REAL_PLATO
     try:
         real_cost = db.execute(
-            text("SELECT FN_COSTO_REAL_PLATO(:pid) FROM DUAL"),
+            text("SELECT PKG_INVENTARIO.FN_COSTO_REAL_PLATO(:pid) FROM DUAL"),
             {"pid": product_id}
         ).scalar()
         if real_cost is not None:

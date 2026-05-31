@@ -299,3 +299,47 @@ td {
   66% { transform: translate(-20px, 15px) scale(0.95); }
   100% { transform: translate(0, 0) scale(1); }
 }
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 20px rgba(34, 197, 94, 0.1); }
+  50% { box-shadow: 0 0 40px rgba(34, 197, 94, 0.2); }
+}
+
+/* ---------- Login Page Responsive ---------- */
+@media (max-width: 900px) {
+  /* Stack login shell to single column on tablets */
+  .login-shell-override {
+    grid-template-columns: 1fr !important;
+    max-width: 520px !important;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Hide left panel on smaller screens */
+  .login-left-hide {
+    display: none !important;
+  }
+}
+
+/* ---------- Login input focus glow override ---------- */
+.login-page input:focus {
+  border-color: #22c55e !important;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.12), 0 4px 16px rgba(0, 0, 0, 0.1) !important;
+}
+
+/* ---------- Login eye button hover ---------- */
+.login-page button[aria-label*="contraseña"]:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--primary);
+}
+
+/* ---------- Login footer link hover ---------- */
+.login-page .footer-link:hover {
+  border-bottom-color: var(--primary);
+  opacity: 0.9;
+}

@@ -8,6 +8,8 @@ from app.core.security import require_employee, require_manager, hash_password, 
 from app.models.user_model import User
 from datetime import datetime
 
+from app.models.sale_model import Sale
+
 router = APIRouter(prefix="/staff", tags=["Staff"])
 
 @router.post("/", response_model=StaffResponse)
@@ -87,7 +89,26 @@ def get_staff_list(
 ):
     if current_user.restaurant_id and current_user.restaurant_id != restaurant_id:
         raise HTTPException(status_code=403, detail="No autorizado para este restaurante")
-    return db.query(Staff).filter(Staff.restaurant_id == restaurant_id).all()
+    
+    staff_members = db.query(Staff).filter(Staff.restaurant_id == restaurant_id).all()
+    
+    # Obtener ventas activas de tipo domicilio que tengan un repartidor asignado
+    active_sales = db.query(Sale).filter(
+        Sale.restaurant_id == restaurant_id,
+        Sale.sale_type == "delivery",
+        Sale.status.in_(["creada", "confirmada", "preparando", "lista"]),
+        Sale.staff_id.isnot(None)
+    ).all()
+    
+    active_driver_ids = {sale.staff_id for sale in active_sales}
+    
+    for s in staff_members:
+        if s.role == "Domicilio":
+            s.availability = "Ocupado" if s.id in active_driver_ids else "Libre"
+        else:
+            s.availability = None
+            
+    return staff_members
 
 @router.put("/{staff_id}", response_model=StaffResponse)
 def update_staff(

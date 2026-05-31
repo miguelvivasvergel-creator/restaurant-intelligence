@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { motion } from "framer-motion";
 import Layout from "../components/Layout";
 import PageHeader from "../components/ui/PageHeader";
 import MetricCard from "../components/ui/MetricCard";
@@ -108,7 +109,7 @@ const Analytics = ({ isComponent = false }) => {
 
   const lowStockCount = useMemo(() => {
     return products.filter(
-      (product) => Number(product.stock) <= Number(product.min_stock)
+      (p) => !p.has_recipe || Number(p.stock_disponible) === 0
     ).length;
   }, [products]);
 
@@ -142,266 +143,206 @@ const Analytics = ({ isComponent = false }) => {
     }));
   }, [dashboardData]);
 
+  const containerVariants = {
+    hidden: { opacity: 0 },
+    show: {
+      opacity: 1,
+      transition: { staggerChildren: 0.05 }
+    }
+  };
+
+  const itemVariants = {
+    hidden: { opacity: 0, y: 15 },
+    show: { opacity: 1, y: 0 }
+  };
+
   const content = (
-    <div>
-      <div style={styles.headerBlock}>
-        <div>
-          <h2 style={styles.pageTitle}>Analítica avanzada</h2>
-          <p style={styles.pageText}>
-            Analiza facturación, cobros, comportamiento de órdenes, top productos y tendencias del negocio.
-          </p>
-        </div>
-
-        <div style={styles.headerActions}>
-          <button
-            style={styles.secondaryButton}
-            onClick={() => navigate("/dashboard")}
-          >
-            Volver al dashboard
-          </button>
-
-          <button
-            style={styles.primaryButton}
-            onClick={() => navigate("/finances")}
-          >
-            Ver finanzas
-          </button>
-        </div>
-      </div>
+    <motion.div initial="hidden" animate="show" variants={containerVariants}>
+      {!isComponent && (
+        <PageHeader
+          title="Analítica avanzada"
+          description="Analiza facturación, cobros, comportamiento de órdenes, top productos y tendencias del negocio."
+          actions={
+            <div style={styles.headerActions}>
+              <motion.button
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                style={styles.secondaryButton}
+                onClick={() => navigate("/dashboard")}
+              >
+                Volver al dashboard
+              </motion.button>
+              <motion.button
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                style={styles.primaryButton}
+                onClick={() => navigate("/finances-hub")}
+              >
+                Ver finanzas
+              </motion.button>
+            </div>
+          }
+        />
+      )}
 
       {error && <div style={styles.errorBox}>{error}</div>}
 
-      <div style={styles.metricsGrid}>
-        <div style={styles.metricCard}>
-          <span style={styles.metricLabel}>Órdenes</span>
-          <strong style={styles.metricValue}>
-            {dashboardData.summary?.total_sales || 0}
-          </strong>
-        </div>
-
-        <div style={styles.metricCard}>
-          <span style={styles.metricLabel}>Facturación</span>
-          <strong style={styles.metricValue}>
-            {formatCurrency(dashboardData.summary?.total_revenue)}
-          </strong>
-        </div>
-
-        <div style={styles.metricCard}>
-          <span style={styles.metricLabel}>Cobrado real</span>
-          <strong style={styles.metricValue}>
-            {formatCurrency(dashboardData.summary?.total_collected)}
-          </strong>
-        </div>
-
-        <div style={styles.metricCard}>
-          <span style={styles.metricLabel}>Pendiente</span>
-          <strong
-            style={{
-              ...styles.metricValue,
-              color:
-                Number(dashboardData.summary?.pending_balance || 0) > 0
-                  ? "#b45309"
-                  : "#111827",
-            }}
-          >
-            {formatCurrency(dashboardData.summary?.pending_balance)}
-          </strong>
-        </div>
-
-        <div style={styles.metricCard}>
-          <span style={styles.metricLabel}>Ticket promedio</span>
-          <strong style={styles.metricValue}>
-            {formatCurrency(dashboardData.summary?.average_ticket)}
-          </strong>
-        </div>
-
-        <div style={styles.metricCard}>
-          <span style={styles.metricLabel}>Productos en bajo stock</span>
-          <strong
-            style={{
-              ...styles.metricValue,
-              color: lowStockCount > 0 ? "#b91c1c" : "#111827",
-            }}
-          >
-            {lowStockCount}
-          </strong>
-        </div>
-      </div>
+      <motion.div variants={itemVariants} style={styles.metricsGrid}>
+        <MetricCard
+          label="Órdenes"
+          value={dashboardData.summary?.total_sales || 0}
+          tone="default"
+          helper="Total histórico registrado"
+        />
+        <MetricCard
+          label="Facturación"
+          value={formatCurrency(dashboardData.summary?.total_revenue)}
+          tone="primary"
+          helper="Total facturado acumulado"
+        />
+        <MetricCard
+          label="Cobrado real"
+          value={formatCurrency(dashboardData.summary?.total_collected)}
+          tone="success"
+          helper="Efectivo u otros métodos recibidos"
+        />
+        <MetricCard
+          label="Pendiente"
+          value={formatCurrency(dashboardData.summary?.pending_balance)}
+          tone={Number(dashboardData.summary?.pending_balance || 0) > 0 ? "warning" : "default"}
+          helper="Saldo pendiente por liquidar"
+        />
+        <MetricCard
+          label="Ticket promedio"
+          value={formatCurrency(dashboardData.summary?.average_ticket)}
+          tone="default"
+          helper="Valor promedio de orden"
+        />
+        <MetricCard
+          label="Críticos de Inventario"
+          value={lowStockCount}
+          tone={lowStockCount > 0 ? "danger" : "default"}
+          helper="Productos sin stock o sin receta"
+        />
+      </motion.div>
 
       {loading ? (
-        <div style={styles.emptyState}>Cargando analítica...</div>
+        <EmptyState title="Cargando analítica..." description="Espere un momento mientras procesamos los datos." compact />
       ) : (
         <>
           <div style={styles.gridTwo}>
-            <div style={styles.chartCard}>
-              <h3 style={styles.sectionTitle}>Facturación por día</h3>
-              {dailySalesChart.length === 0 ? (
-                <div style={styles.emptyState}>
-                  No hay datos suficientes para esta gráfica.
-                </div>
-              ) : (
-                <ResponsiveContainer width="100%" height={320}>
-                  <AreaChart data={dailySalesChart}>
-                    <defs>
-                      <linearGradient id="analyticsRevenue" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
-                        <stop offset="95%" stopColor="#10B981" stopOpacity={0.03} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-                    <XAxis dataKey="date" tick={{ fill: "#94a3b8", fontSize: 12 }} />
-                    <YAxis tick={{ fill: "#94a3b8", fontSize: 12 }} />
-                    <Tooltip 
-                      contentStyle={{ backgroundColor: "#1e293b", borderColor: "#334155", color: "#f8fafc" }}
-                      itemStyle={{ color: "#f8fafc" }}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="total_revenue"
-                      stroke="#10B981"
-                      strokeWidth={3}
-                      fill="url(#analyticsRevenue)"
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              )}
-            </div>
+            <motion.div variants={itemVariants}>
+              <SectionCard title="Facturación por día" description="Desglose temporal de ingresos">
+                {dailySalesChart.length === 0 ? (
+                  <EmptyState title="Sin datos" description="No hay datos suficientes para esta gráfica." compact />
+                ) : (
+                  <ResponsiveContainer width="100%" height={320}>
+                    <AreaChart data={dailySalesChart}>
+                      <defs>
+                        <linearGradient id="analyticsRevenue" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#10B981" stopOpacity={0.35} />
+                          <stop offset="95%" stopColor="#10B981" stopOpacity={0.01} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                      <XAxis dataKey="date" tick={{ fill: "var(--text-muted)", fontSize: 12 }} />
+                      <YAxis tick={{ fill: "var(--text-muted)", fontSize: 12 }} />
+                      <Tooltip 
+                        contentStyle={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", borderRadius: 12, color: "var(--text)" }}
+                        itemStyle={{ color: "var(--text)" }}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="total_revenue"
+                        stroke="#10B981"
+                        strokeWidth={3}
+                        fill="url(#analyticsRevenue)"
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                )}
+              </SectionCard>
+            </motion.div>
 
-            <div style={styles.chartCard}>
-              <h3 style={styles.sectionTitle}>Órdenes por día</h3>
-              {dailySalesChart.length === 0 ? (
-                <div style={styles.emptyState}>
-                  No hay datos suficientes para esta gráfica.
-                </div>
-              ) : (
-                <ResponsiveContainer width="100%" height={320}>
-                  <LineChart data={dailySalesChart}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-                    <XAxis dataKey="date" tick={{ fill: "#94a3b8", fontSize: 12 }} />
-                    <YAxis tick={{ fill: "#94a3b8", fontSize: 12 }} />
-                    <Tooltip 
-                      contentStyle={{ backgroundColor: "#1e293b", borderColor: "#334155", color: "#f8fafc" }}
-                      itemStyle={{ color: "#f8fafc" }}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="total_sales"
-                      stroke="#3B82F6"
-                      strokeWidth={3}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              )}
-            </div>
+            <motion.div variants={itemVariants}>
+              <SectionCard title="Órdenes por día" description="Desglose temporal de volumen de ventas">
+                {dailySalesChart.length === 0 ? (
+                  <EmptyState title="Sin datos" description="No hay datos suficientes para esta gráfica." compact />
+                ) : (
+                  <ResponsiveContainer width="100%" height={320}>
+                    <LineChart data={dailySalesChart}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                      <XAxis dataKey="date" tick={{ fill: "var(--text-muted)", fontSize: 12 }} />
+                      <YAxis tick={{ fill: "var(--text-muted)", fontSize: 12 }} />
+                      <Tooltip 
+                        contentStyle={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", borderRadius: 12, color: "var(--text)" }}
+                        itemStyle={{ color: "var(--text)" }}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="total_sales"
+                        stroke="#3B82F6"
+                        strokeWidth={3}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                )}
+              </SectionCard>
+            </motion.div>
           </div>
 
           <div style={styles.gridTwo}>
-            <div style={styles.chartCard}>
-              <h3 style={styles.sectionTitle}>Cobros por método de pago</h3>
-              {salesByPaymentChart.length === 0 ? (
-                <div style={styles.emptyState}>
-                  Aún no hay pagos registrados para mostrar.
-                </div>
-              ) : (
-                <ResponsiveContainer width="100%" height={320}>
-                  <PieChart>
-                    <Pie
-                      data={salesByPaymentChart}
-                      dataKey="value"
-                      nameKey="name"
-                      cx="50%"
-                      cy="50%"
-                      outerRadius={110}
-                      innerRadius={55}
-                      paddingAngle={3}
-                    >
-                      {salesByPaymentChart.map((_, index) => (
-                        <Cell
-                          key={index}
-                          fill={COLORS[index % COLORS.length]}
-                        />
-                      ))}
-                    </Pie>
-                    <Tooltip 
-                      contentStyle={{ backgroundColor: "#1e293b", borderColor: "#334155", color: "#f8fafc" }}
-                      itemStyle={{ color: "#f8fafc" }}
-                    />
-                    <Legend wrapperStyle={{ color: "#f8fafc" }} />
-                  </PieChart>
-                </ResponsiveContainer>
-              )}
-            </div>
-
-            <div style={styles.chartCard}>
-              <h3 style={styles.sectionTitle}>Órdenes por estado</h3>
-              {ordersByStatusChart.length === 0 ? (
-                <div style={styles.emptyState}>
-                  No hay estados de órdenes para mostrar.
-                </div>
-              ) : (
-                <ResponsiveContainer width="100%" height={320}>
-                  <BarChart data={ordersByStatusChart}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-                    <XAxis dataKey="name" tick={{ fill: "#94a3b8", fontSize: 12 }} />
-                    <YAxis tick={{ fill: "#94a3b8", fontSize: 12 }} />
-                    <Tooltip 
-                      contentStyle={{ backgroundColor: "#1e293b", borderColor: "#334155", color: "#f8fafc" }}
-                      itemStyle={{ color: "#f8fafc" }}
-                      cursor={{fill: 'rgba(255, 255, 255, 0.1)'}}
-                    />
-                    <Bar dataKey="value" radius={[8, 8, 0, 0]}>
-                      {ordersByStatusChart.map((_, index) => (
-                        <Cell
-                          key={index}
-                          fill={COLORS[index % COLORS.length]}
-                        />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </div>
-          </div>
-
-          <div style={styles.chartCard}>
-            <h3 style={styles.sectionTitle}>Top productos</h3>
-
-            {topProductsChart.length === 0 ? (
-              <div style={styles.emptyState}>
-                No hay suficientes datos para mostrar productos destacados.
-              </div>
-            ) : (
-              <>
-                <div style={styles.topList}>
-                  {topProductsChart.map((product) => (
-                    <div key={product.name} style={styles.topItem}>
-                      <div>
-                        <h4 style={styles.topName}>{product.name}</h4>
-                        <p style={styles.topMeta}>
-                          Unidades vendidas: {product.value}
-                        </p>
-                      </div>
-
-                      <strong style={styles.topRevenue}>
-                        {formatCurrency(product.revenue)}
-                      </strong>
-                    </div>
-                  ))}
-                </div>
-
-                <div style={{ marginTop: 20 }}>
+            <motion.div variants={itemVariants}>
+              <SectionCard title="Cobros por método de pago" description="Proporción por tipo de recaudo">
+                {salesByPaymentChart.length === 0 ? (
+                  <EmptyState title="Sin cobros" description="Aún no hay pagos registrados para mostrar." compact />
+                ) : (
                   <ResponsiveContainer width="100%" height={320}>
-                    <BarChart data={topProductsChart}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-                      <XAxis dataKey="name" tick={{ fill: "#94a3b8", fontSize: 12 }} />
-                      <YAxis tick={{ fill: "#94a3b8", fontSize: 12 }} />
+                    <PieChart>
+                      <Pie
+                        data={salesByPaymentChart}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        outerRadius={100}
+                        innerRadius={50}
+                        paddingAngle={3}
+                      >
+                        {salesByPaymentChart.map((_, index) => (
+                          <Cell
+                            key={index}
+                            fill={COLORS[index % COLORS.length]}
+                          />
+                        ))}
+                      </Pie>
                       <Tooltip 
-                        contentStyle={{ backgroundColor: "#1e293b", borderColor: "#334155", color: "#f8fafc" }}
-                        itemStyle={{ color: "#f8fafc" }}
-                        cursor={{fill: 'rgba(255, 255, 255, 0.1)'}}
+                        contentStyle={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", borderRadius: 12, color: "var(--text)" }}
+                      />
+                      <Legend wrapperStyle={{ color: "var(--text-muted)" }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                )}
+              </SectionCard>
+            </motion.div>
+
+            <motion.div variants={itemVariants}>
+              <SectionCard title="Órdenes por estado" description="Distribución operativa del flujo de trabajo">
+                {ordersByStatusChart.length === 0 ? (
+                  <EmptyState title="Sin datos" description="No hay estados de órdenes para mostrar." compact />
+                ) : (
+                  <ResponsiveContainer width="100%" height={320}>
+                    <BarChart data={ordersByStatusChart}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                      <XAxis dataKey="name" tick={{ fill: "var(--text-muted)", fontSize: 12 }} />
+                      <YAxis tick={{ fill: "var(--text-muted)", fontSize: 12 }} />
+                      <Tooltip 
+                        contentStyle={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", borderRadius: 12, color: "var(--text)" }}
+                        itemStyle={{ color: "var(--text)" }}
+                        cursor={{fill: 'rgba(255, 255, 255, 0.05)'}}
                       />
                       <Bar dataKey="value" radius={[8, 8, 0, 0]}>
-                        {topProductsChart.map((_, index) => (
+                        {ordersByStatusChart.map((_, index) => (
                           <Cell
                             key={index}
                             fill={COLORS[index % COLORS.length]}
@@ -410,13 +351,66 @@ const Analytics = ({ isComponent = false }) => {
                       </Bar>
                     </BarChart>
                   </ResponsiveContainer>
-                </div>
-              </>
-            )}
+                )}
+              </SectionCard>
+            </motion.div>
           </div>
+
+          <motion.div variants={itemVariants}>
+            <SectionCard title="Top productos destacados" description="Listado de artículos más rentables">
+              {topProductsChart.length === 0 ? (
+                <EmptyState title="Sin ventas" description="No hay suficientes datos para mostrar productos destacados." compact />
+              ) : (
+                <>
+                  <div style={styles.topList}>
+                    {topProductsChart.map((product) => (
+                      <motion.div 
+                        whileHover={{ scale: 1.01, x: 2 }}
+                        key={product.name} 
+                        style={styles.topItem}
+                      >
+                        <div>
+                          <h4 style={styles.topName}>{product.name}</h4>
+                          <p style={styles.topMeta}>
+                            Unidades vendidas: {product.value}
+                          </p>
+                        </div>
+                        <strong style={styles.topRevenue}>
+                          {formatCurrency(product.revenue)}
+                        </strong>
+                      </motion.div>
+                    ))}
+                  </div>
+
+                  <div style={{ marginTop: 24 }}>
+                    <ResponsiveContainer width="100%" height={260}>
+                      <BarChart data={topProductsChart}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                        <XAxis dataKey="name" tick={{ fill: "var(--text-muted)", fontSize: 12 }} />
+                        <YAxis tick={{ fill: "var(--text-muted)", fontSize: 12 }} />
+                        <Tooltip 
+                          contentStyle={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", borderRadius: 12, color: "var(--text)" }}
+                          itemStyle={{ color: "var(--text)" }}
+                          cursor={{fill: 'rgba(255, 255, 255, 0.05)'}}
+                        />
+                        <Bar dataKey="value" radius={[8, 8, 0, 0]}>
+                          {topProductsChart.map((_, index) => (
+                            <Cell
+                              key={index}
+                              fill={COLORS[index % COLORS.length]}
+                            />
+                          ))}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </>
+              )}
+            </SectionCard>
+          </motion.div>
         </>
       )}
-    </div>
+    </motion.div>
   );
 
   if (isComponent) return content;
@@ -434,13 +428,14 @@ const styles = {
     justifyContent: "space-between",
     alignItems: "flex-start",
     gap: "16px",
-    marginBottom: "24px",
+    marginBottom: "28px",
     flexWrap: "wrap",
   },
   headerActions: {
     display: "flex",
     gap: "10px",
     flexWrap: "wrap",
+    alignItems: "center",
   },
   pageTitle: {
     marginTop: 0,
@@ -465,57 +460,20 @@ const styles = {
   },
   metricsGrid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
-    gap: "14px",
-    marginBottom: "20px",
-  },
-  metricCard: {
-    background: "var(--surface)",
-    border: "1px solid var(--border)",
-    borderRadius: "18px",
-    padding: "18px",
-    boxShadow: "var(--shadow-sm)",
-    display: "grid",
-    gap: "8px",
-  },
-  metricLabel: {
-    color: "var(--text-muted)",
-    fontSize: "14px",
-  },
-  metricValue: {
-    color: "var(--text)",
-    fontSize: "24px",
+    gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+    gap: "18px",
+    marginBottom: "28px",
   },
   gridTwo: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
-    gap: "20px",
-    marginBottom: "20px",
-  },
-  chartCard: {
-    background: "var(--surface)",
-    borderRadius: "22px",
-    padding: "22px",
-    border: "1px solid var(--border)",
-    boxShadow: "var(--shadow-sm)",
-  },
-  sectionTitle: {
-    marginTop: 0,
-    marginBottom: "18px",
-    color: "var(--text)",
-    fontSize: "22px",
-  },
-  emptyState: {
-    padding: "20px",
-    borderRadius: "16px",
-    background: "var(--surface)",
-    border: "1px dashed var(--border-strong)",
-    color: "var(--text-muted)",
-    textAlign: "center",
+    gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))",
+    gap: "24px",
+    marginBottom: "24px",
   },
   topList: {
     display: "grid",
     gap: "12px",
+    marginBottom: "16px",
   },
   topItem: {
     display: "flex",
@@ -525,40 +483,47 @@ const styles = {
     background: "var(--bg-soft)",
     border: "1px solid var(--border)",
     borderRadius: "16px",
-    padding: "16px",
+    padding: "14px 16px",
   },
   topName: {
     margin: 0,
     color: "var(--text)",
-    fontSize: "16px",
+    fontSize: "14.5px",
+    fontWeight: "700",
   },
   topMeta: {
-    margin: "6px 0 0 0",
+    margin: "4px 0 0 0",
     color: "var(--text-muted)",
-    fontSize: "14px",
+    fontSize: "12px",
   },
   topRevenue: {
     color: "var(--primary)",
     whiteSpace: "nowrap",
+    fontWeight: "700",
+    fontSize: "14px",
   },
   primaryButton: {
-    padding: "12px 16px",
-    borderRadius: "14px",
+    padding: "10px 18px",
+    borderRadius: "12px",
     border: "none",
     background: "var(--primary)",
     color: "var(--bg)",
     cursor: "pointer",
     fontWeight: "700",
+    fontSize: "13px",
+    fontFamily: "inherit",
   },
   secondaryButton: {
-    padding: "12px 16px",
-    borderRadius: "14px",
+    padding: "10px 18px",
+    borderRadius: "12px",
     border: "1px solid var(--border-strong)",
     background: "transparent",
     color: "var(--text)",
     cursor: "pointer",
     fontWeight: "600",
+    fontSize: "13px",
+    fontFamily: "inherit",
   },
 };
 
-export default Analytics;
+export default Analytics;

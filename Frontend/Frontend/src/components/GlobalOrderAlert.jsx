@@ -92,12 +92,18 @@ const GlobalOrderAlert = ({ restaurantId: propId = null }) => {
         ...message,
         alertType: "ORDER_READY"
       });
+    } else if (message.type === "SUPPORT_REQUESTED") {
+      showOverlay({
+        ...message,
+        alertType: "SUPPORT_REQUEST"
+      });
     }
   });
 
   if (!activeAlert) return null;
 
   const isReady = activeAlert.alertType === "ORDER_READY";
+  const isSupport = activeAlert.alertType === "SUPPORT_REQUEST";
 
   return (
     <div style={{
@@ -108,29 +114,51 @@ const GlobalOrderAlert = ({ restaurantId: propId = null }) => {
     }}>
       <div style={{ 
         ...styles.card,
-        border: isReady ? '1px solid rgba(16, 185, 129, 0.3)' : styles.card.border,
-        background: isReady ? 'rgba(6, 78, 59, 0.95)' : styles.card.background
+        border: isSupport 
+          ? '1px solid rgba(239, 68, 68, 0.3)' 
+          : isReady 
+          ? '1px solid rgba(16, 185, 129, 0.3)' 
+          : styles.card.border,
+        background: isSupport 
+          ? 'rgba(67, 20, 20, 0.95)' 
+          : isReady 
+          ? 'rgba(6, 78, 59, 0.95)' 
+          : styles.card.background
       }}>
         <div style={{ 
           ...styles.iconWrapper, 
-          background: isReady ? 'linear-gradient(135deg, #10b981, #059669)' : styles.iconWrapper.background 
+          background: isSupport
+            ? 'linear-gradient(135deg, #ef4444, #b91c1c)'
+            : isReady 
+            ? 'linear-gradient(135deg, #10b981, #059669)' 
+            : styles.iconWrapper.background 
         }}>
-          <div style={{ ...styles.pulse, borderColor: isReady ? '#10b981' : styles.pulse.borderColor }} />
-          <span style={styles.icon}>{isReady ? "🍕" : "✨"}</span>
+          <div style={{ 
+            ...styles.pulse, 
+            borderColor: isSupport ? '#ef4444' : isReady ? '#10b981' : styles.pulse.borderColor 
+          }} />
+          <span style={styles.icon}>{isSupport ? "🙋‍♂️" : isReady ? "🍕" : "✨"}</span>
         </div>
         
         <div style={styles.content}>
-          <div style={{ ...styles.badge, color: isReady ? '#34d399' : styles.badge.color }}>
-            {isReady ? "¡PEDIDO LISTO!" : "NUEVO PEDIDO PÚBLICO"}
+          <div style={{ 
+            ...styles.badge, 
+            color: isSupport ? '#f87171' : isReady ? '#34d399' : styles.badge.color 
+          }}>
+            {isSupport ? "SOPORTE REQUERIDO" : isReady ? "¡PEDIDO LISTO!" : "NUEVO PEDIDO PÚBLICO"}
           </div>
           <h3 style={styles.title}>
-            {isReady 
+            {isSupport
+              ? `¿Ocurrió algo con ${activeAlert.customer_name || 'un cliente'}?`
+              : isReady 
               ? `¡Orden para ${activeAlert.table_number ? `Mesa ${activeAlert.table_number}` : activeAlert.customer_name || 'Cliente'} lista!` 
               : "¡Tienes una nueva orden!"
             }
           </h3>
           <p style={styles.text}>
-            {isReady 
+            {isSupport
+              ? `El cliente (${activeAlert.customer_phone}) solicita soporte humano en la caja.`
+              : isReady 
               ? `El pedido #${activeAlert.invoice_number?.split('-').pop()} ya salió de cocina.` 
               : "Acaban de realizar un pedido desde el menú digital."
             }

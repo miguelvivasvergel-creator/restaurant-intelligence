@@ -316,9 +316,10 @@ class AuthService:
 
         # 2. BLOQUEO LOGICO DE BASE DE DATOS CONTRA CONCURRENCIA (SELECT FOR UPDATE)
         # Esto previene que dos peticiones en milisegundos paralelos intenten rotar el mismo token.
-        db_token = db.query(RefreshToken).filter(
+        _db_tokens = db.query(RefreshToken).filter(
             RefreshToken.token_jti_hash == jti_hash
-        ).with_for_update().first()
+        ).with_for_update().all()
+        db_token = _db_tokens[0] if _db_tokens else None
 
         if not db_token:
             logger.error(f"RTR_BREACH: Intento de rotación de token inexistente en DB (Hash: {jti_hash})")

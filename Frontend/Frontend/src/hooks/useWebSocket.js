@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import api from "../api/api";
 
 /**
  * Hook para manejar la conexión WebSocket en tiempo real
@@ -18,7 +19,7 @@ export const useWebSocket = (restaurantId, onMessage) => {
   useEffect(() => {
     if (!restaurantId) return;
 
-    const connect = () => {
+    const connect = async () => {
       // Determinar la URL del API
       const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
       // Convertir http/https a ws/wss
@@ -51,10 +52,14 @@ export const useWebSocket = (restaurantId, onMessage) => {
         }
       };
 
-      ws.onclose = () => {
+      ws.onclose = async () => {
         console.log("WebSocket desconectado ❌. Intentando reconectar en 3s...");
-        // BUG 3: Se eliminó la llamada a /staff/list que causaba 401 en el portal público.
-        // La reconexión solo ocurre si hay token (el guard en connect() lo valida).
+        // BUG FIX: Si el token está expirado, forzar un refresh usando el interceptor HTTP.
+        try {
+            await api.get("/auth/me");
+        } catch (e) {
+            console.error("No se pudo refrescar el token para el WebSocket.", e);
+        }
         reconnectTimeoutRef.current = setTimeout(connect, 3000);
       };
 

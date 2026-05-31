@@ -10,7 +10,7 @@ load_dotenv()
 # Modo thin = NO necesitas instalar Oracle Instant Client en tu PC.
 # Si en el futuro necesitas características avanzadas de Oracle,
 # puedes cambiar a thick mode. Por ahora, thin es suficiente y más simple.
-oracledb.init_oracle_client()  # Comentar esta línea si NO tienes Oracle Instant Client
+# oracledb.init_oracle_client()  # Comentar esta línea si NO tienes Oracle Instant Client
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 

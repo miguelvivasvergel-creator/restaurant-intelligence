@@ -30,6 +30,7 @@ class StaffResponse(BaseModel):
     active: bool
     restaurant_id: int
     created_at: datetime
+    availability: Optional[str] = None
 
     class Config:
         from_attributes = True

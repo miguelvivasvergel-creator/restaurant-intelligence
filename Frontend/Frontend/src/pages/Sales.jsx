@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { motion, AnimatePresence } from "framer-motion";
 import Layout from "../components/Layout";
 import PageHeader from "../components/ui/PageHeader";
 import MetricCard from "../components/ui/MetricCard";
@@ -9,6 +10,45 @@ import { restaurantService } from "../services/restaurantService";
 import { productsService } from "../services/productsService";
 import { salesService } from "../services/salesService";
 import { toast } from "../store/useToastStore";
+
+/* ═══════════════════════════════════════════════════════════════════
+   SVG ICONS
+   ═══════════════════════════════════════════════════════════════════ */
+const IconArrowRight = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>
+  </svg>
+);
+
+const IconPlus = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+  </svg>
+);
+
+const IconMinus = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="5" y1="12" x2="19" y2="12"/>
+  </svg>
+);
+
+const IconTrash = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+  </svg>
+);
+
+const IconOpenCash = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="2" y="4" width="20" height="16" rx="2"/><path d="M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/><path d="M6 12h.01M18 12h.01"/>
+  </svg>
+);
+
+const IconCheck = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="20 6 9 17 4 12"/>
+  </svg>
+);
 
 const emptySaleForm = {
   saleType: "onsite",
@@ -118,7 +158,7 @@ const Sales = ({ isComponent = false }) => {
   }, [cartSubtotal, paymentsTotal]);
 
   const availableProducts = useMemo(() => {
-    return products.filter((product) => Number(product.stock) > 0);
+    return products.filter((product) => product.has_recipe && Number(product.stock_disponible) > 0);
   }, [products]);
 
   const handleSaleFormChange = (field, value) => {
@@ -176,8 +216,8 @@ const Sales = ({ isComponent = false }) => {
     const existing = cart.find((item) => item.product_id === productId);
     const existingQty = existing ? existing.quantity : 0;
 
-    if (existingQty + quantity > Number(product.stock)) {
-      setError(`Stock insuficiente para ${product.name}`);
+    if (existingQty + quantity > Number(product.stock_disponible)) {
+      setError(`Materia prima insuficiente para ${product.name}`);
       return;
     }
 
@@ -219,8 +259,8 @@ const Sales = ({ isComponent = false }) => {
 
     if (!item || !product) return;
 
-    if (item.quantity + 1 > Number(product.stock)) {
-      setError(`Stock insuficiente para ${product.name}`);
+    if (item.quantity + 1 > Number(product.stock_disponible)) {
+      setError(`Materia prima insuficiente para ${product.name}`);
       return;
     }
 
@@ -402,344 +442,381 @@ const Sales = ({ isComponent = false }) => {
     }
   };
 
+  const formatCOP = (val) => {
+    return new Intl.NumberFormat("es-CO", {
+      style: "currency",
+      currency: "COP",
+      minimumFractionDigits: 0,
+    }).format(val ?? 0);
+  };
+
   const content = (
-    <div>
+    <div style={styles.posContainer}>
       <PageHeader
-        title="POS / Crear orden"
-        description="Registra órdenes de forma rápida, con pagos opcionales y flujo listo para continuar en Órdenes."
+        title="POS / Punto de Venta"
+        description="Registra órdenes en salón, domicilios o pedidos para llevar de manera ágil con control de stock de recetas en tiempo real."
         actions={
-          <button
+          <motion.button
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
             style={styles.secondaryHeaderButton}
             onClick={() => navigate("/orders")}
           >
-            Ir a órdenes
-          </button>
+            Ver Historial <IconArrowRight />
+          </motion.button>
         }
       />
 
-        {error && <div style={styles.errorBox}>{error}</div>}
-        {success && <div style={styles.successBox}>{success}</div>}
+      {error && <div style={styles.errorBox}>{error}</div>}
+      {success && <div style={styles.successBox}>{success}</div>}
 
-        <div style={styles.pageGrid} className="responsive-grid">
-          <div style={styles.leftColumn}>
-            <div style={styles.card}>
-              <div style={styles.cardHeader}>
-                <div>
-                  <h3 style={styles.sectionTitle}>Estado de caja</h3>
-                  <p style={styles.sectionText}>
-                    Debe existir una caja abierta para operar desde el POS.
-                  </p>
+      <div style={styles.pageGrid}>
+        {/* Left Column: Cash Session, Order Data, Products Input */}
+        <div style={styles.leftColumn}>
+          {/* Caja Session */}
+          <SectionCard
+            title="Control de Caja"
+            description="Es requerido tener un turno de caja activo para poder registrar transacciones."
+            actions={cashSession ? <span style={styles.openBadge}>Turno Activo</span> : null}
+          >
+            {loading ? (
+              <div style={styles.innerLoading}>Cargando turno de caja...</div>
+            ) : cashSession ? (
+              <div style={styles.cashSummary}>
+                <div style={styles.cashInfoGrid}>
+                  <div style={styles.cashInfoItem}>
+                    <span style={styles.infoLabel}>Sesión ID</span>
+                    <strong style={styles.infoValue}>#{cashSession.id}</strong>
+                  </div>
+                  <div style={styles.cashInfoItem}>
+                    <span style={styles.infoLabel}>Monto Base</span>
+                    <strong style={styles.infoValue}>{formatCOP(cashSession.opening_amount)}</strong>
+                  </div>
+                  <div style={styles.cashInfoItem}>
+                    <span style={styles.infoLabel}>Hora Apertura</span>
+                    <strong style={styles.infoValue}>
+                      {new Date(cashSession.opened_at).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" })}
+                    </strong>
+                  </div>
                 </div>
 
-                {cashSession && (
-                  <span style={styles.openBadge}>Caja abierta</span>
-                )}
+                <div style={styles.cashActions}>
+                  <motion.button
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    style={styles.lightButton}
+                    onClick={() => navigate("/finances")}
+                  >
+                    Módulo Finanzas
+                  </motion.button>
+                  <motion.button
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    style={styles.lightButton}
+                    onClick={() => navigate("/orders")}
+                  >
+                    Historial de Turno
+                  </motion.button>
+                </div>
+              </div>
+            ) : (
+              <div style={styles.cashOpenForm}>
+                <div style={styles.formGrid}>
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Monto de apertura (COP) *</label>
+                    <input
+                      style={styles.input}
+                      type="number"
+                      min="0"
+                      placeholder="Ej. 100000"
+                      value={openingAmount}
+                      onChange={(e) => setOpeningAmount(e.target.value)}
+                    />
+                  </div>
+
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Notas de Turno</label>
+                    <input
+                      style={styles.input}
+                      placeholder="Ej. Base inicial en billetes sencillos"
+                      value={openingNotes}
+                      onChange={(e) => setOpeningNotes(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>
+                  <motion.button 
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    style={styles.openCashBtn} 
+                    onClick={openCashSession}
+                  >
+                    <IconOpenCash /> Abrir Turno de Caja
+                  </motion.button>
+                </div>
+              </div>
+            )}
+          </SectionCard>
+
+          {/* Datos de la Orden */}
+          <SectionCard
+            title="Detalles del Pedido"
+            description="Configura el origen y los datos de destino de la venta."
+          >
+            <div style={styles.formGrid}>
+              <div style={styles.inputGroup}>
+                <label style={styles.label}>Tipo de Servicio</label>
+                <select
+                  style={styles.select}
+                  value={saleForm.saleType}
+                  onChange={(e) => handleSaleFormChange("saleType", e.target.value)}
+                >
+                  <option value="onsite">Mesa / Salón (Presencial)</option>
+                  <option value="delivery">Domicilio / Delivery</option>
+                  <option value="pickup">Para llevar / Pickup</option>
+                </select>
               </div>
 
-              {loading ? (
-                <p style={styles.loadingText}>Cargando caja...</p>
-              ) : cashSession ? (
-                <div style={styles.cashSummary}>
-                  <div style={styles.cashInfoGrid}>
-                    <div style={styles.cashInfoItem}>
-                      <span style={styles.infoLabel}>Caja</span>
-                      <strong style={styles.infoValue}>#{cashSession.id}</strong>
-                    </div>
-                    <div style={styles.cashInfoItem}>
-                      <span style={styles.infoLabel}>Base</span>
-                      <strong style={styles.infoValue}>
-                        ${Number(cashSession.opening_amount || 0).toFixed(2)}
-                      </strong>
-                    </div>
-                    <div style={styles.cashInfoItem}>
-                      <span style={styles.infoLabel}>Apertura</span>
-                      <strong style={styles.infoValue}>
-                        {new Date(cashSession.opened_at).toLocaleString()}
-                      </strong>
-                    </div>
-                  </div>
+              <div style={styles.inputGroup}>
+                <label style={styles.label}>Atiende (Mesero / Cajero) *</label>
+                <input
+                  style={styles.input}
+                  placeholder="Ej. Laura M."
+                  value={saleForm.attendantName}
+                  onChange={(e) => handleSaleFormChange("attendantName", e.target.value)}
+                />
+              </div>
 
-                  <div style={styles.cashActions}>
-                    <button
-                      style={styles.lightButton}
-                      onClick={() => navigate("/finances")}
-                    >
-                      Ver finanzas
-                    </button>
-                    <button
-                      style={styles.lightButton}
-                      onClick={() => navigate("/orders")}
-                    >
-                      Gestionar órdenes
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div style={styles.cashOpenForm}>
-                  <div style={styles.formGrid}>
-                    <div>
-                      <label style={styles.label}>Monto de apertura</label>
-                      <input
-                        style={styles.input}
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        placeholder="Ej. 50000"
-                        value={openingAmount}
-                        onChange={(e) => setOpeningAmount(e.target.value)}
-                      />
-                    </div>
-
-                    <div>
-                      <label style={styles.label}>Notas</label>
-                      <input
-                        style={styles.input}
-                        placeholder="Opcional"
-                        value={openingNotes}
-                        onChange={(e) => setOpeningNotes(e.target.value)}
-                      />
-                    </div>
-                  </div>
-
-                  <button style={styles.primaryButton} onClick={openCashSession}>
-                    Abrir caja
-                  </button>
+              {saleForm.saleType === "onsite" && (
+                <div style={styles.inputGroup}>
+                  <label style={styles.label}>Número de Mesa *</label>
+                  <input
+                    style={styles.input}
+                    placeholder="Ej. Mesa 4"
+                    value={saleForm.tableNumber}
+                    onChange={(e) => handleSaleFormChange("tableNumber", e.target.value)}
+                  />
                 </div>
               )}
-            </div>
 
-            <div style={styles.card}>
-              <div style={styles.cardHeader}>
-                <div>
-                  <h3 style={styles.sectionTitle}>Datos de la orden</h3>
-                  <p style={styles.sectionText}>
-                    El formulario se adapta al tipo de pedido.
-                  </p>
-                </div>
-              </div>
-
-              <div style={styles.formGrid}>
-                <div>
-                  <label style={styles.label}>Tipo de orden</label>
-                  <select
-                    style={styles.select}
-                    value={saleForm.saleType}
-                    onChange={(e) => handleSaleFormChange("saleType", e.target.value)}
-                  >
-                    <option value="onsite">Presencial</option>
-                    <option value="delivery">Delivery</option>
-                    <option value="pickup">Pickup</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label style={styles.label}>Atiende</label>
+              {(saleForm.saleType === "delivery" || saleForm.saleType === "pickup") && (
+                <div style={styles.inputGroup}>
+                  <label style={styles.label}>Nombre del Cliente *</label>
                   <input
                     style={styles.input}
-                    placeholder="Ej. Laura"
-                    value={saleForm.attendantName}
-                    onChange={(e) => handleSaleFormChange("attendantName", e.target.value)}
+                    placeholder="Ej. Carlos Mendoza"
+                    value={saleForm.customerName}
+                    onChange={(e) => handleSaleFormChange("customerName", e.target.value)}
                   />
                 </div>
+              )}
 
-                {saleForm.saleType === "onsite" && (
-                  <div>
-                    <label style={styles.label}>Mesa</label>
+              {saleForm.saleType === "delivery" && (
+                <>
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Teléfono Cliente *</label>
                     <input
                       style={styles.input}
-                      placeholder="Ej. 5"
-                      value={saleForm.tableNumber}
-                      onChange={(e) => handleSaleFormChange("tableNumber", e.target.value)}
+                      placeholder="Ej. 3004445566"
+                      value={saleForm.customerPhone}
+                      onChange={(e) => handleSaleFormChange("customerPhone", e.target.value)}
                     />
                   </div>
-                )}
 
-                {(saleForm.saleType === "delivery" || saleForm.saleType === "pickup") && (
-                  <div>
-                    <label style={styles.label}>Cliente</label>
+                  <div style={styles.fullWidth}>
+                    <label style={styles.label}>Dirección de Envío *</label>
                     <input
                       style={styles.input}
-                      placeholder="Nombre del cliente"
-                      value={saleForm.customerName}
-                      onChange={(e) => handleSaleFormChange("customerName", e.target.value)}
+                      placeholder="Ej. Calle 123 # 45-67 Apt 302"
+                      value={saleForm.deliveryAddress}
+                      onChange={(e) => handleSaleFormChange("deliveryAddress", e.target.value)}
                     />
                   </div>
-                )}
+                </>
+              )}
 
-                {saleForm.saleType === "delivery" && (
-                  <>
-                    <div>
-                      <label style={styles.label}>Teléfono</label>
-                      <input
-                        style={styles.input}
-                        placeholder="Número de contacto"
-                        value={saleForm.customerPhone}
-                        onChange={(e) => handleSaleFormChange("customerPhone", e.target.value)}
-                      />
-                    </div>
+              <div style={styles.fullWidth}>
+                <label style={styles.label}>Observaciones de Cocina / Notas</label>
+                <textarea
+                  style={styles.textarea}
+                  placeholder="Ej. Sin cebolla, salsa aparte, etc."
+                  value={saleForm.notes}
+                  onChange={(e) => handleSaleFormChange("notes", e.target.value)}
+                />
+              </div>
+            </div>
+          </SectionCard>
 
-                    <div style={styles.fullWidth}>
-                      <label style={styles.label}>Dirección</label>
-                      <input
-                        style={styles.input}
-                        placeholder="Dirección del domicilio"
-                        value={saleForm.deliveryAddress}
-                        onChange={(e) => handleSaleFormChange("deliveryAddress", e.target.value)}
-                      />
-                    </div>
-                  </>
-                )}
+          {/* Selección de Productos y Carrito */}
+          <SectionCard
+            title="Items de la Orden"
+            description="Agrega platos y bebidas al carrito del pedido."
+          >
+            <div style={styles.productPicker}>
+              <div style={styles.productPickerMain}>
+                <label style={styles.label}>Producto</label>
+                <select
+                  style={styles.select}
+                  value={selectedProductId}
+                  onChange={(e) => setSelectedProductId(e.target.value)}
+                >
+                  <option value="">Selecciona un producto disponible...</option>
+                  {availableProducts.map((product) => (
+                    <option key={product.id} value={product.id}>
+                      {product.name} · {formatCOP(product.price)} · Stock: {product.stock_disponible}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-                <div style={styles.fullWidth}>
-                  <label style={styles.label}>Notas</label>
-                  <textarea
-                    style={styles.textarea}
-                    placeholder="Indicaciones adicionales para la orden"
-                    value={saleForm.notes}
-                    onChange={(e) => handleSaleFormChange("notes", e.target.value)}
-                  />
-                </div>
+              <div style={styles.productPickerQty}>
+                <label style={styles.label}>Cant.</label>
+                <input
+                  style={styles.input}
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={selectedQuantity}
+                  onChange={(e) => setSelectedQuantity(e.target.value)}
+                />
+              </div>
+
+              <div style={styles.productPickerAction}>
+                <motion.button
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                  style={styles.addCartBtn}
+                  onClick={addToCart}
+                >
+                  <IconPlus /> Agregar
+                </motion.button>
               </div>
             </div>
 
-            <div style={styles.card}>
-              <div style={styles.cardHeader}>
-                <div>
-                  <h3 style={styles.sectionTitle}>Agregar productos</h3>
-                  <p style={styles.sectionText}>
-                    Selecciona productos disponibles y arma el pedido.
-                  </p>
-                </div>
-              </div>
-
-              <div style={styles.productPicker}>
-                <div style={styles.productPickerMain}>
-                  <label style={styles.label}>Producto</label>
-                  <select
-                    style={styles.select}
-                    value={selectedProductId}
-                    onChange={(e) => setSelectedProductId(e.target.value)}
-                  >
-                    <option value="">Selecciona un producto</option>
-                    {availableProducts.map((product) => (
-                      <option key={product.id} value={product.id}>
-                        {product.name} · ${Number(product.price).toFixed(2)} · Stock {product.stock}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div style={styles.productPickerQty}>
-                  <label style={styles.label}>Cantidad</label>
-                  <input
-                    style={styles.input}
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={selectedQuantity}
-                    onChange={(e) => setSelectedQuantity(e.target.value)}
-                  />
-                </div>
-
-                <div style={styles.productPickerAction}>
-                  <button style={styles.primaryButton} onClick={addToCart}>
-                    Agregar
-                  </button>
-                </div>
-              </div>
-
+            <div style={styles.cartSection}>
               {cart.length === 0 ? (
-                <div style={styles.emptyState}>
-                  Aún no has agregado productos al pedido.
+                <div style={styles.emptyCartBox}>
+                  El carrito está vacío. Agrega productos para comenzar la orden.
                 </div>
               ) : (
                 <div style={styles.cartWrapper}>
+                  <div style={styles.cartHeader}>
+                    <span>Detalle</span>
+                    <span style={{ textAlign: "center" }}>Cantidad</span>
+                    <span style={{ textAlign: "right" }}>Total</span>
+                    <span></span>
+                  </div>
                   {cart.map((item) => (
                     <div key={item.product_id} style={styles.cartRow}>
                       <div style={styles.cartInfo}>
                         <strong style={styles.cartName}>{item.product_name}</strong>
                         <span style={styles.cartMeta}>
-                          ${Number(item.unit_price).toFixed(2)} c/u
+                          {formatCOP(item.unit_price)} c/u
                         </span>
                       </div>
 
                       <div style={styles.qtyControl}>
-                        <button
+                        <motion.button
+                          whileHover={{ scale: 1.1 }}
+                          whileTap={{ scale: 0.9 }}
                           style={styles.qtyButton}
                           onClick={() => decreaseCartItem(item.product_id)}
                         >
-                          −
-                        </button>
+                          <IconMinus />
+                        </motion.button>
                         <span style={styles.qtyValue}>{item.quantity}</span>
-                        <button
+                        <motion.button
+                          whileHover={{ scale: 1.1 }}
+                          whileTap={{ scale: 0.9 }}
                           style={styles.qtyButton}
                           onClick={() => increaseCartItem(item.product_id)}
                         >
-                          +
-                        </button>
+                          <IconPlus />
+                        </motion.button>
                       </div>
 
                       <div style={styles.cartAmount}>
-                        ${Number(item.line_total).toFixed(2)}
+                        {formatCOP(item.line_total)}
                       </div>
 
-                      <button
-                        style={styles.removeButton}
-                        onClick={() => removeFromCart(item.product_id)}
-                      >
-                        Quitar
-                      </button>
+                      <div style={{ textAlign: "right" }}>
+                        <motion.button
+                          whileHover={{ scale: 1.1, color: "var(--danger)" }}
+                          whileTap={{ scale: 0.9 }}
+                          style={styles.removeButton}
+                          onClick={() => removeFromCart(item.product_id)}
+                          title="Eliminar producto"
+                        >
+                          <IconTrash />
+                        </motion.button>
+                      </div>
                     </div>
                   ))}
 
                   <div style={styles.cartFooter}>
-                    <button style={styles.lightButton} onClick={clearCart}>
-                      Vaciar carrito
-                    </button>
+                    <motion.button 
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                      style={styles.clearCartBtn} 
+                      onClick={clearCart}
+                    >
+                      Vaciar Carrito
+                    </motion.button>
 
                     <div style={styles.totalBox}>
-                      <span style={styles.totalLabel}>Subtotal</span>
+                      <span style={styles.totalLabel}>Subtotal Venta</span>
                       <strong style={styles.totalValue}>
-                        ${cartSubtotal.toFixed(2)}
+                        {formatCOP(cartSubtotal)}
                       </strong>
                     </div>
                   </div>
                 </div>
               )}
             </div>
-          </div>
+          </SectionCard>
+        </div>
 
-          <div style={styles.rightColumn}>
-            <div style={styles.card}>
-              <div style={styles.cardHeader}>
-                <div>
-                  <h3 style={styles.sectionTitle}>Cobro inicial</h3>
-                  <p style={styles.sectionText}>
-                    Puedes dejar la orden sin pago o registrar un cobro inicial.
-                  </p>
-                </div>
-              </div>
+        {/* Right Column: Payments, Actions, Quick Links */}
+        <div style={styles.rightColumn}>
+          {/* Cobro Inicial */}
+          <SectionCard
+            title="Registro de Pago"
+            description="Asigna abonos o cancela la totalidad de la cuenta."
+          >
+            <div style={styles.toggleRow}>
+              <label style={styles.toggleLabel}>
+                <input
+                  type="checkbox"
+                  checked={includePayments}
+                  onChange={(e) => setIncludePayments(e.target.checked)}
+                  style={styles.checkbox}
+                />
+                <span style={styles.toggleText}>¿Registrar pago de inmediato?</span>
+              </label>
+            </div>
 
-              <div style={styles.toggleRow}>
-                <label style={styles.toggleLabel}>
-                  <input
-                    type="checkbox"
-                    checked={includePayments}
-                    onChange={(e) => setIncludePayments(e.target.checked)}
-                  />
-                  <span style={styles.toggleText}>Registrar pago inicial</span>
-                </label>
-              </div>
-
+            <AnimatePresence mode="wait">
               {!includePayments ? (
-                <div style={styles.infoPanel}>
-                  La orden se guardará sin pago y podrás cobrarla después desde el módulo de Órdenes.
-                </div>
+                <motion.div
+                  key="no-payment"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  style={styles.infoPanel}
+                >
+                  La orden se guardará con estatus <strong>"Pendiente"</strong> para cobro posterior desde el módulo de control de órdenes.
+                </motion.div>
               ) : (
-                <div>
+                <motion.div
+                  key="payment-fields"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                >
                   {payments.map((payment, index) => (
                     <div key={index} style={styles.paymentRow}>
-                      <div>
+                      <div style={{ flex: 1.2 }}>
                         <label style={styles.label}>Método</label>
                         <select
                           style={styles.select}
@@ -749,21 +826,20 @@ const Sales = ({ isComponent = false }) => {
                           }
                         >
                           <option value="cash">Efectivo</option>
-                          <option value="card">Tarjeta</option>
+                          <option value="card">Tarjetas Bancarias</option>
                           <option value="transfer">Transferencia</option>
                           <option value="nequi">Nequi</option>
                           <option value="daviplata">Daviplata</option>
                         </select>
                       </div>
 
-                      <div>
-                        <label style={styles.label}>Monto</label>
+                      <div style={{ flex: 1 }}>
+                        <label style={styles.label}>Valor COP</label>
                         <input
                           style={styles.input}
                           type="number"
                           min="0"
-                          step="0.01"
-                          placeholder="0.00"
+                          placeholder="0"
                           value={payment.amount}
                           onChange={(e) =>
                             handlePaymentChange(index, "amount", e.target.value)
@@ -772,117 +848,118 @@ const Sales = ({ isComponent = false }) => {
                       </div>
 
                       <div style={styles.paymentAction}>
-                        <button
+                        <motion.button
+                          whileHover={{ scale: 1.05 }}
+                          whileTap={{ scale: 0.95 }}
                           style={styles.removePaymentButton}
                           onClick={() => removePaymentRow(index)}
+                          title="Eliminar forma de pago"
                         >
-                          Quitar
-                        </button>
+                          <IconTrash />
+                        </motion.button>
                       </div>
                     </div>
                   ))}
 
-                  <button style={styles.lightButton} onClick={addPaymentRow}>
-                    Añadir método de pago
-                  </button>
+                  <motion.button 
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    style={styles.lightButtonWide} 
+                    onClick={addPaymentRow}
+                  >
+                    + Agregar Otro Método
+                  </motion.button>
 
                   <div style={styles.paymentSummary}>
                     <div style={styles.summaryItem}>
-                      <span>Total orden</span>
-                      <strong>${cartSubtotal.toFixed(2)}</strong>
+                      <span>Total Pedido:</span>
+                      <strong>{formatCOP(cartSubtotal)}</strong>
                     </div>
                     <div style={styles.summaryItem}>
-                      <span>Total pagos</span>
-                      <strong>${paymentsTotal.toFixed(2)}</strong>
+                      <span>Abonos Registrados:</span>
+                      <strong>{formatCOP(paymentsTotal)}</strong>
                     </div>
+                    <div style={styles.summaryItemDivider} />
                     <div style={styles.summaryItem}>
-                      <span>Saldo pendiente</span>
+                      <span>Saldo Restante:</span>
                       <strong
                         style={{
                           color:
                             balancePreview > 0
-                              ? "#b45309"
+                              ? "#eab308"
                               : balancePreview < 0
-                              ? "#b91c1c"
-                              : "#15803d",
+                              ? "#ef4444"
+                              : "#4ade80",
                         }}
                       >
-                        ${balancePreview.toFixed(2)}
+                        {formatCOP(balancePreview)}
                       </strong>
                     </div>
                   </div>
-                </div>
+                </motion.div>
               )}
+            </AnimatePresence>
+          </SectionCard>
+
+          {/* Acciones de Orden */}
+          <SectionCard
+            title="Enviar Orden"
+            description="Confirma y registra los cambios en cocina y almacén."
+          >
+            <div style={styles.actionButtons}>
+              <motion.button
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                style={styles.primaryButton}
+                disabled={saving || !cashSession}
+                onClick={() => createOrder({ withPayments: false })}
+              >
+                {saving ? "Guardando..." : "Guardar como Pendiente"}
+              </motion.button>
+
+              <motion.button
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                style={styles.successButton}
+                disabled={saving || !cashSession}
+                onClick={() => createOrder({ withPayments: true })}
+              >
+                {saving ? "Procesando..." : "Registrar Pago y Cerrar"}
+              </motion.button>
             </div>
 
-            <div style={styles.card}>
-              <div style={styles.cardHeader}>
-                <div>
-                  <h3 style={styles.sectionTitle}>Acciones de la orden</h3>
-                  <p style={styles.sectionText}>
-                    Guarda la orden abierta o registra el cobro inicial de una vez.
-                  </p>
-                </div>
+            <div style={styles.actionsMeta}>
+              <div style={styles.bulletNote}>
+                <strong>Pendiente:</strong> Envía la orden a preparación de cocina sin registrar recaudos.
               </div>
-
-              <div style={styles.actionButtons}>
-                <button
-                  style={styles.primaryButton}
-                  disabled={saving || !cashSession}
-                  onClick={() => createOrder({ withPayments: false })}
-                >
-                  {saving ? "Guardando..." : "Guardar orden"}
-                </button>
-
-                <button
-                  style={styles.successButton}
-                  disabled={saving || !cashSession}
-                  onClick={() => createOrder({ withPayments: true })}
-                >
-                  {saving ? "Procesando..." : "Guardar y cobrar"}
-                </button>
-              </div>
-
-              <div style={styles.infoList}>
-                <div style={styles.infoPanel}>
-                  <strong>Guardar orden:</strong> crea la orden sin registrar pago.
-                </div>
-                <div style={styles.infoPanel}>
-                  <strong>Guardar y cobrar:</strong> crea la orden y registra un pago inicial.
-                </div>
-                <div style={styles.infoPanel}>
-                  <strong>Después:</strong> podrás continuar el flujo desde Órdenes.
-                </div>
+              <div style={styles.bulletNote}>
+                <strong>Pago y Cerrar:</strong> Emite la orden y liquida la cuenta en caja simultáneamente.
               </div>
             </div>
+          </SectionCard>
 
-            <div style={styles.card}>
-              <div style={styles.cardHeader}>
-                <div>
-                  <h3 style={styles.sectionTitle}>Atajos rápidos</h3>
-                  <p style={styles.sectionText}>
-                    Navega a las vistas operativas más importantes.
-                  </p>
-                </div>
-              </div>
-
-              <div style={styles.quickLinks}>
-                <button style={styles.lightButton} onClick={() => navigate("/orders")}>
-                  Ver órdenes
-                </button>
-                <button style={styles.lightButton} onClick={() => navigate("/finances")}>
-                  Ver finanzas
-                </button>
-                <button style={styles.lightButton} onClick={() => navigate("/products")}>
-                  Ver productos
-                </button>
-                <button style={styles.lightButton} onClick={() => navigate("/dashboard")}>
-                  Ir al dashboard
-                </button>
-              </div>
+          {/* Atajos de Navegación */}
+          <SectionCard
+            title="Navegación Rápida"
+            description="Atajos del sistema."
+          >
+            <div style={styles.quickLinks}>
+              <motion.button whileHover={{ x: 4 }} style={styles.linkButton} onClick={() => navigate("/orders")}>
+                Monitor de Órdenes →
+              </motion.button>
+              <motion.button whileHover={{ x: 4 }} style={styles.linkButton} onClick={() => navigate("/finances")}>
+                Control Financiero →
+              </motion.button>
+              <motion.button whileHover={{ x: 4 }} style={styles.linkButton} onClick={() => navigate("/products")}>
+                Almacén / Productos →
+              </motion.button>
+              <motion.button whileHover={{ x: 4 }} style={styles.linkButton} onClick={() => navigate("/dashboard")}>
+                Panel de Analítica →
+              </motion.button>
             </div>
-          </div>
+          </SectionCard>
         </div>
+      </div>
     </div>
   );
 
@@ -895,265 +972,309 @@ const Sales = ({ isComponent = false }) => {
   );
 };
 
+// ─── Styles ───────────────────────────────────────────────────────────────────
 const styles = {
-  headerRow: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 16,
-    marginBottom: 20,
-    flexWrap: "wrap",
-  },
-  title: {
-    margin: 0,
-    fontSize: "30px",
-    fontWeight: "800",
-    color: "var(--text)",
-  },
-  text: {
-    marginTop: 8,
-    marginBottom: 0,
-    color: "var(--text-muted)",
-    lineHeight: 1.6,
-    maxWidth: 720,
-  },
+  posContainer: { display: "flex", flexDirection: "column", gap: 10, height: "100%" },
   secondaryHeaderButton: {
-    border: "1px solid var(--border-strong)",
-    background: "transparent",
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    border: "1px solid var(--border)",
+    background: "rgba(255,255,255,0.01)",
     color: "var(--text)",
     borderRadius: 12,
-    padding: "12px 16px",
+    padding: "10px 16px",
     cursor: "pointer",
-    fontWeight: "600",
+    fontWeight: "700",
+    fontSize: 13,
   },
   errorBox: {
-    background: "var(--danger-soft)",
-    color: "var(--danger)",
-    border: "1px solid var(--danger)",
+    background: "rgba(239,68,68,0.12)",
+    color: "#ef4444",
+    border: "1px solid rgba(239,68,68,0.2)",
     padding: "14px 16px",
     borderRadius: 14,
-    marginBottom: 18,
+    marginBottom: 10,
+    fontSize: 14,
   },
   successBox: {
-    background: "var(--success-soft)",
-    color: "var(--success)",
-    border: "1px solid var(--success)",
+    background: "rgba(34,197,94,0.12)",
+    color: "#4ade80",
+    border: "1px solid rgba(34,197,94,0.2)",
     padding: "14px 16px",
     borderRadius: 14,
-    marginBottom: 18,
+    marginBottom: 10,
+    fontSize: 14,
   },
   pageGrid: {
     display: "grid",
-    gridTemplateColumns: "minmax(0, 1.5fr) minmax(320px, 0.9fr)",
-    gap: 20,
+    gridTemplateColumns: "1.2fr 0.8fr",
+    gap: 24,
     alignItems: "start",
   },
   leftColumn: {
-    display: "grid",
-    gap: 20,
+    display: "flex",
+    flexDirection: "column",
+    gap: 24,
   },
   rightColumn: {
-    display: "grid",
-    gap: 20,
-  },
-  card: {
-    background: "var(--surface)",
-    border: "1px solid var(--border)",
-    borderRadius: 20,
-    padding: 22,
-    boxShadow: "var(--shadow-sm)",
-  },
-  cardHeader: {
     display: "flex",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 12,
-    marginBottom: 18,
-    flexWrap: "wrap",
-  },
-  sectionTitle: {
-    margin: 0,
-    fontSize: 20,
-    color: "var(--text)",
-    fontWeight: 700,
-  },
-  sectionText: {
-    marginTop: 6,
-    marginBottom: 0,
-    color: "var(--text-muted)",
-    lineHeight: 1.5,
+    flexDirection: "column",
+    gap: 24,
   },
   openBadge: {
-    background: "var(--success-soft)",
-    color: "var(--success)",
-    border: "1px solid var(--success)",
-    borderRadius: 999,
-    padding: "8px 12px",
-    fontSize: 13,
+    background: "rgba(34,197,94,0.15)",
+    color: "#4ade80",
+    border: "1px solid rgba(34,197,94,0.3)",
+    borderRadius: 12,
+    padding: "4px 12px",
+    fontSize: 11,
     fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.05em",
   },
-  loadingText: {
-    margin: 0,
+  innerLoading: {
+    padding: 20,
+    textAlign: "center",
     color: "var(--text-muted)",
+    fontSize: 14,
   },
   cashSummary: {
-    display: "grid",
+    display: "flex",
+    flexDirection: "column",
     gap: 16,
   },
   cashInfoGrid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+    gridTemplateColumns: "repeat(3, 1fr)",
     gap: 14,
   },
   cashInfoItem: {
-    background: "var(--bg-soft)",
+    background: "rgba(255,255,255,0.01)",
     border: "1px solid var(--border)",
     borderRadius: 14,
     padding: 14,
-    display: "grid",
-    gap: 8,
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
   },
   infoLabel: {
     color: "var(--text-muted)",
-    fontSize: 13,
+    fontSize: 11,
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.05em",
   },
   infoValue: {
     color: "var(--text)",
-    fontSize: 16,
+    fontSize: 14,
+    fontWeight: 600,
   },
   cashActions: {
     display: "flex",
     gap: 10,
-    flexWrap: "wrap",
   },
   cashOpenForm: {
-    display: "grid",
+    display: "flex",
+    flexDirection: "column",
     gap: 16,
   },
   formGrid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
     gap: 16,
+  },
+  inputGroup: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
   },
   fullWidth: {
     gridColumn: "1 / -1",
   },
   label: {
-    display: "block",
-    marginBottom: 8,
-    color: "var(--text)",
-    fontSize: 14,
-    fontWeight: 600,
+    color: "var(--text-muted)",
+    fontSize: 11,
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.05em",
   },
   input: {
     width: "100%",
     padding: "12px 14px",
     borderRadius: 12,
-    border: "1px solid var(--border-strong)",
+    border: "1px solid var(--border)",
     outline: "none",
     boxSizing: "border-box",
-    background: "var(--surface)",
+    background: "var(--bg-soft)",
     color: "var(--text)",
+    fontSize: 14,
+    transition: "border-color 0.2s",
   },
   select: {
     width: "100%",
     padding: "12px 14px",
     borderRadius: 12,
-    border: "1px solid var(--border-strong)",
+    border: "1px solid var(--border)",
     outline: "none",
     boxSizing: "border-box",
-    background: "var(--surface)",
+    background: "var(--bg-soft)",
     color: "var(--text)",
+    fontSize: 14,
+    cursor: "pointer",
   },
   textarea: {
     width: "100%",
-    minHeight: 96,
+    minHeight: 80,
     padding: "12px 14px",
     borderRadius: 12,
-    border: "1px solid var(--border-strong)",
+    border: "1px solid var(--border)",
     outline: "none",
     boxSizing: "border-box",
     resize: "vertical",
     fontFamily: "inherit",
-    background: "var(--surface)",
+    background: "var(--bg-soft)",
     color: "var(--text)",
+    fontSize: 14,
+  },
+  openCashBtn: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    padding: "12px 20px",
+    borderRadius: 12,
+    border: "none",
+    background: "linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%)",
+    color: "#fff",
+    fontWeight: 700,
+    fontSize: 14,
+    cursor: "pointer",
+    boxShadow: "0 4px 12px rgba(34,197,94,0.2)",
   },
   productPicker: {
     display: "grid",
-    gridTemplateColumns: "minmax(0, 1fr) 120px 140px",
+    gridTemplateColumns: "1fr 100px auto",
     gap: 14,
     alignItems: "end",
+    marginBottom: 20,
   },
   productPickerMain: {
-    minWidth: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
   },
   productPickerQty: {
-    minWidth: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
   },
-  productPickerAction: {
-    minWidth: 0,
+  productPickerAction: {},
+  addCartBtn: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    padding: "12px 20px",
+    borderRadius: 12,
+    border: "none",
+    background: "var(--primary)",
+    color: "#fff",
+    fontWeight: 700,
+    fontSize: 14,
+    cursor: "pointer",
+  },
+  cartSection: {
+    marginTop: 10,
+  },
+  emptyCartBox: {
+    background: "rgba(255,255,255,0.01)",
+    border: "1px dashed var(--border)",
+    color: "var(--text-muted)",
+    borderRadius: 14,
+    padding: "24px 16px",
+    textAlign: "center",
+    fontSize: 14,
   },
   cartWrapper: {
-    display: "grid",
+    display: "flex",
+    flexDirection: "column",
     gap: 12,
+  },
+  cartHeader: {
+    display: "grid",
+    gridTemplateColumns: "1.5fr 100px 100px 40px",
+    gap: 12,
+    padding: "0 14px",
+    color: "var(--text-muted)",
+    fontSize: 11,
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.05em",
   },
   cartRow: {
     display: "grid",
-    gridTemplateColumns: "minmax(0, 1.5fr) auto auto auto",
+    gridTemplateColumns: "1.5fr 100px 100px 40px",
     gap: 12,
     alignItems: "center",
-    background: "var(--bg-soft)",
+    background: "rgba(255,255,255,0.01)",
     border: "1px solid var(--border)",
     borderRadius: 14,
-    padding: 14,
+    padding: "10px 14px",
   },
   cartInfo: {
     minWidth: 0,
-    display: "grid",
-    gap: 6,
   },
   cartName: {
     color: "var(--text)",
+    fontWeight: 600,
+    fontSize: 14,
+    display: "block",
   },
   cartMeta: {
     color: "var(--text-muted)",
-    fontSize: 13,
+    fontSize: 12,
+    marginTop: 2,
+    display: "block",
   },
   qtyControl: {
     display: "flex",
     alignItems: "center",
+    justifyContent: "center",
     gap: 8,
   },
   qtyButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    border: "1px solid var(--border-strong)",
-    background: "transparent",
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    border: "1px solid var(--border)",
+    background: "rgba(255,255,255,0.03)",
     color: "var(--text)",
     cursor: "pointer",
-    fontSize: 18,
-    lineHeight: 1,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
   },
   qtyValue: {
-    minWidth: 20,
+    minWidth: 16,
     textAlign: "center",
     fontWeight: 700,
     color: "var(--text)",
+    fontSize: 13,
   },
   cartAmount: {
     fontWeight: 700,
     color: "var(--text)",
-    whiteSpace: "nowrap",
+    textAlign: "right",
+    fontSize: 14,
   },
   removeButton: {
-    border: "1px solid var(--danger)",
-    background: "var(--danger-soft)",
-    color: "var(--danger)",
-    borderRadius: 10,
-    padding: "10px 12px",
+    background: "transparent",
+    border: "none",
+    color: "var(--text-muted)",
     cursor: "pointer",
-    fontWeight: 600,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 6,
   },
   cartFooter: {
     display: "flex",
@@ -1161,24 +1282,43 @@ const styles = {
     alignItems: "center",
     gap: 12,
     flexWrap: "wrap",
-    marginTop: 8,
+    marginTop: 12,
+    borderTop: "1px solid var(--border)",
+    paddingTop: 16,
+  },
+  clearCartBtn: {
+    border: "1px solid rgba(239,68,68,0.2)",
+    background: "rgba(239,68,68,0.08)",
+    color: "#ef4444",
+    borderRadius: 10,
+    padding: "10px 16px",
+    cursor: "pointer",
+    fontWeight: 700,
+    fontSize: 13,
   },
   totalBox: {
-    background: "var(--bg-soft)",
-    border: "1px solid var(--border-strong)",
+    background: "rgba(255,255,255,0.02)",
+    border: "1px solid var(--border)",
     color: "var(--text)",
     borderRadius: 14,
-    padding: "12px 16px",
-    display: "grid",
+    padding: "12px 20px",
+    display: "flex",
+    flexDirection: "column",
     gap: 4,
-    minWidth: 170,
+    minWidth: 160,
+    textAlign: "right",
   },
   totalLabel: {
     color: "var(--text-muted)",
-    fontSize: 13,
+    fontSize: 11,
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.05em",
   },
   totalValue: {
-    fontSize: 22,
+    fontSize: 20,
+    fontWeight: 800,
+    color: "var(--success)",
   },
   toggleRow: {
     marginBottom: 16,
@@ -1188,103 +1328,147 @@ const styles = {
     alignItems: "center",
     gap: 10,
     cursor: "pointer",
+    background: "rgba(255,255,255,0.01)",
+    padding: "12px 16px",
+    borderRadius: 12,
+    border: "1px solid var(--border)",
+    boxSizing: "border-box",
+  },
+  checkbox: {
+    cursor: "pointer",
+    width: 16,
+    height: 16,
+    accentColor: "var(--primary)",
   },
   toggleText: {
     color: "var(--text)",
+    fontSize: 13,
     fontWeight: 600,
   },
+  infoPanel: {
+    background: "rgba(255,255,255,0.02)",
+    border: "1px solid var(--border)",
+    color: "var(--text-muted)",
+    borderRadius: 12,
+    padding: "14px 16px",
+    lineHeight: 1.5,
+    fontSize: 13,
+  },
   paymentRow: {
-    display: "grid",
-    gridTemplateColumns: "1fr 1fr auto",
+    display: "flex",
     gap: 12,
-    alignItems: "end",
+    alignItems: "flex-end",
     marginBottom: 14,
   },
-  paymentAction: {
-    display: "flex",
-    alignItems: "end",
-  },
+  paymentAction: {},
   removePaymentButton: {
-    border: "1px solid var(--danger)",
-    background: "var(--danger-soft)",
-    color: "var(--danger)",
+    border: "1px solid rgba(239,68,68,0.2)",
+    background: "rgba(239,68,68,0.08)",
+    color: "#ef4444",
     borderRadius: 10,
+    padding: "12px",
+    cursor: "pointer",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  lightButtonWide: {
+    width: "100%",
+    border: "1px solid var(--border)",
+    background: "transparent",
+    color: "var(--text-muted)",
+    borderRadius: 12,
     padding: "12px 14px",
     cursor: "pointer",
     fontWeight: 600,
+    fontSize: 13,
   },
   paymentSummary: {
     marginTop: 16,
-    display: "grid",
+    display: "flex",
+    flexDirection: "column",
     gap: 10,
-    background: "var(--bg-soft)",
+    background: "rgba(255,255,255,0.01)",
     border: "1px solid var(--border)",
     borderRadius: 14,
-    padding: 14,
+    padding: 16,
   },
   summaryItem: {
     display: "flex",
     justifyContent: "space-between",
-    gap: 12,
-    color: "var(--text)",
+    alignItems: "center",
+    color: "var(--text-muted)",
+    fontSize: 13,
+  },
+  summaryItemDivider: {
+    height: 1,
+    background: "var(--border)",
+    margin: "4px 0",
   },
   actionButtons: {
-    display: "grid",
+    display: "flex",
+    flexDirection: "column",
     gap: 12,
   },
   primaryButton: {
     border: "none",
-    background: "var(--primary)",
-    color: "var(--bg)",
+    background: "rgba(255,255,255,0.03)",
+    border: "1px solid var(--border)",
+    color: "var(--text)",
     borderRadius: 12,
     padding: "14px 16px",
     cursor: "pointer",
     fontWeight: 700,
-    fontSize: 15,
+    fontSize: 14,
   },
   successButton: {
     border: "none",
-    background: "var(--success)",
-    color: "var(--bg)",
+    background: "linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%)",
+    color: "#fff",
     borderRadius: 12,
     padding: "14px 16px",
     cursor: "pointer",
     fontWeight: 700,
-    fontSize: 15,
+    fontSize: 14,
+    boxShadow: "0 4px 12px rgba(34,197,94,0.2)",
   },
   lightButton: {
-    border: "1px solid var(--border-strong)",
+    border: "1px solid var(--border)",
     background: "transparent",
-    color: "var(--text)",
-    borderRadius: 12,
-    padding: "12px 14px",
+    color: "var(--text-muted)",
+    borderRadius: 10,
+    padding: "8px 14px",
     cursor: "pointer",
     fontWeight: 600,
+    fontSize: 12,
   },
-  infoList: {
-    display: "grid",
+  actionsMeta: {
+    display: "flex",
+    flexDirection: "column",
     gap: 10,
     marginTop: 16,
   },
-  infoPanel: {
-    background: "var(--bg-soft)",
-    border: "1px solid var(--border)",
+  bulletNote: {
     color: "var(--text-muted)",
-    borderRadius: 12,
-    padding: "12px 14px",
-    lineHeight: 1.5,
+    fontSize: 12,
+    lineHeight: 1.4,
   },
   quickLinks: {
-    display: "grid",
+    display: "flex",
+    flexDirection: "column",
     gap: 10,
   },
-  emptyState: {
-    background: "var(--bg-soft)",
-    border: "1px dashed var(--border-strong)",
+  linkButton: {
+    textAlign: "left",
+    background: "rgba(255,255,255,0.01)",
+    border: "1px solid var(--border)",
     color: "var(--text-muted)",
-    borderRadius: 14,
-    padding: "18px 16px",
-    textAlign: "center",
+    padding: "12px 16px",
+    borderRadius: 12,
+    fontSize: 13,
+    fontWeight: 600,
+    cursor: "pointer",
+    width: "100%",
   },
 };
 

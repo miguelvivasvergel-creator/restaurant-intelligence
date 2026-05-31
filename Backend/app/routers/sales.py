@@ -133,13 +133,17 @@ def get_sales(
 
             "table_number": sale.table_number,
             "attendant_name": sale.attendant_name,
+            "staff_id": sale.staff_id,
+            "delivery_service_id": sale.delivery_service_id,
 
             "customer_name": sale.customer_name,
             "customer_phone": sale.customer_phone,
             "delivery_address": sale.delivery_address,
+            "payment_proof": sale.payment_proof,
             "notes": sale.notes,
 
             "subtotal": float(sale.subtotal),
+            "delivery_fee": float(sale.delivery_fee) if sale.delivery_fee else 0.0,
             "total": float(sale.total),
             "created_at": sale.created_at.isoformat() + "Z",
 
@@ -235,6 +239,34 @@ async def update_sale_status(
 
 
 # =========================
+# DESPACHAR PEDIDO (DOMICILIO)
+# =========================
+@router.post("/{sale_id}/dispatch")
+async def dispatch_sale(
+    sale_id: int,
+    staff_id: Optional[int] = None,
+    delivery_service_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+    current_user = Depends(require_employee)
+):
+    from app.services.sale_service import dispatch_sale_service
+    sale = await dispatch_sale_service(
+        db=db,
+        sale_id=sale_id,
+        staff_id=staff_id,
+        delivery_service_id=delivery_service_id,
+        current_user=current_user
+    )
+    return {
+        "message": "Pedido despachado correctamente",
+        "sale_id": sale.id,
+        "staff_id": sale.staff_id,
+        "delivery_service_id": sale.delivery_service_id,
+        "status": sale.status
+    }
+
+
+# =========================
 # AGREGAR PRODUCTO A ORDEN
 # =========================
 @router.post("/{sale_id}/add-product")
@@ -253,8 +285,8 @@ def add_product_to_sale(
         current_user=current_user
     )
 
-    total_paid = sum(payment.amount for payment in sale.payments)
-    balance = sale.total - total_paid
+    total_paid = sum(float(payment.amount) for payment in sale.payments)
+    balance = float(sale.total) - total_paid
 
     return {
         "message": "Producto agregado correctamente",
@@ -294,8 +326,8 @@ def add_payment_to_sale(
         current_user=current_user
     )
 
-    total_paid = sum(payment.amount for payment in sale.payments)
-    balance = sale.total - total_paid
+    total_paid = sum(float(payment.amount) for payment in sale.payments)
+    balance = float(sale.total) - total_paid
 
     return {
         "message": "Pago registrado correctamente",

@@ -90,3 +90,38 @@ def _sanitize_cash_payload(data: dict) -> dict:
         "shift_id", "event_type", "timestamp"
     }
     return {k: v for k, v in data.items() if k in _ALLOWED_CASH_FIELDS}
+
+
+def trigger_delivery_notification_webhook(
+    background_tasks: BackgroundTasks,
+    sale_data: dict
+) -> None:
+    """
+    Dispara el webhook de notificación al domiciliario cuando la orden está lista.
+    """
+    import os
+    webhook_url = os.getenv("N8N_WEBHOOK_DELIVERY_NOTIFY", "")
+    if not webhook_url:
+        return
+
+    # Estructurar payload limpio para el domiciliario
+    delivery_payload = {
+        "event": "order_ready",
+        "invoice_number": sale_data.get("invoice_number"),
+        "customer_name": sale_data.get("customer_name"),
+        "customer_phone": sale_data.get("customer_phone"),
+        "delivery_address": sale_data.get("delivery_address"),
+        "delivery_fee": sale_data.get("delivery_fee", 0.0),
+        "total": sale_data.get("total", 0.0),
+        "items": [
+            f"{d.get('quantity')}x {d.get('product_name')}"
+            for d in sale_data.get("details", [])
+        ]
+    }
+
+    background_tasks.add_task(
+        send_secure_webhook,
+        url=webhook_url,
+        payload=delivery_payload,
+        context="delivery_notification"
+    )

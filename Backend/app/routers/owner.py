@@ -68,7 +68,7 @@ def get_owner_kpi_global(
                         NVL(SUM(ingresos_mes), 0)            AS ingresos_cadena_mes,
                         NVL(SUM(ganancia_mes), 0)            AS ganancia_cadena_mes,
                         ROUND(AVG(ticket_promedio_mes), 2)   AS ticket_promedio_cadena,
-                        FN_TIENE_PERDIDAS_CADENA(:owner_id)  AS alerta_perdidas
+                        PKG_OWNER.FN_TIENE_PERDIDAS_CADENA(:owner_id)  AS alerta_perdidas
                     FROM VW_OWNER_DASHBOARD
                     WHERE owner_id = :owner_id
                 )
@@ -238,7 +238,7 @@ def get_top_dishes(
                         r.name                          AS restaurante,
                         p.price                         AS precio_venta,
                         NVL(p.cost_price, 0)            AS costo,
-                        FN_MARGEN_GANANCIA(p.id)        AS margen_pct,
+                        PKG_INVENTARIO.FN_MARGEN_GANANCIA(p.id)        AS margen_pct,
                         NVL(SUM(sd.quantity), 0)        AS unidades_vendidas,
                         NVL(SUM(sd.line_total), 0)      AS ingresos_totales,
                         RANK() OVER (ORDER BY NVL(SUM(sd.line_total), 0) DESC) AS ranking
@@ -301,17 +301,17 @@ def get_profitability_report(
                     p.category AS categoria,
                     p.price AS precio_venta,
                     NVL(p.cost_price, 0) AS costo_produccion,
-                    FN_MARGEN_GANANCIA(p.id) AS margen_pct,
+                    PKG_INVENTARIO.FN_MARGEN_GANANCIA(p.id) AS margen_pct,
                     NVL(SUM(sd.quantity), 0) AS unidades_vendidas,
                     NVL(SUM(sd.line_total), 0) AS ingresos_brutos,
                     NVL(SUM(sd.quantity * NVL(p.cost_price,0)), 0) AS costo_total_vendido,
                     NVL(SUM(sd.line_total), 0) -
                       NVL(SUM(sd.quantity * NVL(p.cost_price,0)), 0) AS ganancia_neta,
                     CASE
-                        WHEN FN_MARGEN_GANANCIA(p.id) >= 60 THEN 'ESTRELLA'
-                        WHEN FN_MARGEN_GANANCIA(p.id) >= 35 THEN 'RENTABLE'
-                        WHEN FN_MARGEN_GANANCIA(p.id) >= 10 THEN 'MARGINAL'
-                        WHEN FN_MARGEN_GANANCIA(p.id) < 10  THEN 'CRITICO'
+                        WHEN PKG_INVENTARIO.FN_MARGEN_GANANCIA(p.id) >= 60 THEN 'ESTRELLA'
+                        WHEN PKG_INVENTARIO.FN_MARGEN_GANANCIA(p.id) >= 35 THEN 'RENTABLE'
+                        WHEN PKG_INVENTARIO.FN_MARGEN_GANANCIA(p.id) >= 10 THEN 'MARGINAL'
+                        WHEN PKG_INVENTARIO.FN_MARGEN_GANANCIA(p.id) < 10  THEN 'CRITICO'
                         ELSE 'SIN_DATOS'
                     END AS clasificacion
                 FROM products p

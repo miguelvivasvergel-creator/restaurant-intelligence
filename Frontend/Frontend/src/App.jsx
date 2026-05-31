@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-d
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import Products from "./pages/Products";
+import Ingredients from "./pages/Ingredients";
 import Restaurant from "./pages/Restaurant";
 import Sales from "./pages/Sales";
 import Orders from "./pages/Orders";
@@ -60,6 +61,15 @@ function App() {
           element={
             <ProtectedRoute>
               <Products />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/ingredients"
+          element={
+            <ProtectedRoute>
+              <Ingredients />
             </ProtectedRoute>
           }
         />

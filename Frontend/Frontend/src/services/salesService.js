@@ -71,12 +71,35 @@ export const salesService = {
       )
       .then((r) => r.data),
 
+  /** Despacha un pedido a un domiciliario interno o una empresa externa */
+  dispatchOrder: (orderId, { staffId = null, deliveryServiceId = null }) => {
+    const params = new URLSearchParams();
+    if (staffId) params.append("staff_id", staffId);
+    if (deliveryServiceId) params.append("delivery_service_id", deliveryServiceId);
+    return api
+      .post(`/sales/${orderId}/dispatch?${params.toString()}`)
+      .then((r) => r.data);
+  },
+
+  /** Reactiva el bot de WhatsApp para un número eliminando su sesión bloqueada */
+  resetBotSession: (phone) =>
+    api.post(`/whatsapp/session/${phone}/reset`).then((r) => r.data),
+
+  /** Obtiene la lista de teléfonos con el bot pausado */
+  getPausedSessions: () =>
+    api.get("/whatsapp/sessions/paused").then((r) => r.data),
+
   // ── Dashboard / Reportes ────────────────────────────────────────────────────
 
   /** Obtiene el resumen del dashboard */
-  getDashboard: (restaurantId) =>
-    api
-      .get(`/sales/dashboard?restaurant_id=${restaurantId}`)
-      .then((r) => r.data),
+  getDashboard: (restaurantId, startDate = null, endDate = null) => {
+    const params = new URLSearchParams({ restaurant_id: restaurantId });
+    if (startDate) params.append("start_date", startDate);
+    if (endDate) params.append("end_date", endDate);
+    
+    return api
+      .get(`/sales/dashboard?${params.toString()}`)
+      .then((r) => r.data);
+  },
 };
 

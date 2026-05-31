@@ -14,8 +14,15 @@ class Restaurant(Base):
     address = Column(String(255))
     logo_url = Column(String(500), nullable=True)
     waiter_pin = Column(String(10), nullable=True, default="1234")
+    transfer_instructions = Column(String(1000), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     active = Column(Boolean, default=True)
+    whatsapp_phone_number_id = Column(String(100), nullable=True)
+    whatsapp_access_token = Column(String(500), nullable=True)
+
+    @property
+    def has_whatsapp_token(self) -> bool:
+        return bool(self.whatsapp_access_token)
 
     owner_id = Column(Integer, ForeignKey("users.id"), nullable=False)
 

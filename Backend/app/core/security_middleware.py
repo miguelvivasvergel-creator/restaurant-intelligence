@@ -30,9 +30,9 @@ MAX_PAYLOAD_BYTES = 10 * 1024 * 1024
 
 # Rate limiting global (in-memory, complementa al Redis por endpoint)
 # Máximo de requests por IP en una ventana de tiempo
-GLOBAL_RATE_LIMIT = 300          # requests por ventana
+GLOBAL_RATE_LIMIT = 1000         # requests por ventana
 GLOBAL_RATE_WINDOW = 60          # segundos
-BURST_LIMIT = 50                 # burst máximo en 5 segundos
+BURST_LIMIT = 200                # burst máximo en 5 segundos
 BURST_WINDOW = 5                 # segundos
 
 # Bloqueo temporal tras superar el burst
@@ -224,6 +224,10 @@ class AntiAbuseMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         ip = self._get_client_ip(request)
+
+        # Excluir IPs locales para evitar bloqueos durante demostraciones o desarrollo local
+        if ip == "127.0.0.1" or ip == "localhost" or ip.startswith("192.168.") or ip.startswith("10."):
+            return await call_next(request)
         now = time.time()
 
         # Limpieza periódica

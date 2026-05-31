@@ -1,0 +1,1099 @@
+import json
+import logging
+import os
+import difflib
+from datetime import datetime
+from typing import Optional, Dict, Any, List
+import urllib.request
+import urllib.error
+import asyncio
+from sqlalchemy.orm import Session
+from sqlalchemy import text
+
+from app.core.config import settings
+from app.models.product_model import Product
+from app.models.restaurant_model import Restaurant
+from app.models.expense_model import Expense
+from app.models.sale_model import Sale
+from app.models.customer_model import Customer
+from app.schemas.sale_schema import SaleCreate, SaleItemCreate, SalePaymentCreate
+from app.services.sale_service import create_sale_service
+from app.core.rate_limiter import RedisRateLimiter
+
+logger = logging.getLogger("app.services.whatsapp_service")
+
+class SessionManager:
+    """
+    Gestor de sesiones conversacionales de WhatsApp.
+    Utiliza Redis si está disponible, y tiene un fallback en memoria local.
+    """
+    def __init__(self):
+        self.limiter = RedisRateLimiter()
+        self._local_sessions: Dict[str, Dict[str, Any]] = {}
+
+    async def _get_client(self):
+        try:
+            return await self.limiter.get_redis()
+        except Exception as e:
+            logger.warning(f"Error conectando a Redis para sesiones de WhatsApp: {e}")
+            return None
+
+    async def get(self, phone: str) -> Optional[Dict[str, Any]]:
+        client = await self._get_client()
+        if client:
+            try:
+                data = await client.get(f"wa_session:{phone}")
+                if data:
+                    return json.loads(data)
+            except Exception as e:
+                logger.error(f"Error al obtener sesión de Redis: {e}")
+        return self._local_sessions.get(phone)
+
+    async def set(self, phone: str, session_data: Dict[str, Any]) -> None:
+        client = await self._get_client()
+        if client:
+            try:
+                # Expira en 1 hora (3600 segundos)
+                await client.setex(f"wa_session:{phone}", 3600, json.dumps(session_data))
+                return
+            except Exception as e:
+                logger.error(f"Error al guardar sesión en Redis: {e}")
+        self._local_sessions[phone] = session_data
+
+    async def delete(self, phone: str) -> None:
+        client = await self._get_client()
+        if client:
+            try:
+                await client.delete(f"wa_session:{phone}")
+                return
+            except Exception as e:
+                logger.error(f"Error al eliminar sesión de Redis: {e}")
+        if phone in self._local_sessions:
+            del self._local_sessions[phone]
+
+    async def get_paused_phones(self) -> List[str]:
+        paused = []
+        client = await self._get_client()
+        if client:
+            try:
+                keys = await client.keys("wa_session:*")
+                for key in keys:
+                    key_str = key.decode("utf-8") if isinstance(key, bytes) else key
+                    data = await client.get(key_str)
+                    if data:
+                        session = json.loads(data)
+                        if session.get("step") == "HUMAN_ASSISTANCE":
+                            phone = key_str.split("wa_session:")[1]
+                            paused.append(phone)
+            except Exception as e:
+                logger.error(f"Error al obtener sesiones pausadas de Redis: {e}")
+        for phone, session in self._local_sessions.items():
+            if session.get("step") == "HUMAN_ASSISTANCE" and phone not in paused:
+                paused.append(phone)
+        return paused
+
+
+session_manager = SessionManager()
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# INTEGRACIÓN CON GEMINI API (usando urllib.request y asyncio.to_thread)
+# ──────────────────────────────────────────────────────────────────────────────
+
+def _sync_query_gemini(prompt: str, system_instruction: str = None) -> dict:
+    """
+    Realiza una consulta síncrona a la API de Gemini 2.5 Flash usando urllib,
+    con soporte de reintentos exponenciales para errores 429 de Rate Limit.
+    """
+    import time
+    api_key = settings.GEMINI_API_KEY
+    if not api_key:
+        logger.error("GEMINI_API_KEY no está configurada en las variables de entorno.")
+        return {}
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+    
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "responseMimeType": "application/json"
+        }
+    }
+    
+    if system_instruction:
+        payload["systemInstruction"] = {"parts": [{"text": system_instruction}]}
+
+    for attempt in range(4):
+        try:
+            req = urllib.request.Request(url, method="POST")
+            req.add_header("Content-Type", "application/json")
+            data = json.dumps(payload).encode("utf-8")
+            
+            with urllib.request.urlopen(req, data, timeout=12.0) as response:
+                if response.status == 200:
+                    res_data = json.loads(response.read().decode("utf-8"))
+                    text_content = res_data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                    # Limpiar posibles bloques de código markdown ```json ... ```
+                    if text_content.startswith("```"):
+                        lines = text_content.splitlines()
+                        if lines[0].startswith("```"):
+                            lines = lines[1:]
+                        if lines and lines[-1].startswith("```"):
+                            lines = lines[:-1]
+                        text_content = "\n".join(lines).strip()
+                    return json.loads(text_content)
+                else:
+                    logger.error(f"Error API Gemini status={response.status}")
+                    break
+        except urllib.error.HTTPError as e:
+            try:
+                err_body = e.read().decode("utf-8")
+            except Exception:
+                err_body = "No se pudo leer el cuerpo de la respuesta de error"
+                
+            if e.code == 429:
+                # Error de límite de peticiones, esperamos con backoff exponencial
+                sleep_time = 2.0 * (attempt + 1)
+                logger.warning(f"Gemini API 429 (Too Many Requests). Reintentando en {sleep_time}s... (Intento {attempt + 1}/4). Detalle: {err_body}")
+                time.sleep(sleep_time)
+                continue
+            else:
+                logger.error(f"HTTPError en Gemini API: {e.code} - {e.reason}. Respuesta de error: {err_body}")
+                break
+        except Exception as e:
+            logger.error(f"Excepción al consultar Gemini API de forma síncrona: {e}")
+            break
+    return {}
+
+
+async def query_gemini(prompt: str, system_instruction: str = None) -> dict:
+    """
+    Wrapper asíncrono para query_gemini.
+    """
+    return await asyncio.to_thread(_sync_query_gemini, prompt, system_instruction)
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# LÓGICA DE NEGOCIO Y CÁLCULOS
+# ──────────────────────────────────────────────────────────────────────────────
+
+def get_active_menu(db: Session, restaurant_id: int) -> List[Dict[str, Any]]:
+    """
+    Retorna la lista de productos activos del restaurante con stock disponible > 0.
+    Calcula el stock disponible llamando a PKG_INVENTARIO.FN_CALCULAR_STOCK_DISPONIBLE.
+    """
+    products = db.query(Product).filter(
+        Product.restaurant_id == restaurant_id,
+        Product.active == True
+    ).all()
+    
+    menu = []
+    for p in products:
+        try:
+            # Invocar función en Oracle
+            stock = db.execute(
+                text("SELECT PKG_INVENTARIO.FN_CALCULAR_STOCK_DISPONIBLE(:pid) FROM DUAL"),
+                {"pid": p.id}
+            ).scalar()
+            stock_dispon = int(stock) if stock is not None else (p.stock or 0)
+        except Exception:
+            # Fallback a stock local si falla
+            stock_dispon = p.stock or 0
+
+        if stock_dispon > 0:
+            menu.append({
+                "id": p.id,
+                "name": p.name,
+                "price": float(p.price),
+                "stock": stock_dispon
+            })
+    return menu
+
+
+def match_product(name: str, menu: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """
+    Realiza fuzzy matching del nombre de producto ingresado con el menú disponible.
+    """
+    names = [p["name"].lower() for p in menu]
+    matches = difflib.get_close_matches(name.lower(), names, n=1, cutoff=0.5)
+    if matches:
+        matched_name = matches[0]
+        for p in menu:
+            if p["name"].lower() == matched_name:
+                return p
+    return None
+
+
+def get_customer_habitual_address(db: Session, phone: str, restaurant_id: int) -> Optional[str]:
+    """
+    Busca la última dirección registrada en ventas exitosas para el teléfono dado.
+    """
+    try:
+        query = text(
+            "SELECT delivery_address FROM sales "
+            "WHERE customer_phone = :phone AND restaurant_id = :rid "
+            "AND delivery_address IS NOT NULL "
+            "ORDER BY created_at DESC "
+            "FETCH FIRST 1 ROWS ONLY"
+        )
+        res = db.execute(query, {"phone": phone, "rid": restaurant_id}).fetchone()
+        if res:
+            return res[0]
+    except Exception as e:
+        logger.error(f"Error consultando dirección histórica: {e}")
+    return None
+
+
+def calculate_delivery_fee(zone: str) -> float:
+    """
+    Calcula el costo del domicilio según la zona y añade recargo de $1,500 COP
+    si está en horas pico (19:00 a 22:30).
+    """
+    # Tarifas base
+    fees = {
+        "cerca": 5000.0,
+        "medio": 7000.0,
+        "lejos": 9000.0,
+        "desconocido": 6000.0
+    }
+    
+    base_fee = fees.get(zone.lower().strip(), 6000.0)
+    
+    # Recargo de hora pico (19:00 a 22:30)
+    now = datetime.now()
+    is_peak_hour = (19 <= now.hour <= 22)
+    if now.hour == 22 and now.minute > 30:
+        is_peak_hour = False
+        
+    surcharge = 1500.0 if is_peak_hour else 0.0
+    return base_fee + surcharge
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# MENSAJES Y LLAMADAS A META API (usando urllib.request y asyncio.to_thread)
+# ──────────────────────────────────────────────────────────────────────────────
+
+def _sync_send_whatsapp_message(to_phone: str, text_message: str, access_token: str, phone_id: str) -> bool:
+    """
+    Envía de forma síncrona un mensaje de texto a WhatsApp usando la API de Meta.
+    """
+    if not phone_id or not access_token:
+        logger.error("Falta WHATSAPP_PHONE_NUMBER_ID o WHATSAPP_ACCESS_TOKEN en las variables de entorno.")
+        return False
+        
+    url = f"https://graph.facebook.com/v18.0/{phone_id}/messages"
+    clean_to = "".join(filter(str.isdigit, to_phone))
+    
+    payload = {
+        "messaging_product": "whatsapp",
+        "recipient_type": "individual",
+        "to": clean_to,
+        "type": "text",
+        "text": {
+            "preview_url": False,
+            "body": text_message
+        }
+    }
+    
+    try:
+        req = urllib.request.Request(url, method="POST")
+        req.add_header("Authorization", f"Bearer {access_token}")
+        req.add_header("Content-Type", "application/json")
+        data = json.dumps(payload).encode("utf-8")
+        
+        with urllib.request.urlopen(req, data, timeout=10.0) as response:
+            if response.status in [200, 201]:
+                return True
+            else:
+                logger.error(f"Fallo enviando WhatsApp status={response.status}")
+    except urllib.error.HTTPError as e:
+        try:
+            err_body = e.read().decode("utf-8")
+        except Exception:
+            err_body = "No se pudo leer el cuerpo de la respuesta"
+        logger.error(f"HTTPError en _sync_send_whatsapp_message: {e.code} - {e.reason}. Respuesta de Meta: {err_body}")
+    except Exception as e:
+        logger.error(f"Excepción en _sync_send_whatsapp_message: {e}")
+    return False
+
+
+async def send_whatsapp_message(to_phone: str, text_message: str, access_token: str, phone_id: str) -> bool:
+    """
+    Envía un mensaje de texto a WhatsApp de forma asíncrona.
+    """
+    return await asyncio.to_thread(_sync_send_whatsapp_message, to_phone, text_message, access_token, phone_id)
+
+
+def _sync_download_whatsapp_media(media_id: str, access_token: str) -> Optional[str]:
+    """
+    Descarga de forma síncrona una imagen de comprobante desde Meta API.
+    """
+    if not access_token:
+        logger.error("Falta WHATSAPP_ACCESS_TOKEN para descargar multimedia.")
+        return None
+        
+    meta_url = f"https://graph.facebook.com/v18.0/{media_id}"
+    
+    try:
+        # 1. Obtener los metadatos y la URL temporal de descarga
+        req = urllib.request.Request(meta_url, method="GET")
+        req.add_header("Authorization", f"Bearer {access_token}")
+        
+        with urllib.request.urlopen(req, timeout=10.0) as response:
+            if response.status != 200:
+                logger.error(f"Error al obtener metadatos de multimedia: status={response.status}")
+                return None
+            media_info = json.loads(response.read().decode("utf-8"))
+            
+        download_url = media_info.get("url")
+        mime_type = media_info.get("mime_type", "image/jpeg")
+        
+        if not download_url:
+            logger.error("No se encontró URL de descarga en la respuesta de Meta.")
+            return None
+            
+        # Determinar extensión del archivo
+        ext = "jpg"
+        if "png" in mime_type:
+            ext = "png"
+        elif "pdf" in mime_type:
+            ext = "pdf"
+            
+        # 2. Descargar el archivo binario desde la URL temporal
+        req_dl = urllib.request.Request(download_url, method="GET")
+        # NOTA: La URL temporal de descarga de Facebook a veces NO requiere el header, 
+        # pero Meta API doc recomienda enviarlo.
+        req_dl.add_header("Authorization", f"Bearer {access_token}")
+        
+        with urllib.request.urlopen(req_dl, timeout=20.0) as response_dl:
+            if response_dl.status != 200:
+                logger.error(f"Error descargando binario de multimedia: status={response_dl.status}")
+                return None
+            binary_content = response_dl.read()
+            
+        # 3. Guardar archivo localmente
+        upload_dir = os.path.join("app", "static", "uploads", "proofs")
+        os.makedirs(upload_dir, exist_ok=True)
+        
+        filename = f"comprobante_{media_id}.{ext}"
+        filepath = os.path.join(upload_dir, filename)
+        
+        with open(filepath, "wb") as f:
+            f.write(binary_content)
+            
+        return f"/static/uploads/proofs/{filename}"
+            
+    except Exception as e:
+        logger.error(f"Excepción en _sync_download_whatsapp_media: {e}")
+    return None
+
+
+async def download_whatsapp_media(media_id: str, access_token: str) -> Optional[str]:
+    """
+    Descarga una imagen de comprobante de forma asíncrona.
+    """
+    return await asyncio.to_thread(_sync_download_whatsapp_media, media_id, access_token)
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# MÁQUINA DE ESTADOS Y PROCESAMIENTO PRINCIPAL
+# ──────────────────────────────────────────────────────────────────────────────
+
+async def process_whatsapp_message(
+    db: Session,
+    from_phone: str,
+    customer_name: str,
+    msg_type: str,
+    msg_body: Optional[str] = None,
+    media_id: Optional[str] = None,
+    phone_number_id: Optional[str] = None
+) -> None:
+    from app.core.whatsapp_security import decrypt_whatsapp_token
+
+    # 0. Resolver el Restaurante y sus Credenciales
+    restaurant = None
+    if phone_number_id:
+        restaurant = db.query(Restaurant).filter(Restaurant.whatsapp_phone_number_id == phone_number_id).first()
+
+    if not restaurant:
+        restaurant = db.query(Restaurant).filter(Restaurant.id == settings.WHATSAPP_RESTAURANT_ID).first()
+        if not restaurant:
+            restaurant = db.query(Restaurant).filter(Restaurant.active == True).first()
+
+    restaurant_id = restaurant.id if restaurant else 1
+    restaurant_name = restaurant.name if restaurant else "nuestro restaurante"
+
+    wa_token = None
+    wa_phone_id = None
+    if restaurant and restaurant.whatsapp_access_token:
+        wa_token = decrypt_whatsapp_token(restaurant.whatsapp_access_token)
+        wa_phone_id = restaurant.whatsapp_phone_number_id
+
+    if not wa_token:
+        wa_token = settings.WHATSAPP_ACCESS_TOKEN
+    if not wa_phone_id:
+        wa_phone_id = settings.WHATSAPP_PHONE_NUMBER_ID
+
+    if not wa_token or not wa_phone_id:
+        logger.error("Faltan credenciales de WhatsApp (globales y de restaurante).")
+        return
+    # ──────────────────────────────────────────────────────────────────────────
+    # INTERCEPTAR RESPUESTAS DE MENSAJERÍAS EXTERNAS
+    # ──────────────────────────────────────────────────────────────────────────
+    clean_phone = "".join(filter(str.isdigit, from_phone))
+    from app.models.delivery_service_model import DeliveryService
+    
+    delivery_services = db.query(DeliveryService).filter(DeliveryService.active == True).all()
+    target_service = None
+    for ds in delivery_services:
+        ds_clean = "".join(filter(str.isdigit, ds.phone))
+        if ds_clean == clean_phone:
+            target_service = ds
+            break
+            
+    if target_service:
+        if msg_type != "text" or not msg_body:
+            return
+            
+        logger.info(f"Mensaje recibido de la mensajería registrada '{target_service.name}': {msg_body}")
+        
+        # 1. Consultar a Gemini para clasificar la respuesta de aceptación/rechazo
+        dispatch_instruction = """
+        Analiza la respuesta de una empresa de mensajería ante nuestra solicitud de domicilio y responde ÚNICAMENTE con un JSON con la siguiente estructura:
+        {
+          "accepted": true | false | null,
+          "driver_name": "nombre del repartidor si se menciona, o null",
+          "eta_minutes": minutos estimados si se menciona, o null
+        }
+        
+        Ejemplos:
+        - "Sí, va Carlos" -> {"accepted": true, "driver_name": "Carlos", "eta_minutes": null}
+        - "Listo, va para allá el 12" -> {"accepted": true, "driver_name": "repartidor 12", "eta_minutes": null}
+        - "Negativo, no tengo gente" -> {"accepted": false, "driver_name": null, "eta_minutes": null}
+        - "Aceptado, llega en 10 min el conductor Juan" -> {"accepted": true, "driver_name": "Juan", "eta_minutes": 10}
+        - "Qué pena, no hay cupo" -> {"accepted": false, "driver_name": null, "eta_minutes": null}
+        """
+        
+        try:
+            gemini_dispatch = await query_gemini(msg_body, dispatch_instruction)
+            logger.info(f"Clasificación de despacho de Gemini: {gemini_dispatch}")
+        except Exception as ex:
+            logger.error(f"Error clasificando respuesta de despacho con Gemini: {ex}")
+            gemini_dispatch = {}
+            
+        accepted = gemini_dispatch.get("accepted")
+        driver_name = gemini_dispatch.get("driver_name")
+        eta = gemini_dispatch.get("eta_minutes")
+        
+        if accepted is None:
+            # Fallback simple
+            body_lower = msg_body.lower()
+            if any(w in body_lower for w in ["si", "sí", "acepto", "tomado", "va", "listo", "hágale", "ok"]):
+                accepted = True
+            elif any(w in body_lower for w in ["no", "rechazo", "cancelar", "ocupado", "imposible", "negativo"]):
+                accepted = False
+                
+        if accepted is None:
+            clarification_msg = "Disculpa, no logré entender si aceptas el servicio. ¿Podrías confirmarme respondiendo 'Sí' o 'No'?"
+            await send_whatsapp_message(from_phone, clarification_msg, wa_token, wa_phone_id)
+            return
+            
+        # 2. Identificar la venta
+        import re
+        sale = None
+        match = re.search(r'#?(?:FAC-)?(\d+)', msg_body)
+        
+        if match:
+            invoice_num = match.group(1)
+            sale = db.query(Sale).filter(
+                Sale.restaurant_id == target_service.restaurant_id,
+                Sale.invoice_number.like(f"%{invoice_num}")
+            ).first()
+            
+        if not sale:
+            # Buscar el pedido más reciente asignado a esta mensajería
+            sale = db.query(Sale).filter(
+                Sale.restaurant_id == target_service.restaurant_id,
+                Sale.delivery_service_id == target_service.id,
+                Sale.status.in_(["creada", "confirmada", "preparando", "lista"])
+            ).order_by(Sale.created_at.desc()).first()
+            
+        if not sale:
+            logger.warning(f"No se encontró una venta pendiente de asignación para la mensajería {target_service.name}")
+            return
+            
+        # 3. Procesar aceptación o rechazo
+        from app.core.websocket_manager import manager
+        
+        if accepted is True:
+            driver_str = driver_name or "Asignado"
+            eta_str = f" en {eta} min" if eta else ""
+            sale.notes = f"{sale.notes or ''}\n[Domicilio aceptado por {target_service.name}. Conductor: {driver_str}{eta_str}]"
+            db.commit()
+            
+            confirm_msg = (
+                f"✅ *¡SERVICIO CONFIRMADO!* ✅\n"
+                f"Muchas gracias. Hemos registrado al repartidor *{driver_str}* para la orden *{sale.invoice_number}*.\n\n"
+                f"🍔 La comida ya está lista para entrega en el mostrador del restaurante. ¡Buen viaje y maneja con cuidado!"
+            )
+            await send_whatsapp_message(from_phone, confirm_msg, wa_token, wa_phone_id)
+            
+            await manager.broadcast_to_restaurant(sale.restaurant_id, {
+                "type": "DELIVERY_ACCEPTED",
+                "sale_id": sale.id,
+                "invoice_number": sale.invoice_number,
+                "service_name": target_service.name,
+                "driver_name": driver_str,
+                "eta": eta
+            })
+        else:
+            sale.notes = f"{sale.notes or ''}\n[Domicilio rechazado por {target_service.name}]"
+            sale.delivery_service_id = None
+            db.commit()
+            
+            reject_ack = f"Entendido, rechazaste el servicio para la orden *{sale.invoice_number}*. Muchas gracias."
+            await send_whatsapp_message(from_phone, reject_ack, wa_token, wa_phone_id)
+            
+            await manager.broadcast_to_restaurant(sale.restaurant_id, {
+                "type": "DELIVERY_REJECTED",
+                "sale_id": sale.id,
+                "invoice_number": sale.invoice_number,
+                "service_name": target_service.name
+            })
+            
+        return
+    
+    # 2. Rechazar notas de voz inmediatamente
+    if msg_type == "audio":
+        reject_msg = (
+            "Lo siento, por ahora solo puedo procesar pedidos por texto escrito. "
+            "Por favor, escríbeme tu pedido detalladamente."
+        )
+        await send_whatsapp_message(from_phone, reject_msg, wa_token, wa_phone_id)
+        return
+
+    # 3. Obtener o crear sesión
+    session = await session_manager.get(from_phone)
+    if session and session.get("step") == "HUMAN_ASSISTANCE":
+        if msg_body and msg_body.lower().strip() in ["bot", "reactivar", "reactivar bot"]:
+            await session_manager.delete(from_phone)
+            reactivate_msg = (
+                "🤖 *¡Bot Reactivado!* 👋\n"
+                "He reactivado mi sistema automático. Escríbeme qué te gustaría pedir o en qué te puedo colaborar."
+            )
+            await send_whatsapp_message(from_phone, reactivate_msg, wa_token, wa_phone_id)
+            
+            # Broadcast to websocket
+            from app.core.websocket_manager import manager
+            try:
+                await manager.broadcast_to_restaurant(session["restaurant_id"], {
+                    "type": "BOT_REACTIVATED",
+                    "customer_phone": from_phone
+                })
+            except Exception as ws_err:
+                logger.error(f"Error al enviar notificación WebSocket de reactivación: {ws_err}")
+            return
+            
+        logger.info(f"Sesión en modo SOPORTE HUMANO para {from_phone}. El bot automático está desactivado.")
+        return
+
+    if not session:
+        session = {
+            "step": "COLLECTING_ITEMS",
+            "cart": [],
+            "customer_name": customer_name,
+            "customer_phone": from_phone,
+            "delivery_address": None,
+            "delivery_fee": 0.0,
+            "payment_method": None,
+            "restaurant_id": restaurant_id,
+            "suggested_habitual_address": False,
+            "habitual_address": None
+        }
+
+    # 4. Manejo de imágenes (Comprobante de pago)
+    if msg_type == "image":
+        if session["step"] == "WAITING_PAYMENT" and media_id:
+            await send_whatsapp_message(from_phone, "Descargando y verificando tu comprobante de pago...", wa_token, wa_phone_id)
+            
+            proof_path = await download_whatsapp_media(media_id, wa_token)
+            if not proof_path:
+                await send_whatsapp_message(from_phone, "Hubo un problema descargando tu comprobante. Por favor, intenta de nuevo.", wa_token, wa_phone_id)
+                return
+                
+            # Crear venta en Oracle en estado creada con comprobante
+            sale_data = SaleCreate(
+                restaurant_id=session["restaurant_id"],
+                sale_type="delivery",
+                payment_method="transfer",
+                payments=[
+                    SalePaymentCreate(
+                        payment_method="transfer",
+                        amount=sum(item["price"] * item["quantity"] for item in session["cart"]) + session["delivery_fee"]
+                    )
+                ],
+                customer_name=session["customer_name"],
+                customer_phone=session["customer_phone"],
+                delivery_address=session["delivery_address"],
+                payment_proof=proof_path,
+                delivery_fee=session["delivery_fee"],
+                notes="Pedido creado por WhatsApp AI. Esperando validación de transferencia.",
+                items=[
+                    SaleItemCreate(product_id=item["product_id"], quantity=item["quantity"])
+                    for item in session["cart"]
+                ]
+            )
+            
+            try:
+                # Crear venta (la lógica de sale_service se encarga de no descontar stock al ser transfer con proof)
+                sale = await create_sale_service(db, sale_data, skip_tenant_check=True)
+                
+                restaurant = db.query(Restaurant).filter(Restaurant.id == session["restaurant_id"]).first()
+                restaurant_name = restaurant.name if restaurant else "el restaurante"
+                success_msg = (
+                    f"🎉 *¡COMPROBANTE RECIBIDO!* 🎉\n"
+                    f"Hemos recibido el comprobante de tu pago para la factura *{sale.invoice_number}*.\n\n"
+                    f"🧑‍🍳 Nuestro cajero en *{restaurant_name}* validará la transferencia y, una vez aprobada, tu pedido pasará de inmediato a cocina.\n\n"
+                    f"💡 *Tip:* Recuerda que para la próxima vez puedes pedir directamente por aquí escribiéndome lo que deseas comer, sin necesidad de entrar a la web."
+                )
+                await send_whatsapp_message(from_phone, success_msg, wa_token, wa_phone_id)
+                await session_manager.delete(from_phone)
+            except Exception as e:
+                logger.error(f"Error creando venta con comprobante: {e}")
+                await send_whatsapp_message(from_phone, "Hubo un error interno al registrar tu pedido. Por favor, intenta de nuevo.", wa_token, wa_phone_id)
+            return
+        else:
+            # Imagen enviada fuera del paso de pago
+            await send_whatsapp_message(from_phone, "Por ahora solo puedo procesar imágenes para confirmar comprobantes de pago de transferencias.", wa_token, wa_phone_id)
+            return
+
+    # Si no es texto a partir de aquí, ignorar
+    if not msg_body:
+        return
+
+    # 5. Obtener menú para dárselo a Gemini o para Matching
+    menu = get_active_menu(db, restaurant_id)
+    menu_desc = "\n".join([f"- {p['name']}: ${p['price']} COP (ID: {p['id']})" for p in menu])
+
+    # 6. Procesar texto con Gemini
+    system_instruction = f"""
+    Eres un chatbot de toma de pedidos y atención al cliente en español de Colombia/Medellín para el restaurante "{restaurant_name}".
+    Analiza el mensaje del cliente y responde ÚNICAMENTE con un JSON con la siguiente estructura:
+    {{
+      "intent": "order" | "address" | "confirm" | "cancel" | "support" | "other",
+      "items": [
+        {{
+          "product_name": "nombre del producto solicitado",
+          "quantity": 1
+        }}
+      ],
+      "address": "dirección física de entrega completa si la menciona",
+      "sector": "barrio o sector de la dirección (ej. Laureles, Poblado, Envigado)",
+      "zone": "cerca" | "medio" | "lejos" | "desconocido",
+      "payment_method": "transfer" | "cash" | "unknown",
+      "confirmation": true | false | null,
+      "response": "Una respuesta conversacional, empática y detallada redactada por ti en español de Colombia (Medellín). Es OBLIGATORIO que respondas de forma directa y clara a cualquier duda, saludo, pregunta de precios, preguntas de tiempo de entrega (demora), cobertura, etc., usando la información provista. Sé muy amable y servicial, usa emojis y mantén el carisma. Si el usuario está ordenando productos y no hace preguntas, puedes dejar este campo vacío o null."
+    }}
+    
+    Menú de hoy en "{restaurant_name}":
+    {menu_desc}
+    
+    Información general para responder preguntas del cliente sobre "{restaurant_name}":
+    - El tiempo estimado de entrega de domicilios es de 30 a 50 minutos.
+    - Los medios de pago son: Efectivo al recibir o Transferencia Bancaria (Nequi/Bancolombia) enviando el comprobante por este chat.
+    
+    Instrucciones de clasificación de Zonas (sectores de Medellín):
+    - cerca: Laureles, Belén, Conquistadores, Estadio, Suramericana.
+    - medio: El Poblado, Envigado, Centro, Sabaneta, Guayabal, Robledo.
+    - lejos: Bello, Copacabana, Itagüí, La Estrella, San Cristóbal, Caldas.
+    - desconocido: Cualquier otro sector que no identifiques con claridad.
+    
+    Reglas de Negocio:
+    - Si el usuario pide hablar con una persona real, un asesor humano, soporte, administrador, cajero o tiene un reclamo que requiere un agente, clasifica intent="support" y redacta una respuesta amable informándole que lo conectarás con un asesor de la caja de inmediato.
+    - Si el usuario saluda, pide información o dice algo fuera del pedido (por ejemplo, preguntas generales, tiempos, disponibilidad de platos), clasifica intent="other" y redacta una respuesta adecuada en el campo "response".
+    - Si el usuario dice "sí", "confirmar", "correcto", "está bien" o confirma la dirección habitual, pon confirmation=true.
+    - Si el usuario cancela, limpia el carrito o desiste, pon intent="cancel".
+    - Si el usuario menciona qué platos quiere, pon intent="order" y extrae los "items".
+    - Si el usuario indica su dirección de domicilio o sector, extrae "address" and "sector", clasificando la "zone".
+    - Si menciona pagar por transferencia, consignación, Nequi o Bancolombia, pon payment_method="transfer". Si menciona pagar en efectivo o al recibir, pon payment_method="cash".
+    """
+
+    user_context = f"Estado actual de la sesión: {session['step']}\nCarrito actual: {session['cart']}\nMensaje del cliente: {msg_body}"
+    
+    gemini_res = await query_gemini(user_context, system_instruction)
+    logger.info(f"Respuesta de Gemini: {gemini_res}")
+
+    # Fallback local en caso de error 429 de Rate Limit (Gemini caído o sin cuota)
+    if not gemini_res:
+        logger.warning("Gemini API falló o está sin cuota. Activando Fallback local de coincidencia por palabras clave.")
+        body_lower = msg_body.lower().strip()
+        
+        # 1. Detectar productos del menú mediante coincidencia de texto
+        matched_items = []
+        for p in menu:
+            # Si el texto contiene el nombre del producto o parte significativa
+            if p["name"].lower() in body_lower or (len(p["name"]) > 5 and p["name"].lower()[:5] in body_lower):
+                # Intentar buscar si hay un número antes del producto para la cantidad
+                import re
+                qty = 1
+                match_qty = re.search(r'(\d+)\s*' + re.escape(p["name"].lower()[:5]), body_lower)
+                if match_qty:
+                    qty = int(match_qty.group(1))
+                matched_items.append({
+                    "product_name": p["name"],
+                    "quantity": qty
+                })
+                
+        if matched_items:
+            gemini_res = {
+                "intent": "order",
+                "items": matched_items,
+                "response": None
+            }
+        # 2. Detectar intenciones de confirmación
+        elif any(w in body_lower for w in ["si", "sí", "confirmar", "correcto", "está bien", "dale", "hágale", "ok", "listo"]):
+            gemini_res = {
+                "intent": "confirm",
+                "items": [],
+                "confirmation": True,
+                "response": "¡Perfecto! Continuemos con el pedido."
+            }
+        # 3. Detectar cancelación
+        elif any(w in body_lower for w in ["cancelar", "borrar", "limpiar", "desistir", "ya no"]):
+            gemini_res = {
+                "intent": "cancel",
+                "items": [],
+                "response": None
+            }
+        # 4. Detectar métodos de pago
+        elif any(w in body_lower for w in ["transferencia", "nequi", "bancolombia", "consignar"]):
+            gemini_res = {
+                "intent": "other",
+                "items": [],
+                "payment_method": "transfer",
+                "response": "De acuerdo, procesaremos tu pago por transferencia."
+            }
+        elif any(w in body_lower for w in ["efectivo", "recibir", "pagar allá"]):
+            gemini_res = {
+                "intent": "other",
+                "items": [],
+                "payment_method": "cash",
+                "response": "Listo, pagarás en efectivo al recibir tu pedido."
+            }
+        # 5. Detectar soporte/humano
+        elif any(w in body_lower for w in ["asesor", "soporte", "humano", "persona", "caja", "administrador", "ayuda", "reclamo", "hablar"]):
+            gemini_res = {
+                "intent": "support",
+                "items": [],
+                "response": "De acuerdo, te conectará con un asesor de la caja."
+            }
+        # 6. Respuesta amigable por defecto para preguntas generales si no cuadra nada
+        else:
+            gemini_res = {
+                "intent": "other",
+                "items": [],
+                "response": (
+                    f"¡Hola! 👋 Soy el asistente virtual de *{restaurant_name}*. 🍔🍟\n"
+                    f"Temporalmente mi sistema de inteligencia artificial principal está experimentando una alta demanda, "
+                    f"pero puedo ayudarte a tomar tu pedido por aquí.\n\n"
+                    f"📋 *Nuestro Menú de hoy:* \n{menu_desc}\n\n"
+                    f"👉 Escríbeme el nombre exacto de lo que quieres pedir (ej: *hamburguesa sencilla*) o indícame si deseas continuar."
+                )
+            }
+
+    intent = gemini_res.get("intent", "other")
+    
+    # Acción global: Soporte Humano
+    if intent == "support":
+        session["step"] = "HUMAN_ASSISTANCE"
+        await session_manager.set(from_phone, session)
+        
+        support_msg = (
+            "De acuerdo, he pausado mi sistema automático y te he conectado con un asesor de la caja. "
+            "En breve se comunicarán contigo por este medio. 🙋‍♂️\n\n"
+            "💡 *Tip:* Si ya no necesitas al asesor y quieres continuar con el bot automático, escríbeme *bot* o *reactivar* en cualquier momento."
+        )
+        await send_whatsapp_message(from_phone, support_msg, wa_token, wa_phone_id)
+        
+        # Broadcast to websocket
+        from app.core.websocket_manager import manager
+        try:
+            await manager.broadcast_to_restaurant(session["restaurant_id"], {
+                "type": "SUPPORT_REQUESTED",
+                "customer_name": session.get("customer_name") or "Cliente WhatsApp",
+                "customer_phone": from_phone
+            })
+        except Exception as ws_err:
+            logger.error(f"Error al enviar notificación WebSocket de soporte: {ws_err}")
+        return
+
+    # Acción global: Cancelar
+    if intent == "cancel":
+        await send_whatsapp_message(from_phone, "Entendido. He cancelado tu pedido actual. Si deseas ordenar de nuevo, solo escríbeme lo que te gustaría comer.", wa_token, wa_phone_id)
+        await session_manager.delete(from_phone)
+        return
+
+    # 7. Máquina de Estados Conversacional
+    current_step = session["step"]
+
+    if current_step == "COLLECTING_ITEMS":
+        parsed_items = gemini_res.get("items", [])
+        
+        if parsed_items:
+            added_text = []
+            not_found_text = []
+            
+            for item in parsed_items:
+                p_name = item.get("product_name", "")
+                qty = item.get("quantity", 1)
+                
+                matched = match_product(p_name, menu)
+                if matched:
+                    # Validar si ya está en el carrito para sumar cantidad
+                    found = False
+                    for c_item in session["cart"]:
+                        if c_item["product_id"] == matched["id"]:
+                            c_item["quantity"] += qty
+                            found = True
+                            break
+                    if not found:
+                        session["cart"].append({
+                            "product_id": matched["id"],
+                            "name": matched["name"],
+                            "quantity": qty,
+                            "price": matched["price"]
+                        })
+                    added_text.append(f"- {qty}x {matched['name']} (${matched['price']} c/u)")
+                else:
+                    not_found_text.append(p_name)
+            
+            # Guardar cambios
+            await session_manager.set(from_phone, session)
+            
+            response_parts = []
+            if added_text:
+                response_parts.append("🛒 *¡Agregado al pedido!*\n" + "\n".join(added_text))
+            if not_found_text:
+                response_parts.append(
+                    f"⚠️ *Lo siento, no encontré en nuestro menú:* {', '.join(not_found_text)}. "
+                    f"Por favor, revisa que esté escrito similar a la carta."
+                )
+                
+            response_parts.append("\n🤔 ¿Deseas agregar algo más, o *pasamos a los detalles de la entrega*?")
+            await send_whatsapp_message(from_phone, "\n".join(response_parts, wa_token, wa_phone_id))
+            
+        else:
+            # No se detectaron productos en el mensaje actual
+            # Avanzar a solicitar la entrega solo si hay productos en el carrito Y hay intenciones claras de avanzar a pago
+            is_confirm = gemini_res.get("confirmation")
+            wants_checkout = (
+                is_confirm is True or 
+                intent in ["address", "confirm"] or 
+                any(w in msg_body.lower() for w in ["pagar", "comprar", "checkout", "finalizar pedido"])
+            )
+            
+            if wants_checkout and session["cart"]:
+                # Avanzar a solicitar dirección
+                # Buscar si tiene dirección habitual
+                habitual = get_customer_habitual_address(db, from_phone, restaurant_id)
+                if habitual:
+                    session["step"] = "SHIPPING_DETAILS"
+                    session["suggested_habitual_address"] = True
+                    session["habitual_address"] = habitual
+                    await session_manager.set(from_phone, session)
+                    
+                    prompt_addr = (
+                        f"Veo que en tu pedido anterior registraste la dirección:\n**{habitual}**\n\n"
+                        "¿Deseas enviar tu pedido a esa misma dirección o prefieres registrar una nueva?"
+                    )
+                    await send_whatsapp_message(from_phone, prompt_addr, wa_token, wa_phone_id)
+                else:
+                    session["step"] = "SHIPPING_DETAILS"
+                    await session_manager.set(from_phone, session)
+                    await send_whatsapp_message(from_phone, "Por favor, indícame tu dirección completa de entrega y el barrio/sector para calcular el costo del domicilio.", wa_token, wa_phone_id)
+            else:
+                # Si no quiere avanzar o el carrito está vacío, responder dinámicamente con Gemini
+                gemini_reply = gemini_res.get("response")
+                if gemini_reply:
+                    await send_whatsapp_message(from_phone, gemini_reply, wa_token, wa_phone_id)
+                else:
+                    restaurant = db.query(Restaurant).filter(Restaurant.id == restaurant_id).first()
+                    restaurant_name = restaurant.name if restaurant else "nuestro restaurante"
+                    # Responder amablemente con el menú o ayuda
+                    menu_prompt = (
+                        f"¡Hola! 👋 Soy el asistente virtual de *{restaurant_name}*. 🍔🍟\n"
+                        f"Escríbeme lo que deseas ordenar y te ayudaré a tomar tu pedido de forma rápida.\n\n"
+                        f"📋 *Nuestro Menú de hoy:* \n{menu_desc}\n\n"
+                        f"👉 *¿Qué te gustaría pedir?*"
+                    )
+                    await send_whatsapp_message(from_phone, menu_prompt, wa_token, wa_phone_id)
+
+    elif current_step == "SHIPPING_DETAILS":
+        # Verificar si sugerimos la habitual y el usuario contestó confirmando
+        is_confirm = gemini_res.get("confirmation")
+        
+        if session.get("suggested_habitual_address") and is_confirm is True:
+            # Usar la dirección habitual
+            address = session["habitual_address"]
+            # Calcular tarifa en base a lo que clasifique Gemini de la dirección anterior
+            zone_res = await query_gemini(f"Clasifica esta dirección en una zona (cerca/medio/lejos): {address}", system_instruction)
+            zone = zone_res.get("zone", "desconocido")
+            
+            fee = calculate_delivery_fee(zone)
+            session["delivery_address"] = address
+            session["delivery_fee"] = fee
+            session["step"] = "CONFIRMING_CART"
+            await session_manager.set(from_phone, session)
+            
+            await prompt_order_summary(db, from_phone, session, wa_token, wa_phone_id)
+            
+        elif session.get("suggested_habitual_address") and is_confirm is False:
+            # Rechazó la habitual, pedir nueva dirección
+            session["suggested_habitual_address"] = False
+            await session_manager.set(from_phone, session)
+            await send_whatsapp_message(from_phone, "De acuerdo. Por favor indícame tu nueva dirección completa de entrega y el barrio.", wa_token, wa_phone_id)
+            
+        else:
+            # El usuario ingresó una dirección nueva
+            addr_text = gemini_res.get("address") or msg_body
+            zone = gemini_res.get("zone", "desconocido")
+            
+            fee = calculate_delivery_fee(zone)
+            session["delivery_address"] = addr_text
+            session["delivery_fee"] = fee
+            session["step"] = "CONFIRMING_CART"
+            await session_manager.set(from_phone, session)
+            
+            await prompt_order_summary(db, from_phone, session, wa_token, wa_phone_id)
+
+    elif current_step == "CONFIRMING_CART":
+        # El cliente responde al resumen y método de pago
+        pm = gemini_res.get("payment_method", "unknown")
+        
+        # También validar si responde con "efectivo" o "transferencia" textualmente
+        if "efectivo" in msg_body.lower() or "recibir" in msg_body.lower() or pm == "cash":
+            # Crear venta en efectivo al recibir
+            subtotal = sum(item["price"] * item["quantity"] for item in session["cart"])
+            total = subtotal + session["delivery_fee"]
+            
+            sale_data = SaleCreate(
+                restaurant_id=session["restaurant_id"],
+                sale_type="delivery",
+                payment_method="cash",
+                payments=[
+                    SalePaymentCreate(
+                        payment_method="cash",
+                        amount=total
+                    )
+                ],
+                customer_name=session["customer_name"],
+                customer_phone=session["customer_phone"],
+                delivery_address=session["delivery_address"],
+                delivery_fee=session["delivery_fee"],
+                notes="Pedido creado por WhatsApp AI. Pago en efectivo al recibir.",
+                items=[
+                    SaleItemCreate(product_id=item["product_id"], quantity=item["quantity"])
+                    for item in session["cart"]
+                ]
+            )
+            
+            try:
+                sale = await create_sale_service(db, sale_data, skip_tenant_check=True)
+                
+                restaurant = db.query(Restaurant).filter(Restaurant.id == session["restaurant_id"]).first()
+                restaurant_name = restaurant.name if restaurant else "nuestro restaurante"
+                success_msg = (
+                    f"🎉 *¡PEDIDO CONFIRMADO CON ÉXITO!* 🎉\n"
+                    f"Tu número de factura es la *{sale.invoice_number}*.\n\n"
+                    f"📋 *Resumen de cobro:*\n"
+                    f"────────────────────\n"
+                    f"• Subtotal: ${subtotal:,.0f} COP\n"
+                    f"• Domicilio: ${session['delivery_fee']:,.0f} COP\n"
+                    f"• *TOTAL A PAGAR EN EFECTIVO:* *${total:,.0f} COP*\n"
+                    f"────────────────────\n\n"
+                    f"🧑‍🍳 Nuestro equipo ya está preparando tu comida en cocina. "
+                    f"¡Muchas gracias por elegir *{restaurant_name}*!\n\n"
+                    f"💡 *Tip:* Para tu próxima compra, puedes pedir directamente por aquí escribiéndome lo que deseas comer sin tener que entrar a la web. ¡Es súper rápido!"
+                )
+                await send_whatsapp_message(from_phone, success_msg, wa_token, wa_phone_id)
+                await session_manager.delete(from_phone)
+            except Exception as e:
+                logger.error(f"Error creando venta en efectivo: {e}")
+                await send_whatsapp_message(from_phone, "Hubo un error interno al registrar tu pedido. Por favor, intenta de nuevo.", wa_token, wa_phone_id)
+                
+        elif "transfer" in msg_body.lower() or "nequi" in msg_body.lower() or "bancolombia" in msg_body.lower() or pm == "transfer":
+            # Cambiar a WAITING_PAYMENT y pedir comprobante
+            session["step"] = "WAITING_PAYMENT"
+            session["payment_method"] = "transfer"
+            await session_manager.set(from_phone, session)
+            
+            # Obtener instrucciones de transferencia del restaurante
+            restaurant = db.query(Restaurant).filter(Restaurant.id == session["restaurant_id"]).first()
+            restaurant_name = restaurant.name if restaurant else "nuestro restaurante"
+            
+            if restaurant and restaurant.transfer_instructions:
+                transfer_details = restaurant.transfer_instructions
+            else:
+                phone_num = restaurant.phone if (restaurant and restaurant.phone) else "300 123 4567"
+                transfer_details = f"📲 *Nequi:* {phone_num}\n👤 *A nombre de:* {restaurant_name}"
+
+            transfer_prompt = (
+                f"✅ *Excelente elección.*\n"
+                f"Por favor realiza la transferencia con los siguientes datos:\n\n"
+                f"{transfer_details}\n\n"
+                f"📸 Una vez realizada, *envíame una foto o captura del comprobante por aquí* para confirmar tu pedido."
+            )
+            await send_whatsapp_message(from_phone, transfer_prompt, wa_token, wa_phone_id)
+            
+        else:
+            await send_whatsapp_message(
+                from_phone, "Por favor, selecciona un método de pago válido para finalizar tu pedido:\n"
+                "1. Transferencia Bancaria (Nequi/Bancolombia, wa_token, wa_phone_id)\n"
+                "2. Efectivo al recibir"
+            )
+
+    elif current_step == "WAITING_PAYMENT":
+        # Si el usuario manda texto en vez de imagen
+        prompt_wait = (
+            "Aún estamos esperando el comprobante de tu pago. "
+            "Por favor, envíame la captura de pantalla o foto de la transferencia Nequi/Bancolombia."
+        )
+        await send_whatsapp_message(from_phone, prompt_wait, wa_token, wa_phone_id)
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# FORMATO DE MENSAJES AUXILIARES
+# ──────────────────────────────────────────────────────────────────────────────
+
+async def prompt_order_summary(db: Session, from_phone: str, session: Dict[str, Any], wa_token: str, wa_phone_id: str) -> None:
+    """
+    Construye y envía el resumen del pedido desglosado con los costos y el domicilio.
+    """
+    cart = session["cart"]
+    subtotal = sum(item["price"] * item["quantity"] for item in cart)
+    delivery_fee = session["delivery_fee"]
+    total = subtotal + delivery_fee
+    
+    restaurant = db.query(Restaurant).filter(Restaurant.id == session["restaurant_id"]).first()
+    restaurant_name = restaurant.name if restaurant else "nuestro restaurante"
+    
+    summary_lines = [
+        f"📋 *Resumen de tu Pedido en {restaurant_name.upper()}:*",
+        "────────────────────"
+    ]
+    for item in cart:
+        summary_lines.append(f"• {item['quantity']}x {item['name']}: ${item['price'] * item['quantity']:,.0f} COP")
+        
+    summary_lines.append("────────────────────")
+    summary_lines.append(f"💵 *Subtotal:* ${subtotal:,.0f} COP")
+    summary_lines.append(f"🛵 *Domicilio:* ${delivery_fee:,.0f} COP")
+    summary_lines.append(f"💰 *TOTAL A PAGAR:* *${total:,.0f} COP*")
+    summary_lines.append(f"\n📍 *Dirección de envío:* {session['delivery_address']}")
+    
+    summary_lines.append(
+        "\n👉 *¿Cómo deseas realizar el pago?*\n"
+        "1. *Transferencia Bancaria* (Nequi/Bancolombia)\n"
+        "2. *Efectivo* al recibir"
+    )
+    
+    await send_whatsapp_message(from_phone, "\n".join(summary_lines, wa_token, wa_phone_id))

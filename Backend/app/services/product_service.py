@@ -32,8 +32,7 @@ def create_product_service(db: Session, product_data, current_user):
         description=product_data.description,
         price=product_data.price,
         cost_price=product_data.cost_price,   # Módulo 1 — margen de ganancia
-        stock=product_data.stock,
-        min_stock=product_data.min_stock,
+        # stock y min_stock eliminados — inventario via ingredientes
         category=product_data.category,
         image_url=product_data.image_url,
         restaurant_id=product_data.restaurant_id,
@@ -58,8 +57,7 @@ def update_product_service(db: Session, product_id: int, product_data, current_u
     product.description = product_data.description
     product.price = product_data.price
     product.cost_price = product_data.cost_price   # Módulo 1
-    product.stock = product_data.stock
-    product.min_stock = product_data.min_stock
+    # stock y min_stock eliminados — inventario via ingredientes
     product.category = product_data.category
     product.image_url = product_data.image_url
     product.last_updated = datetime.utcnow()
@@ -70,7 +68,7 @@ def update_product_service(db: Session, product_id: int, product_data, current_u
     # (el trigger TRG_SYNC_PRODUCT_COST también lo hace al cambiar ingredientes)
     try:
         real_cost = db.execute(
-            text("SELECT FN_COSTO_REAL_PLATO(:pid) FROM DUAL"),
+            text("SELECT PKG_INVENTARIO.FN_COSTO_REAL_PLATO(:pid) FROM DUAL"),
             {"pid": product_id}
         ).scalar()
         if real_cost and float(real_cost) > 0:

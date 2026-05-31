@@ -24,8 +24,16 @@ def create_restaurant(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_employee)
 ):
+    restaurant_data = restaurant.dict()
+    
+    if "whatsapp_access_token" in restaurant_data:
+        token = restaurant_data.pop("whatsapp_access_token")
+        if token:
+            from app.core.whatsapp_security import encrypt_whatsapp_token
+            restaurant_data["whatsapp_access_token"] = encrypt_whatsapp_token(token)
+
     new_restaurant = Restaurant(
-        **restaurant.dict(),
+        **restaurant_data,
         owner_id=current_user.id
     )
 
@@ -110,6 +118,12 @@ def update_restaurant(
             status_code=400,
             detail="No se enviaron campos para actualizar"
         )
+
+    if "whatsapp_access_token" in update_data:
+        token = update_data.pop("whatsapp_access_token")
+        if token:
+            from app.core.whatsapp_security import encrypt_whatsapp_token
+            restaurant.whatsapp_access_token = encrypt_whatsapp_token(token)
 
     for field, value in update_data.items():
         setattr(restaurant, field, value)

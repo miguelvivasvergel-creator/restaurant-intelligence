@@ -9,10 +9,13 @@ class RestaurantBase(BaseModel):
     phone: Optional[str] = None
     address: Optional[str] = None
     logo_url: Optional[str] = None
+    transfer_instructions: Optional[str] = None
+    whatsapp_phone_number_id: Optional[str] = None
 
 
 class RestaurantCreate(RestaurantBase):
     waiter_pin: Optional[str] = "1234"
+    whatsapp_access_token: Optional[str] = None
 
 
 class RestaurantUpdate(BaseModel):
@@ -22,13 +25,17 @@ class RestaurantUpdate(BaseModel):
     address: Optional[str] = None
     logo_url: Optional[str] = None
     waiter_pin: Optional[str] = None
+    transfer_instructions: Optional[str] = None
     active: Optional[bool] = None
+    whatsapp_phone_number_id: Optional[str] = None
+    whatsapp_access_token: Optional[str] = None
 
 
 class RestaurantResponse(RestaurantBase):
     id: int
     created_at: datetime
     active: bool
+    has_whatsapp_token: bool = False
 
     class Config:
         from_attributes = True
@@ -39,6 +46,7 @@ class RestaurantPublic(BaseModel):
     phone: Optional[str] = None
     address: Optional[str] = None
     logo_url: Optional[str] = None
+    transfer_instructions: Optional[str] = None
 
     class Config:
         from_attributes = True

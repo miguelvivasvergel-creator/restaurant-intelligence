@@ -1,9 +1,29 @@
 import { useEffect, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import Layout from "../components/Layout";
+import PageHeader from "../components/ui/PageHeader";
 import { staffService } from "../services/staffService";
 import { restaurantService } from "../services/restaurantService";
 import { toast } from "../store/useToastStore";
-import { motion, AnimatePresence } from "framer-motion";
+
+/* ═══════════════════════════════════════════════════════════════════
+   SVG ICONS
+   ═══════════════════════════════════════════════════════════════════ */
+const IconEdit = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4z"/>
+  </svg>
+);
+const IconDelete = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/>
+  </svg>
+);
+const IconPay = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="2" y="4" width="20" height="16" rx="2"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>
+  </svg>
+);
 
 const Staff = () => {
   const [staff, setStaff] = useState([]);
@@ -105,26 +125,40 @@ const Staff = () => {
 
   if (loading) return <Layout><div>Cargando equipo...</div></Layout>;
 
+  const containerVariants = {
+    hidden: { opacity: 0 },
+    show: { opacity: 1, transition: { staggerChildren: 0.05 } }
+  };
+
+  const itemVariants = {
+    hidden: { opacity: 0, y: 15 },
+    show: { opacity: 1, y: 0 }
+  };
+
   return (
     <Layout>
-      <div style={styles.container}>
-        <div style={styles.header}>
-          <div>
-            <h1 style={styles.title}>Gestión de Personal</h1>
-            <p style={styles.subtitle}>Administra tu equipo, roles y pagos de nómina</p>
-          </div>
-          <button style={styles.addBtn} onClick={openAdd}>
-            + Agregar Personal
-          </button>
-        </div>
+      <motion.div initial="hidden" animate="show" variants={containerVariants} style={styles.container}>
+        <PageHeader
+          title="Gestión de Personal"
+          description="Administra tu equipo, roles, PINs de seguridad y pagos de nómina desde un solo panel."
+          actions={
+            <motion.button 
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              style={styles.addBtn} 
+              onClick={openAdd}
+            >
+              + Agregar Personal
+            </motion.button>
+          }
+        />
 
         <div style={styles.grid}>
           {staff.map((member) => (
             <motion.div 
+              variants={itemVariants}
               key={member.id} 
               layout 
-              initial={{ opacity: 0, y: 20 }} 
-              animate={{ opacity: 1, y: 0 }}
               style={styles.card}
             >
               <div style={styles.cardHeader}>
@@ -132,8 +166,8 @@ const Staff = () => {
                   {member.role}
                 </div>
                 <div style={styles.actions}>
-                  <button style={styles.iconBtn} onClick={() => openEdit(member)}>✏️</button>
-                  <button style={styles.iconBtn} onClick={() => handleDelete(member.id)}>🗑️</button>
+                  <button style={styles.iconBtn} onClick={() => openEdit(member)}><IconEdit /></button>
+                  <button style={styles.iconBtn} onClick={() => handleDelete(member.id)}><IconDelete /></button>
                 </div>
               </div>
               
@@ -147,7 +181,7 @@ const Staff = () => {
               <div style={styles.infoRow}>
                 <span style={styles.infoLabel}>Sueldo:</span>
                 <span style={styles.salaryText}>
-                  {new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP' }).format(member.salary)}
+                  {new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(member.salary)}
                   <small style={styles.salaryType}> /{member.salary_type}</small>
                 </span>
               </div>
@@ -157,7 +191,7 @@ const Staff = () => {
                   style={styles.payBtn} 
                   onClick={() => handlePaySalary(member.id, member.name)}
                 >
-                  💸 Pagar Nómina
+                  <IconPay /> Pagar Nómina
                 </button>
               </div>
             </motion.div>
@@ -166,11 +200,17 @@ const Staff = () => {
 
         <AnimatePresence>
           {showModal && (
-            <div style={styles.modalOverlay} onClick={() => setShowModal(false)}>
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              style={styles.modalOverlay} 
+              onClick={() => setShowModal(false)}
+            >
               <motion.div 
-                initial={{ scale: 0.9, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0.9, opacity: 0 }}
+                initial={{ scale: 0.95, y: 15 }}
+                animate={{ scale: 1, y: 0 }}
+                exit={{ scale: 0.95, y: 15 }}
                 style={styles.modal}
                 onClick={e => e.stopPropagation()}
               >
@@ -245,10 +285,10 @@ const Staff = () => {
                   </div>
                 </form>
               </motion.div>
-            </div>
+            </motion.div>
           )}
         </AnimatePresence>
-      </div>
+      </motion.div>
     </Layout>
   );
 };
@@ -264,42 +304,207 @@ const getRoleColor = (role) => {
 };
 
 const styles = {
-  container: { padding: "20px" },
-  header: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "32px" },
-  title: { margin: 0, fontSize: "28px", fontWeight: "800", color: "var(--text)" },
-  subtitle: { margin: "4px 0 0 0", color: "var(--text-muted)", fontSize: "14px" },
-  addBtn: { background: "#22C55E", color: "#000", border: "none", padding: "12px 24px", borderRadius: "12px", fontWeight: "700", cursor: "pointer", fontSize: "14px" },
-  
-  grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: "20px" },
-  card: { background: "var(--bg-soft)", border: "1px solid var(--border)", borderRadius: "20px", padding: "20px", position: "relative" },
-  cardHeader: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "16px" },
-  roleBadge: { color: "#fff", padding: "4px 12px", borderRadius: "8px", fontSize: "11px", fontWeight: "700", textTransform: "uppercase" },
-  actions: { display: "flex", gap: "8px" },
-  iconBtn: { background: "rgba(255,255,255,0.05)", border: "none", padding: "6px", borderRadius: "8px", cursor: "pointer", fontSize: "14px" },
-  
-  memberName: { margin: "0 0 16px 0", fontSize: "20px", fontWeight: "700" },
-  infoRow: { display: "flex", justifyContent: "space-between", marginBottom: "8px", fontSize: "14px" },
-  infoLabel: { color: "var(--text-muted)" },
-  pinText: { fontFamily: "monospace", fontSize: "16px", fontWeight: "700", color: "#22C55E" },
-  salaryText: { fontWeight: "600" },
-  salaryType: { fontSize: "12px", color: "var(--text-muted)" },
-  
-  cardFooter: { marginTop: "20px", paddingTop: "16px", borderTop: "1px solid var(--border)" },
-  payBtn: { width: "100%", background: "rgba(34, 197, 94, 0.1)", color: "#22C55E", border: "1px solid rgba(34, 197, 94, 0.2)", padding: "10px", borderRadius: "10px", fontWeight: "600", cursor: "pointer", transition: "0.2s" },
-
-  modalOverlay: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", backdropFilter: "blur(4px)", zIndex: 1100, display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" },
-  modal: { background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: "24px", padding: "32px", width: "100%", maxWidth: "500px" },
-  modalTitle: { margin: "0 0 24px 0", fontSize: "24px" },
-  form: { display: "flex", flexDirection: "column", gap: "20px" },
-  row: { display: "flex", gap: "16px" },
-  inputGroup: { display: "flex", flexDirection: "column", gap: "8px", flex: 1 },
-  label: { fontSize: "13px", color: "var(--text-muted)", fontWeight: "600" },
-  input: { background: "var(--bg-soft)", border: "1px solid var(--border)", padding: "12px", borderRadius: "12px", color: "var(--text)", outline: "none", fontSize: "15px" },
-  pinRow: { display: "flex", gap: "8px" },
-  genBtn: { background: "var(--border)", border: "none", width: "44px", borderRadius: "12px", cursor: "pointer" },
-  modalFooter: { display: "flex", gap: "12px", marginTop: "12px" },
-  cancelBtn: { flex: 1, background: "transparent", border: "1px solid var(--border)", color: "var(--text)", padding: "14px", borderRadius: "12px", cursor: "pointer" },
-  saveBtn: { flex: 2, background: "#22C55E", color: "#000", border: "none", padding: "14px", borderRadius: "12px", fontWeight: "700", cursor: "pointer" }
+  container: { padding: 0 },
+  addBtn: { 
+    background: "var(--primary)", 
+    color: "var(--bg)", 
+    border: "none", 
+    padding: "10px 18px", 
+    borderRadius: "12px", 
+    fontWeight: "700", 
+    cursor: "pointer", 
+    fontSize: "13px",
+    fontFamily: "inherit",
+  },
+  grid: { 
+    display: "grid", 
+    gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", 
+    gap: "20px" 
+  },
+  card: { 
+    background: "var(--surface)", 
+    border: "1px solid var(--border)", 
+    borderRadius: "20px", 
+    padding: "20px", 
+    position: "relative",
+    boxShadow: "var(--shadow-sm)",
+  },
+  cardHeader: { 
+    display: "flex", 
+    justifyContent: "space-between", 
+    alignItems: "center", 
+    marginBottom: "16px" 
+  },
+  roleBadge: { 
+    color: "#fff", 
+    padding: "4px 10px", 
+    borderRadius: "8px", 
+    fontSize: "11px", 
+    fontWeight: "700", 
+    textTransform: "uppercase" 
+  },
+  actions: { 
+    display: "flex", 
+    gap: "6px" 
+  },
+  iconBtn: { 
+    background: "rgba(255,255,255,0.02)", 
+    border: "1px solid var(--border)", 
+    padding: "6px", 
+    borderRadius: "8px", 
+    cursor: "pointer", 
+    color: "var(--text-muted)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    transition: "color 0.2s ease, border-color 0.2s ease",
+  },
+  memberName: { 
+    margin: "0 0 16px 0", 
+    fontSize: "18px", 
+    fontWeight: "800",
+    color: "var(--text)" 
+  },
+  infoRow: { 
+    display: "flex", 
+    justifyContent: "space-between", 
+    marginBottom: "8px", 
+    fontSize: "13px" 
+  },
+  infoLabel: { 
+    color: "var(--text-muted)" 
+  },
+  pinText: { 
+    fontFamily: "monospace", 
+    fontSize: "15px", 
+    fontWeight: "700", 
+    color: "var(--primary)" 
+  },
+  salaryText: { 
+    fontWeight: "700",
+    color: "var(--text)" 
+  },
+  salaryType: { 
+    fontSize: "11.5px", 
+    color: "var(--text-muted)" 
+  },
+  cardFooter: { 
+    marginTop: "20px", 
+    paddingTop: "16px", 
+    borderTop: "1px solid var(--border)" 
+  },
+  payBtn: { 
+    width: "100%", 
+    background: "rgba(34, 197, 94, 0.08)", 
+    color: "var(--primary)", 
+    border: "1px solid rgba(34, 197, 94, 0.2)", 
+    padding: "10px", 
+    borderRadius: "10px", 
+    fontWeight: "700", 
+    cursor: "pointer", 
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "8px",
+    fontSize: "13px",
+    fontFamily: "inherit",
+  },
+  modalOverlay: { 
+    position: "fixed", 
+    inset: 0, 
+    background: "rgba(0,0,0,0.6)", 
+    backdropFilter: "blur(6px)", 
+    zIndex: 10000, 
+    display: "flex", 
+    alignItems: "center", 
+    justifyContent: "center", 
+    padding: "20px" 
+  },
+  modal: { 
+    background: "var(--surface)", 
+    border: "1px solid var(--border)", 
+    borderRadius: "24px", 
+    padding: "32px", 
+    width: "100%", 
+    maxWidth: "460px",
+    boxShadow: "var(--shadow-lg)" 
+  },
+  modalTitle: { 
+    margin: "0 0 24px 0", 
+    fontSize: "22px",
+    fontWeight: "800" 
+  },
+  form: { 
+    display: "flex", 
+    flexDirection: "column", 
+    gap: "16px" 
+  },
+  row: { 
+    display: "flex", 
+    gap: "16px" 
+  },
+  inputGroup: { 
+    display: "flex", 
+    flexDirection: "column", 
+    gap: "6px", 
+    flex: 1 
+  },
+  label: { 
+    fontSize: "12.5px", 
+    color: "var(--text-muted)", 
+    fontWeight: "600" 
+  },
+  input: { 
+    background: "var(--bg-soft)", 
+    border: "1px solid var(--border-strong)", 
+    padding: "12px", 
+    borderRadius: "12px", 
+    color: "var(--text)", 
+    outline: "none", 
+    fontSize: "14px",
+    boxSizing: "border-box",
+  },
+  pinRow: { 
+    display: "flex", 
+    gap: "8px" 
+  },
+  genBtn: { 
+    background: "var(--surface-soft)", 
+    border: "1px solid var(--border-strong)", 
+    width: "44px", 
+    borderRadius: "12px", 
+    cursor: "pointer",
+    fontSize: "15px" 
+  },
+  modalFooter: { 
+    display: "flex", 
+    gap: "12px", 
+    marginTop: "12px" 
+  },
+  cancelBtn: { 
+    flex: 1, 
+    background: "transparent", 
+    border: "1px solid var(--border-strong)", 
+    color: "var(--text)", 
+    padding: "12px", 
+    borderRadius: "12px", 
+    cursor: "pointer",
+    fontWeight: "600",
+    fontSize: "13px",
+  },
+  saveBtn: { 
+    flex: 2, 
+    background: "var(--primary)", 
+    color: "var(--bg)", 
+    border: "none", 
+    padding: "12px", 
+    borderRadius: "12px", 
+    fontWeight: "700", 
+    cursor: "pointer",
+    fontSize: "13px",
+    fontFamily: "inherit",
+  }
 };
 
 export default Staff;
+

@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Layout from "../components/Layout";
 import PageHeader from "../components/ui/PageHeader";
@@ -8,12 +8,27 @@ import { restaurantService } from "../services/restaurantService";
 import { toast } from "../store/useToastStore";
 import { useWebSocket } from "../hooks/useWebSocket";
 
+/* ═══════════════════════════════════════════════════════════════════
+   SVG ICONS
+   ═══════════════════════════════════════════════════════════════════ */
+const IconClock = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+    <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
+  </svg>
+);
+
+const IconCheck = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4">
+    <polyline points="20 6 9 17 4 12" />
+  </svg>
+);
+
 const Kitchen = ({ isComponent = false }) => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [restaurantId, setRestaurantId] = useState(null);
   const [currentTime, setCurrentTime] = useState(new Date());
-  
+
   // Estado para manejar los ítems tachados (persistente mientras no se cierre la pestaña)
   const [checkedItems, setCheckedItems] = useState({});
 
@@ -21,12 +36,12 @@ const Kitchen = ({ isComponent = false }) => {
     try {
       const rest = await restaurantService.getFirst();
       setRestaurantId(rest.id);
-      
+
       const allOrders = await salesService.getAll(rest.id);
-      const pending = allOrders.filter(o => 
+      const pending = allOrders.filter(o =>
         ["creada", "confirmada", "preparando"].includes(o.status)
       );
-      
+
       setOrders(pending.sort((a, b) => {
         const dateA = new Date(a.created_at.endsWith('Z') ? a.created_at : a.created_at + 'Z');
         const dateB = new Date(b.created_at.endsWith('Z') ? b.created_at : b.created_at + 'Z');
@@ -42,12 +57,12 @@ const Kitchen = ({ isComponent = false }) => {
 
   useEffect(() => {
     loadData();
-    
+
     // Actualizar el reloj interno cada segundo para que los contadores se muevan solos
     const timer = setInterval(() => {
       setCurrentTime(new Date());
     }, 1000);
-    
+
     return () => clearInterval(timer);
   }, []);
 
@@ -61,14 +76,14 @@ const Kitchen = ({ isComponent = false }) => {
     try {
       await salesService.updateStatus(orderId, newStatus);
       toast.success(`Orden ${newStatus === 'lista' ? 'terminada' : 'en preparación'}`);
-      
+
       // Limpiar checklist al terminar
       if (newStatus === "lista") {
         const newChecked = { ...checkedItems };
         delete newChecked[orderId];
         setCheckedItems(newChecked);
       }
-      
+
       loadData();
     } catch (err) {
       const msg = err.response?.data?.detail || "Error al actualizar estado";
@@ -89,7 +104,7 @@ const Kitchen = ({ isComponent = false }) => {
     const diffMs = currentTime - start;
     const diffMin = Math.floor(diffMs / 60000);
     const diffSec = Math.floor((diffMs % 60000) / 1000);
-    
+
     return {
       minutes: diffMin,
       seconds: diffSec,
@@ -97,71 +112,84 @@ const Kitchen = ({ isComponent = false }) => {
     };
   };
 
-  const getUrgencyColor = (minutes) => {
-    if (minutes >= 20) return "#ef4444"; // Rojo (Crítico)
-    if (minutes >= 10) return "#f59e0b"; // Naranja (Atención)
-    return "var(--primary)"; // Azul/Verde (Normal)
+  const getUrgencyStyles = (minutes) => {
+    if (minutes >= 20) {
+      return { color: "#f87171", bg: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.25)" };
+    }
+    if (minutes >= 10) {
+      return { color: "#facc15", bg: "rgba(234,179,8,0.12)", border: "1px solid rgba(234,179,8,0.25)" };
+    }
+    return { color: "#38bdf8", bg: "rgba(14,165,233,0.12)", border: "1px solid rgba(14,165,233,0.25)" };
   };
 
   const content = (
     <div style={styles.container}>
-      <PageHeader 
-        title="Monitor de Cocina (KDS)" 
-        description="Gestión de preparaciones en tiempo real con cronómetro dinámico."
+      <PageHeader
+        title="Monitor de Cocina (KDS)"
+        description="Pantalla de visualización para despachar pedidos. Controla tiempos de preparación por orden y tacha ingredientes cocinados."
       />
 
       {loading ? (
         <div style={styles.loadingContainer}>
-          <motion.div 
-            animate={{ rotate: 360 }} 
-            transition={{ repeat: Infinity, duration: 1, ease: "linear" }}
-            style={styles.spinner}
-          />
-          <p>Sincronizando fogones...</p>
+          <span style={styles.spinner} />
+          <p>Sincronizando fogones de cocina...</p>
         </div>
       ) : orders.length === 0 ? (
-        <EmptyState 
-          title="¡Cocina Despejada!" 
-          description="Todos los pedidos han sido despachados. Buen trabajo."
-          icon="👨‍🍳"
-        />
+        <div style={{ padding: "40px 0" }}>
+          <EmptyState
+            title="¡Cocina Despejada!"
+            description="No hay pedidos pendientes de cocción en este momento. ¡Excelente trabajo del equipo!"
+          />
+        </div>
       ) : (
         <div style={styles.grid}>
           <AnimatePresence mode="popLayout">
             {orders.map((order) => {
               const timer = getTimerInfo(order.created_at);
-              const urgencyColor = getUrgencyColor(timer.minutes);
+              const urgency = getUrgencyStyles(timer.minutes);
               const allChecked = order.details.every(item => checkedItems[`${order.id}-${item.id}`]);
 
               return (
-                <motion.div 
-                  key={order.id} 
+                <motion.div
+                  key={order.id}
                   layout
-                  initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                  initial={{ opacity: 0, scale: 0.9, y: 15 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.8, x: -100 }}
                   transition={{ type: "spring", stiffness: 300, damping: 25 }}
                   style={{
                     ...styles.card,
-                    borderTop: `6px solid ${urgencyColor}`
+                    borderTop: `4px solid ${urgency.color}`
                   }}
                 >
                   <div style={styles.cardHeader}>
                     <div style={styles.headerTop}>
                       <span style={styles.invoiceNumber}>#{order.invoice_number.split('-').pop()}</span>
-                      <div style={{ ...styles.timerBadge, backgroundColor: `${urgencyColor}15`, color: urgencyColor }}>
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" style={{ marginRight: 6 }}>
-                          <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
-                        </svg>
-                        {timer.formatted}
+                      <div style={{ ...styles.timerBadge, backgroundColor: urgency.bg, color: urgency.color, border: urgency.border }}>
+                        <IconClock /> {timer.formatted}
                       </div>
                     </div>
+
+                    {/* Indicador de proceso lineal discreto */}
+                    <div style={{ display: "flex", gap: "6px", margin: "10px 0 2px 0", height: "4px" }}>
+                      <div style={{ flex: 1, borderRadius: "2px", background: "#38bdf8", opacity: 1 }} title="Recibido" />
+                      <div style={{ flex: 1, borderRadius: "2px", background: "#c084fc", opacity: ["preparando", "lista"].includes(order.status) ? 1 : 0.15, transition: "opacity 0.3s" }} title="En Cocina" />
+                      <div style={{ flex: 1, borderRadius: "2px", background: "#2dd4bf", opacity: ["lista"].includes(order.status) ? 1 : 0.15, transition: "opacity 0.3s" }} title="Listo" />
+                    </div>
+
                     <div style={styles.headerSub}>
-                      <span style={{ ...styles.typeTag, color: order.sale_type === 'delivery' ? '#8b5cf6' : 'var(--text-muted)' }}>
-                        {order.sale_type.toUpperCase()}
+                      <span
+                        style={{
+                          ...styles.typeTag,
+                          color: order.sale_type === 'delivery' ? '#a78bfa' : '#60a5fa',
+                          background: order.sale_type === 'delivery' ? 'rgba(167,139,250,0.1)' : 'rgba(96,165,250,0.1)',
+                          border: order.sale_type === 'delivery' ? '1px solid rgba(167,139,250,0.2)' : '1px solid rgba(96,165,250,0.2)',
+                        }}
+                      >
+                        {order.sale_type === "onsite" ? "SALÓN" : order.sale_type === "delivery" ? "DOMICILIO" : "PICKUP"}
                       </span>
                       <span style={styles.waiterName}>
-                        {order.attendant_name ? `🔔 ${order.attendant_name}` : ""}
+                        {order.attendant_name ? `Atiende: ${order.attendant_name}` : ""}
                       </span>
                     </div>
                   </div>
@@ -176,17 +204,19 @@ const Kitchen = ({ isComponent = false }) => {
                     {order.details.map((item) => {
                       const isChecked = checkedItems[`${order.id}-${item.id}`];
                       return (
-                        <div 
-                          key={item.id} 
-                          style={{ ...styles.item, opacity: isChecked ? 0.4 : 1 }}
+                        <div
+                          key={item.id}
+                          style={{ ...styles.item, opacity: isChecked ? 0.35 : 1 }}
                           onClick={() => toggleItem(order.id, item.id)}
                         >
-                          <div style={{ ...styles.checkbox, background: isChecked ? urgencyColor : 'transparent', borderColor: isChecked ? urgencyColor : 'var(--border-strong)' }}>
-                            {isChecked && (
-                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="4">
-                                <polyline points="20 6 9 17 4 12" />
-                              </svg>
-                            )}
+                          <div
+                            style={{
+                              ...styles.checkbox,
+                              background: isChecked ? urgency.color : 'transparent',
+                              borderColor: isChecked ? urgency.color : 'var(--border)',
+                            }}
+                          >
+                            {isChecked && <IconCheck />}
                           </div>
                           <span style={styles.itemQty}>{item.quantity}x</span>
                           <span style={{ ...styles.itemName, textDecoration: isChecked ? 'line-through' : 'none' }}>
@@ -199,26 +229,30 @@ const Kitchen = ({ isComponent = false }) => {
 
                   {order.notes && (
                     <div style={styles.notesBox}>
-                      <small style={styles.notesLabel}>NOTAS:</small>
+                      <small style={styles.notesLabel}>Indicaciones Especiales:</small>
                       <p style={styles.notesText}>{order.notes}</p>
                     </div>
                   )}
 
                   <div style={styles.cardFooter}>
                     {order.status === "creada" || order.status === "confirmada" ? (
-                      <button 
-                        style={styles.actionBtnPrimary} 
+                      <motion.button
+                        whileHover={{ scale: 1.01 }}
+                        whileTap={{ scale: 0.99 }}
+                        style={styles.actionBtnPrimary}
                         onClick={() => handleStatusChange(order.id, "preparando")}
                       >
-                        EMPEZAR PREPARACIÓN
-                      </button>
+                        Iniciar Preparación
+                      </motion.button>
                     ) : (
-                      <button 
-                        style={{ ...styles.actionBtnSuccess, opacity: allChecked ? 1 : 0.7 }} 
+                      <motion.button
+                        whileHover={{ scale: 1.01 }}
+                        whileTap={{ scale: 0.99 }}
+                        style={{ ...styles.actionBtnSuccess, opacity: allChecked ? 1 : 0.8 }}
                         onClick={() => handleStatusChange(order.id, "lista")}
                       >
-                        {allChecked ? "¡LISTO PARA ENTREGAR!" : "MARCAR COMO LISTO"}
-                      </button>
+                        {allChecked ? "¡Todo Listo! Despachar" : "Marcar como Listo"}
+                      </motion.button>
                     )}
                   </div>
                 </motion.div>
@@ -239,6 +273,7 @@ const Kitchen = ({ isComponent = false }) => {
   );
 };
 
+// ─── Styles ───────────────────────────────────────────────────────────────────
 const styles = {
   container: { paddingBottom: 40 },
   loadingContainer: {
@@ -246,35 +281,37 @@ const styles = {
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
-    padding: 60,
+    padding: 80,
     gap: 16,
     color: "var(--text-muted)",
+    fontSize: 15,
   },
   spinner: {
-    width: 40,
-    height: 40,
-    border: "4px solid var(--border)",
-    borderTop: "4px solid var(--primary)",
+    width: 24,
+    height: 24,
+    border: "3px solid var(--border)",
+    borderTop: "3px solid var(--primary)",
     borderRadius: "50%",
+    animation: "spin 0.8s linear infinite",
   },
   grid: {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
     gap: 24,
-    marginTop: 24,
+    marginTop: 10,
   },
   card: {
     background: "var(--surface)",
-    borderRadius: "24px",
+    border: "1px solid var(--border)",
+    borderRadius: 24,
     display: "flex",
     flexDirection: "column",
-    boxShadow: "var(--shadow-lg)",
+    boxShadow: "var(--shadow-md)",
     overflow: "hidden",
     position: "relative",
-    transition: "transform 0.2s ease",
   },
   cardHeader: {
-    padding: "20px 20px 10px 20px",
+    padding: "20px 20px 14px 20px",
   },
   headerTop: {
     display: "flex",
@@ -288,22 +325,26 @@ const styles = {
     color: "var(--text)",
   },
   timerBadge: {
-    padding: "6px 12px",
-    borderRadius: "99px",
-    fontSize: 14,
+    padding: "4px 10px",
+    borderRadius: 8,
+    fontSize: 12,
     fontWeight: "800",
     display: "flex",
     alignItems: "center",
+    gap: 6,
   },
   headerSub: {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
+    marginTop: 10,
   },
   typeTag: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: "800",
-    letterSpacing: "0.5px",
+    letterSpacing: "0.05em",
+    padding: "3px 8px",
+    borderRadius: 6,
   },
   waiterName: {
     fontSize: 12,
@@ -311,7 +352,7 @@ const styles = {
     fontWeight: "600",
   },
   customerBanner: {
-    background: "rgba(255,255,255,0.03)",
+    background: "rgba(255,255,255,0.01)",
     padding: "10px 20px",
     borderBottom: "1px solid var(--border)",
     borderTop: "1px solid var(--border)",
@@ -338,9 +379,9 @@ const styles = {
     userSelect: "none",
   },
   checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: "6px",
+    width: 20,
+    height: 20,
+    borderRadius: 6,
     border: "2px solid",
     display: "flex",
     alignItems: "center",
@@ -348,63 +389,65 @@ const styles = {
     transition: "all 0.2s ease",
   },
   itemQty: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: "900",
     color: "var(--text)",
-    minWidth: "30px",
+    minWidth: 26,
   },
   itemName: {
-    fontSize: 17,
+    fontSize: 15,
     fontWeight: "600",
     color: "var(--text)",
   },
   notesBox: {
     margin: "0 20px 20px 20px",
-    padding: "12px",
-    background: "#fff9c420",
-    borderRadius: "12px",
-    border: "1px dashed #fdd83540",
+    padding: 12,
+    background: "rgba(234,179,8,0.05)",
+    borderRadius: 12,
+    border: "1px dashed rgba(234,179,8,0.2)",
   },
   notesLabel: {
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: "900",
-    color: "#fdd835",
+    color: "#eab308",
     display: "block",
     marginBottom: 4,
+    textTransform: "uppercase",
+    letterSpacing: "0.05em",
   },
   notesText: {
     margin: 0,
     fontSize: 13,
     color: "var(--text)",
     fontStyle: "italic",
+    lineHeight: 1.4,
   },
   cardFooter: {
     padding: 20,
-    background: "rgba(0,0,0,0.1)",
+    background: "rgba(0,0,0,0.15)",
   },
   actionBtnPrimary: {
     width: "100%",
-    padding: "16px",
-    borderRadius: "16px",
+    padding: "14px",
+    borderRadius: 12,
     border: "none",
     background: "var(--primary)",
     color: "#fff",
     fontWeight: "800",
-    fontSize: 14,
+    fontSize: 13,
     cursor: "pointer",
-    boxShadow: "0 4px 12px var(--primary-soft)",
   },
   actionBtnSuccess: {
     width: "100%",
-    padding: "16px",
-    borderRadius: "16px",
+    padding: "14px",
+    borderRadius: 12,
     border: "none",
     background: "#10b981",
     color: "#fff",
     fontWeight: "800",
-    fontSize: 14,
+    fontSize: 13,
     cursor: "pointer",
-    boxShadow: "0 4px 12px rgba(16, 185, 129, 0.3)",
+    boxShadow: "0 4px 12px rgba(16, 185, 129, 0.15)",
   }
 };
 

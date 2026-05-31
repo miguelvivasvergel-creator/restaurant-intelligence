@@ -44,6 +44,8 @@ class Sale(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     cash_session_id = Column(Integer, ForeignKey("cash_sessions.id"), nullable=True)
     staff_id = Column(Integer, ForeignKey("staff.id"), nullable=True)
+    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=True)
+    delivery_service_id = Column(Integer, ForeignKey("delivery_services.id"), nullable=True)
 
     invoice_number = Column(String(50), unique=True, nullable=False, index=True)
 
@@ -66,6 +68,8 @@ class Sale(Base):
     customer_name = Column(String(150), nullable=True)
     customer_phone = Column(String(50), nullable=True)
     delivery_address = Column(String(255), nullable=True)
+    payment_proof = Column(String(500), nullable=True)
+    delivery_fee = Column(Float, default=0.0, nullable=False)
     notes = Column(Text, nullable=True)
 
     subtotal = Column(Float, nullable=False, default=0)
@@ -77,6 +81,8 @@ class Sale(Base):
     user = relationship("User", back_populates="sales")
     cash_session = relationship("CashSession", back_populates="sales")
     staff = relationship("Staff", back_populates="sales")
+    customer = relationship("Customer")
+    delivery_service = relationship("DeliveryService")
 
     details = relationship(
         "SaleDetail",

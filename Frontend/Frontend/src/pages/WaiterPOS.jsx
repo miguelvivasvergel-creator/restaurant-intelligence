@@ -35,6 +35,33 @@ const getCategoryIcon = (cat) => {
   return '🍽️';
 };
 
+/* ═══════════════════════════════════════════════════════════════════
+   SVG ICONS
+   ═══════════════════════════════════════════════════════════════════ */
+const IconSearch = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+  </svg>
+);
+
+const IconCart = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
+  </svg>
+);
+
+const IconTrash = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+  </svg>
+);
+
+const IconClose = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+  </svg>
+);
+
 const WaiterPOS = ({ isComponent = false }) => {
   const navigate = useNavigate();
   const [products, setProducts] = useState([]);
@@ -100,6 +127,7 @@ const WaiterPOS = ({ isComponent = false }) => {
       }
       return [...prev, { ...product, quantity: 1 }];
     });
+    toast.success(`${product.name} agregado al pedido`, { duration: 1000 });
   };
 
   const removeFromCart = (productId) => {
@@ -143,7 +171,7 @@ const WaiterPOS = ({ isComponent = false }) => {
       };
 
       await salesService.create(saleData);
-      toast.success("¡Comanda enviada!");
+      toast.success("¡Comanda enviada a cocina!");
       setCart([]);
       setOrderInfo({ table_number: "", customer_name: "", payment_method: "pending", notes: "" });
       setIsCheckoutOpen(false);
@@ -160,12 +188,10 @@ const WaiterPOS = ({ isComponent = false }) => {
       {/* Search & Header */}
       <div style={styles.topBar}>
         <div style={styles.searchWrapper}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2.5" style={{marginLeft: 12}}>
-            <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
+          <span style={styles.searchIcon}><IconSearch /></span>
           <input 
             style={styles.searchInput} 
-            placeholder="Buscar plato o bebida..."
+            placeholder="Buscar plato o bebida en el menú..."
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
@@ -175,7 +201,9 @@ const WaiterPOS = ({ isComponent = false }) => {
       {/* Category Nav */}
       <div style={styles.catNav}>
         {categories.map(cat => (
-          <button 
+          <motion.button 
+            whileHover={{ scale: 1.03 }}
+            whileTap={{ scale: 0.97 }}
             key={cat}
             onClick={() => setSelectedCategory(cat)}
             style={{
@@ -185,60 +213,74 @@ const WaiterPOS = ({ isComponent = false }) => {
           >
             <span style={styles.catIcon}>{getCategoryIcon(cat)}</span>
             {cat}
-          </button>
+          </motion.button>
         ))}
       </div>
 
       {/* Product List */}
-      <div style={styles.mainGrid}>
-        <AnimatePresence mode="popLayout">
-          {filteredProducts.map((product, idx) => (
-            <motion.div 
-              key={product.id}
-              layout
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9 }}
-              transition={{ delay: idx * 0.03 }}
-              style={styles.card}
-              onClick={() => addToCart(product)}
-              whileTap={{ scale: 0.96 }}
-            >
-              <div style={styles.imageBox}>
-                {product.image_url ? (
-                  <img src={product.image_url} alt={product.name} style={styles.img} />
-                ) : (
-                  <div style={styles.imgPlaceholder}>{getCategoryIcon(product.category || "")}</div>
-                )}
-                <div style={styles.addBadge}>+</div>
-              </div>
-              <div style={styles.cardInfo}>
-                <h3 style={styles.prodName}>{product.name}</h3>
-                <div style={styles.cardFooter}>
-                  <span style={styles.prodPrice}>{formatCurrency(product.price)}</span>
-                  <div style={styles.smallPlus}>Añadir</div>
+      {loading ? (
+        <div style={styles.loadingState}>
+          <span style={styles.spinner} />
+          Cargando menú...
+        </div>
+      ) : filteredProducts.length === 0 ? (
+        <div style={styles.emptyStateBox}>
+          No se encontraron productos disponibles en esta categoría.
+        </div>
+      ) : (
+        <div style={styles.mainGrid}>
+          <AnimatePresence>
+            {filteredProducts.map((product, idx) => (
+              <motion.div 
+                key={product.id}
+                layout
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={{ duration: 0.2 }}
+                style={styles.card}
+                onClick={() => addToCart(product)}
+                whileTap={{ scale: 0.96 }}
+              >
+                <div style={styles.imageBox}>
+                  {product.image_url ? (
+                    <img src={product.image_url} alt={product.name} style={styles.img} />
+                  ) : (
+                    <div style={styles.imgPlaceholder}>{getCategoryIcon(product.category || "")}</div>
+                  )}
+                  <div style={styles.addBadge}>+</div>
                 </div>
-              </div>
-            </motion.div>
-          ))}
-        </AnimatePresence>
-      </div>
+                <div style={styles.cardInfo}>
+                  <h3 style={styles.prodName}>{product.name}</h3>
+                  <div style={styles.cardFooter}>
+                    <span style={styles.prodPrice}>{formatCurrency(product.price)}</span>
+                    <div style={styles.smallPlus}>Agregar</div>
+                  </div>
+                </div>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </div>
+      )}
 
       {/* Floating Action Button (Cart) */}
       <AnimatePresence>
         {cart.length > 0 && (
           <motion.button 
-            initial={{ y: 100, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 100, opacity: 0 }}
+            initial={{ y: 80, opacity: 0, x: "-50%" }}
+            animate={{ y: 0, opacity: 1, x: "-50%" }}
+            exit={{ y: 80, opacity: 0, x: "-50%" }}
             style={styles.fab}
             onClick={() => setIsCartOpen(true)}
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
           >
             <div style={styles.fabLeft}>
-              <div style={styles.fabBadge}>{cart.reduce((a,b) => a + b.quantity, 0)}</div>
-              <span>Ver Pedido</span>
+              <div style={styles.fabBadge}>
+                <IconCart />
+                <span style={styles.badgeCount}>{cart.reduce((a,b) => a + b.quantity, 0)}</span>
+              </div>
+              <span>Ver Comanda</span>
             </div>
             <strong style={styles.fabPrice}>{formatCurrency(total)}</strong>
           </motion.button>
@@ -265,8 +307,10 @@ const WaiterPOS = ({ isComponent = false }) => {
             >
               <div style={styles.drawerHandle} />
               <div style={styles.drawerHeader}>
-                <h2 style={styles.drawerTitle}>Pedido Actual</h2>
-                <button style={styles.closeBtn} onClick={() => setIsCartOpen(false)}>✕</button>
+                <h2 style={styles.drawerTitle}>Comanda Activa</h2>
+                <button style={styles.closeBtn} onClick={() => setIsCartOpen(false)}>
+                  <IconClose />
+                </button>
               </div>
 
               <div style={styles.drawerScroll}>
@@ -278,7 +322,7 @@ const WaiterPOS = ({ isComponent = false }) => {
                   >
                     <div style={styles.itemMeta}>
                       <div style={styles.itemImgMini}>
-                        {item.image_url ? <img src={item.image_url} style={styles.miniImg} /> : <span>🍴</span>}
+                        {item.image_url ? <img src={item.image_url} style={styles.miniImg} /> : <span>{getCategoryIcon(item.category)}</span>}
                       </div>
                       <div style={styles.itemText}>
                         <div style={styles.itemNameText}>{item.name}</div>
@@ -291,7 +335,9 @@ const WaiterPOS = ({ isComponent = false }) => {
                         <span style={styles.qtyVal}>{item.quantity}</span>
                         <button style={styles.qtyBtn} onClick={() => updateQuantity(item.id, 1)}>+</button>
                       </div>
-                      <button style={styles.trashBtn} onClick={() => removeFromCart(item.id)}>🗑️</button>
+                      <button style={styles.trashBtn} onClick={() => removeFromCart(item.id)}>
+                        <IconTrash />
+                      </button>
                     </div>
                   </motion.div>
                 ))}
@@ -300,11 +346,16 @@ const WaiterPOS = ({ isComponent = false }) => {
               <div style={styles.drawerFooter}>
                 <div style={styles.summaryRow}>
                   <span>Total estimado</span>
-                  <strong>{formatCurrency(total)}</strong>
+                  <strong style={{ color: "var(--success)" }}>{formatCurrency(total)}</strong>
                 </div>
-                <button style={styles.mainActionBtn} onClick={() => { setIsCartOpen(false); setIsCheckoutOpen(true); }}>
-                  Continuar a Mesa
-                </button>
+                <motion.button 
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.99 }}
+                  style={styles.mainActionBtn} 
+                  onClick={() => { setIsCartOpen(false); setIsCheckoutOpen(true); }}
+                >
+                  Asignar Mesa y Enviar
+                </motion.button>
               </div>
             </motion.div>
           </>
@@ -316,17 +367,22 @@ const WaiterPOS = ({ isComponent = false }) => {
         {isCheckoutOpen && (
           <div style={styles.overlay} onClick={() => setIsCheckoutOpen(false)}>
             <motion.div 
-              initial={{ scale: 0.9, y: 20, opacity: 0 }}
+              initial={{ scale: 0.95, y: 15, opacity: 0 }}
               animate={{ scale: 1, y: 0, opacity: 1 }}
-              exit={{ scale: 0.9, y: 20, opacity: 0 }}
-              transition={{ type: "spring", damping: 25, stiffness: 300 }}
+              exit={{ scale: 0.95, y: 15, opacity: 0 }}
+              transition={{ duration: 0.25 }}
               style={styles.modal} 
               onClick={e => e.stopPropagation()}
             >
-              <h2 style={styles.modalTitle}>Enviar a Cocina</h2>
+              <div style={styles.modalHeader}>
+                <h2 style={styles.modalTitle}>Enviar Comanda</h2>
+                <button style={styles.closeBtn} onClick={() => setIsCheckoutOpen(false)}>
+                  <IconClose />
+                </button>
+              </div>
               
               <div style={styles.inputGroup}>
-                <label style={styles.inputLabel}>Seleccionar Mesa <span style={{color: "#ef4444"}}>*</span></label>
+                <label style={styles.inputLabel}>Seleccionar Mesa <span style={{color: "var(--danger)"}}>*</span></label>
                 <div style={styles.tablePicker}>
                   {[1,2,3,4,5,6,7,8,9,10,11,12].map(n => (
                     <motion.button 
@@ -349,20 +405,20 @@ const WaiterPOS = ({ isComponent = false }) => {
                 <label style={styles.inputLabel}>Nombre del Cliente (Opcional)</label>
                 <input 
                   style={styles.textInput}
-                  placeholder="Ej: Familia Rodriguez"
+                  placeholder="Ej. Mesa Familiar / Juan"
                   value={orderInfo.customer_name}
                   onChange={e => setOrderInfo({...orderInfo, customer_name: e.target.value})}
                 />
               </div>
 
               <div style={styles.inputGroup}>
-                <label style={styles.inputLabel}>Método de Pago</label>
+                <label style={styles.inputLabel}>Método de Pago inicial</label>
                 <div style={styles.paymentGrid}>
                   {[
-                    { id: "pending", label: "Pendiente 🕒", color: "#f59e0b" },
-                    { id: "efectivo", label: "Efectivo 💵", color: "#22c55e" },
-                    { id: "tarjeta", label: "Tarjeta 💳", color: "#3b82f6" },
-                    { id: "transferencia", label: "Transf. 📱", color: "#8b5cf6" }
+                    { id: "pending", label: "Pendiente (Cobrar luego) 🕒", color: "#f59e0b" },
+                    { id: "cash", label: "Efectivo 💵", color: "#10b981" },
+                    { id: "card", label: "Tarjetas 💳", color: "#3b82f6" },
+                    { id: "transfer", label: "Transferencia 📱", color: "#8b5cf6" }
                   ].map(method => (
                     <motion.button 
                       whileHover={{ scale: 1.02 }}
@@ -381,17 +437,24 @@ const WaiterPOS = ({ isComponent = false }) => {
               </div>
 
               <div style={styles.inputGroup}>
-                <label style={styles.inputLabel}>Notas Especiales</label>
+                <label style={styles.inputLabel}>Indicaciones Especiales (Cocina)</label>
                 <textarea 
                   style={styles.areaInput}
-                  placeholder="Ej: Sin sal, término medio..."
+                  placeholder="Ej. Término 3/4, sin cebolla, hielo aparte..."
                   value={orderInfo.notes}
                   onChange={e => setOrderInfo({...orderInfo, notes: e.target.value})}
                 />
               </div>
 
               <div style={styles.modalButtons}>
-                <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} style={styles.cancelBtn} onClick={() => setIsCheckoutOpen(false)}>Atrás</motion.button>
+                <motion.button 
+                  whileHover={{ scale: 1.02 }} 
+                  whileTap={{ scale: 0.98 }} 
+                  style={styles.cancelBtn} 
+                  onClick={() => setIsCheckoutOpen(false)}
+                >
+                  Atrás
+                </motion.button>
                 <motion.button 
                   whileHover={{ scale: 1.02 }} 
                   whileTap={{ scale: 0.98 }}
@@ -399,7 +462,7 @@ const WaiterPOS = ({ isComponent = false }) => {
                   onClick={handleSendOrder}
                   disabled={submitting}
                 >
-                  {submitting ? "Enviando..." : "Enviar Comanda 🚀"}
+                  {submitting ? "Enviando..." : "Mandar a Cocina 🚀"}
                 </motion.button>
               </div>
             </motion.div>
@@ -418,11 +481,13 @@ const WaiterPOS = ({ isComponent = false }) => {
   );
 };
 
+// ─── Styles ───────────────────────────────────────────────────────────────────
 const styles = {
   container: {
     maxWidth: 900,
     margin: "0 auto",
-    paddingBottom: 100,
+    paddingBottom: 110,
+    paddingTop: 10,
   },
   topBar: {
     marginBottom: 20,
@@ -436,24 +501,30 @@ const styles = {
     display: "flex",
     alignItems: "center",
     background: "var(--surface)",
-    borderRadius: 18,
+    borderRadius: 16,
     border: "1px solid var(--border)",
     padding: "2px",
+  },
+  searchIcon: {
+    display: "flex",
+    alignItems: "center",
+    color: "var(--text-muted)",
+    marginLeft: 14,
   },
   searchInput: {
     flex: 1,
     background: "none",
     border: "none",
-    padding: "14px 12px",
-    color: "#fff",
-    fontSize: 16,
+    padding: "12px",
+    color: "var(--text)",
+    fontSize: 15,
     outline: "none",
   },
   catNav: {
     display: "flex",
     gap: 10,
     overflowX: "auto",
-    paddingBottom: 15,
+    paddingBottom: 16,
     scrollbarWidth: "none",
     msOverflowStyle: "none",
   },
@@ -468,17 +539,16 @@ const styles = {
     color: "var(--text-muted)",
     whiteSpace: "nowrap",
     cursor: "pointer",
-    fontSize: 14,
-    fontWeight: "600",
+    fontSize: 13,
+    fontWeight: "700",
     transition: "all 0.2s",
   },
   catChipActive: {
-    background: "var(--primary)",
-    color: "#fff",
+    background: "var(--primary-soft)",
+    color: "var(--primary)",
     borderColor: "var(--primary)",
-    boxShadow: "0 8px 20px rgba(34, 197, 94, 0.2)",
   },
-  catIcon: { fontSize: 18 },
+  catIcon: { fontSize: 16 },
   mainGrid: {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))",
@@ -486,102 +556,146 @@ const styles = {
   },
   card: {
     background: "var(--surface)",
-    borderRadius: 22,
+    borderRadius: 20,
     border: "1px solid var(--border)",
     overflow: "hidden",
     cursor: "pointer",
     boxShadow: "var(--shadow-sm)",
+    transition: "transform 0.15s",
   },
   imageBox: {
-    height: 120,
-    background: "rgba(255,255,255,0.02)",
+    height: 110,
+    background: "rgba(255,255,255,0.01)",
     position: "relative",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
+    borderBottom: "1px solid var(--border)",
   },
   img: { width: "100%", height: "100%", objectFit: "cover" },
-  imgPlaceholder: { fontSize: 40 },
+  imgPlaceholder: { fontSize: 34 },
   addBadge: {
     position: "absolute",
     bottom: 8,
     right: 8,
-    width: 28,
-    height: 28,
+    width: 24,
+    height: 24,
     background: "var(--primary)",
     color: "#fff",
-    borderRadius: 8,
+    borderRadius: 6,
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
     fontWeight: "800",
-    fontSize: 18,
-    boxShadow: "0 4px 10px rgba(0,0,0,0.3)",
+    fontSize: 16,
+    boxShadow: "0 2px 6px rgba(0,0,0,0.3)",
   },
-  cardInfo: { padding: 14 },
-  prodName: { fontSize: 15, fontWeight: "700", margin: "0 0 10px 0", height: 38, overflow: "hidden" },
+  cardInfo: { padding: 12 },
+  prodName: { fontSize: 14, fontWeight: "700", margin: "0 0 8px 0", height: 36, overflow: "hidden", color: "var(--text)" },
   cardFooter: { display: "flex", justifyContent: "space-between", alignItems: "center" },
-  prodPrice: { fontWeight: "800", color: "var(--primary)", fontSize: 14 },
-  smallPlus: { fontSize: 11, color: "var(--text-muted)", fontWeight: "600", background: "rgba(255,255,255,0.05)", padding: "4px 8px", borderRadius: 6 },
+  prodPrice: { fontWeight: "800", color: "var(--primary)", fontSize: 13 },
+  smallPlus: { fontSize: 10, color: "var(--text-muted)", fontWeight: "700", background: "rgba(255,255,255,0.03)", padding: "3px 8px", borderRadius: 6 },
+
+  loadingState: {
+    display: "flex",
+    alignItems: "center",
+    gap: 12,
+    justifyContent: "center",
+    padding: 60,
+    color: "var(--text-muted)",
+  },
+  spinner: {
+    width: 20,
+    height: 20,
+    border: "3px solid var(--border)",
+    borderTop: "3px solid var(--primary)",
+    borderRadius: "50%",
+    animation: "spin 0.8s linear infinite",
+  },
+  emptyStateBox: {
+    padding: 40,
+    textAlign: "center",
+    color: "var(--text-muted)",
+    fontSize: 14,
+    background: "rgba(255,255,255,0.01)",
+    border: "1px dashed var(--border)",
+    borderRadius: 16,
+  },
 
   fab: {
     position: "fixed",
-    bottom: 30,
+    bottom: 24,
     left: "50%",
-    transform: "translateX(-50%)",
-    width: "calc(100% - 40px)",
-    maxWidth: 500,
-    background: "var(--primary)",
-    borderRadius: 24,
-    padding: "18px 24px",
+    width: "calc(100% - 32px)",
+    maxWidth: 480,
+    background: "linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%)",
+    borderRadius: 20,
+    padding: "16px 20px",
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
     border: "none",
     color: "#fff",
-    boxShadow: "0 20px 40px rgba(0,0,0,0.4)",
+    boxShadow: "0 12px 30px rgba(34,197,94,0.3)",
     cursor: "pointer",
     zIndex: 100,
   },
-  fabLeft: { display: "flex", alignItems: "center", gap: 14, fontWeight: "700", fontSize: 17 },
-  fabBadge: { background: "#fff", color: "var(--primary)", width: 26, height: 26, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: "900" },
-  fabPrice: { fontSize: 18, fontWeight: "900" },
+  fabLeft: { display: "flex", alignItems: "center", gap: 12, fontWeight: "700", fontSize: 15 },
+  fabBadge: { 
+    background: "rgba(255,255,255,0.2)", 
+    color: "#fff", 
+    borderRadius: 8, 
+    display: "flex", 
+    alignItems: "center", 
+    justifyContent: "center", 
+    padding: "6px 10px",
+    gap: 6,
+    position: "relative",
+  },
+  badgeCount: {
+    fontWeight: "900",
+    fontSize: 12,
+  },
+  fabPrice: { fontSize: 16, fontWeight: "800" },
 
-  overlay: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)", zIndex: 1000 },
+  overlay: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.75)", backdropFilter: "blur(6px)", zIndex: 1000 },
   drawer: {
     position: "fixed",
     bottom: 0,
     left: 0,
     right: 0,
-    background: "var(--bg)",
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
+    background: "var(--surface)",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    border: "1px solid var(--border)",
+    borderBottom: "none",
     padding: 24,
-    maxHeight: "85vh",
+    maxHeight: "80vh",
     zIndex: 1001,
     display: "flex",
     flexDirection: "column",
-    boxShadow: "0 -20px 60px rgba(0,0,0,0.3)",
+    boxShadow: "0 -15px 40px rgba(0,0,0,0.4)",
+    backdropFilter: "blur(20px)",
   },
-  drawerHandle: { width: 40, height: 6, background: "rgba(255,255,255,0.1)", borderRadius: 10, margin: "0 auto 20px" },
-  drawerHeader: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 },
-  drawerTitle: { fontSize: 24, fontWeight: "800", margin: 0 },
-  closeBtn: { background: "var(--surface)", border: "none", color: "#fff", width: 40, height: 40, borderRadius: 12, cursor: "pointer" },
-  drawerScroll: { flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 12, paddingBottom: 20 },
-  cartItem: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: 12, background: "var(--surface)", borderRadius: 18 },
+  drawerHandle: { width: 36, height: 4, background: "rgba(255,255,255,0.1)", borderRadius: 10, margin: "0 auto 16px" },
+  drawerHeader: { display: "flex", justifySelf: "stretch", justifyContent: "space-between", alignItems: "center", marginBottom: 16 },
+  drawerTitle: { fontSize: 20, fontWeight: "800", margin: 0, color: "var(--text)" },
+  closeBtn: { background: "rgba(255,255,255,0.03)", border: "1px solid var(--border)", color: "var(--text-muted)", width: 34, height: 34, borderRadius: 10, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" },
+  drawerScroll: { flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 10, paddingBottom: 16 },
+  cartItem: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: 12, background: "var(--bg-soft)", border: "1px solid var(--border)", borderRadius: 16 },
   itemMeta: { display: "flex", gap: 12, alignItems: "center" },
-  itemImgMini: { width: 48, height: 48, borderRadius: 12, background: "rgba(255,255,255,0.02)", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  itemImgMini: { width: 40, height: 40, borderRadius: 10, background: "rgba(255,255,255,0.02)", border: "1px solid var(--border)", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", fontSize: 20 },
   miniImg: { width: "100%", height: "100%", objectFit: "cover" },
-  itemNameText: { fontWeight: "700", fontSize: 15 },
-  itemPriceText: { fontSize: 13, color: "var(--text-muted)" },
-  itemActions: { display: "flex", gap: 12, alignItems: "center" },
-  qtyBox: { display: "flex", gap: 12, alignItems: "center", background: "rgba(0,0,0,0.2)", padding: "6px 12px", borderRadius: 12 },
-  qtyBtn: { background: "none", border: "none", color: "#fff", fontSize: 18, fontWeight: "800", cursor: "pointer" },
-  qtyVal: { fontWeight: "900", minWidth: 20, textAlign: "center" },
-  trashBtn: { background: "none", border: "none", cursor: "pointer", fontSize: 18 },
-  drawerFooter: { paddingTop: 20, borderTop: "1px solid var(--border)" },
-  summaryRow: { display: "flex", justifyContent: "space-between", fontSize: 18, marginBottom: 18 },
-  mainActionBtn: { width: "100%", padding: 18, background: "var(--primary)", color: "#fff", borderRadius: 18, border: "none", fontWeight: "800", fontSize: 18, cursor: "pointer" },
+  itemNameText: { fontWeight: "700", fontSize: 14, color: "var(--text)" },
+  itemPriceText: { fontSize: 12, color: "var(--text-muted)", marginTop: 2 },
+  itemActions: { display: "flex", gap: 10, alignItems: "center" },
+  qtyBox: { display: "flex", gap: 10, alignItems: "center", background: "rgba(0,0,0,0.15)", padding: "4px 10px", borderRadius: 10, border: "1px solid var(--border)" },
+  qtyBtn: { background: "none", border: "none", color: "var(--text)", fontSize: 16, fontWeight: "800", cursor: "pointer", padding: "0 4px" },
+  qtyVal: { fontWeight: "900", minWidth: 16, textAlign: "center", fontSize: 13, color: "var(--text)" },
+  trashBtn: { background: "transparent", border: "none", cursor: "pointer", color: "var(--text-muted)" },
+  drawerFooter: { paddingTop: 16, borderTop: "1px solid var(--border)" },
+  summaryRow: { display: "flex", justifyContent: "space-between", fontSize: 16, marginBottom: 14, color: "var(--text)" },
+  mainActionBtn: { width: "100%", padding: 14, background: "var(--primary)", color: "#fff", borderRadius: 12, border: "none", fontWeight: "800", fontSize: 14, cursor: "pointer" },
 
   modal: {
     position: "fixed",
@@ -589,35 +703,42 @@ const styles = {
     left: "50%",
     transform: "translate(-50%, -50%)",
     width: "90%",
-    maxWidth: 450,
+    maxWidth: 440,
     background: "var(--surface)",
-    borderRadius: 28,
-    padding: 28,
-    zIndex: 1002,
+    borderRadius: 24,
     border: "1px solid var(--border)",
-    boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.5)",
-    maxHeight: "90vh",
+    padding: 24,
+    zIndex: 1002,
+    boxShadow: "0 24px 60px rgba(0,0,0,0.5)",
+    maxHeight: "85vh",
     overflowY: "auto",
-    scrollbarWidth: "none"
+    scrollbarWidth: "none",
+    backdropFilter: "blur(20px)",
   },
-  modalTitle: { fontSize: 24, fontWeight: "800", marginBottom: 24, textAlign: "center", marginTop: 0 },
-  inputGroup: { marginBottom: 20 },
-  inputLabel: { fontSize: 13, fontWeight: "700", color: "var(--text-muted)", marginBottom: 10, display: "block", textTransform: "uppercase", letterSpacing: 0.5 },
-  tablePicker: { display: "flex", flexWrap: "wrap", gap: 10 },
+  modalHeader: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 20,
+  },
+  modalTitle: { fontSize: 18, fontWeight: "800", margin: 0, color: "var(--text)" },
+  inputGroup: { marginBottom: 16 },
+  inputLabel: { fontSize: 11, fontWeight: "700", color: "var(--text-muted)", marginBottom: 8, display: "block", textTransform: "uppercase", letterSpacing: "0.05em" },
+  tablePicker: { display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: 8 },
   tableCircle: { 
-    width: 48, height: 48, borderRadius: 14, border: "1px solid var(--border)", 
-    background: "rgba(255,255,255,0.03)", color: "var(--text-muted)", fontWeight: "700", fontSize: 16,
-    cursor: "pointer", transition: "all 0.2s" 
+    height: 38, borderRadius: 10, border: "1px solid var(--border)", 
+    background: "rgba(255,255,255,0.01)", color: "var(--text-muted)", fontWeight: "700", fontSize: 14,
+    cursor: "pointer", transition: "all 0.15s", display: "flex", alignItems: "center", justifyContent: "center"
   },
-  tableCircleActive: { background: "var(--primary)", borderColor: "var(--primary)", color: "#000", boxShadow: "0 4px 12px rgba(34,197,94,0.3)", transform: "scale(1.05)" },
-  textInput: { width: "100%", padding: "14px 16px", borderRadius: 14, background: "rgba(0,0,0,0.2)", border: "1px solid var(--border)", color: "#fff", outline: "none", fontSize: 15, transition: "border-color 0.2s" },
-  paymentGrid: { display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 10 },
-  paymentBtn: { background: "rgba(0,0,0,0.2)", border: "1px solid var(--border)", color: "var(--text-muted)", padding: "12px", borderRadius: 14, fontWeight: "600", fontSize: 14, cursor: "pointer", transition: "all 0.2s" },
-  paymentBtnActive: { background: "rgba(255,255,255,0.05)", fontWeight: "800", boxShadow: "0 4px 12px rgba(0,0,0,0.2)", transform: "scale(1.02)" },
-  areaInput: { width: "100%", padding: "14px 16px", borderRadius: 14, background: "rgba(0,0,0,0.2)", border: "1px solid var(--border)", color: "#fff", minHeight: 80, outline: "none", resize: "none", fontSize: 15, transition: "border-color 0.2s" },
-  modalButtons: { display: "flex", gap: 12, marginTop: 24 },
-  cancelBtn: { flex: 1, padding: "16px", borderRadius: 16, border: "1px solid var(--border)", background: "rgba(255,255,255,0.03)", color: "#fff", fontWeight: "600", fontSize: 16, cursor: "pointer", transition: "all 0.2s" },
-  sendBtn: { flex: 2, padding: "16px", borderRadius: 16, border: "none", background: "var(--primary)", color: "#000", fontWeight: "800", fontSize: 16, cursor: "pointer", transition: "all 0.2s", boxShadow: "0 4px 12px rgba(34,197,94,0.3)" },
+  tableCircleActive: { background: "var(--primary)", borderColor: "var(--primary)", color: "#fff", boxShadow: "0 2px 8px rgba(34,197,94,0.2)" },
+  textInput: { width: "100%", padding: "12px 14px", borderRadius: 12, background: "var(--bg-soft)", border: "1px solid var(--border)", color: "var(--text)", outline: "none", fontSize: 14, transition: "border-color 0.2s", boxSizing: "border-box" },
+  paymentGrid: { display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 8 },
+  paymentBtn: { background: "rgba(255,255,255,0.01)", border: "1px solid var(--border)", color: "var(--text-muted)", padding: "10px", borderRadius: 12, fontWeight: "600", fontSize: 12, cursor: "pointer", transition: "all 0.2s" },
+  paymentBtnActive: { background: "rgba(255,255,255,0.05)", fontWeight: "800" },
+  areaInput: { width: "100%", padding: "12px 14px", borderRadius: 12, background: "var(--bg-soft)", border: "1px solid var(--border)", color: "var(--text)", minHeight: 60, outline: "none", resize: "vertical", fontSize: 14, transition: "border-color 0.2s", boxSizing: "border-box", fontFamily: "inherit" },
+  modalButtons: { display: "flex", gap: 10, marginTop: 20 },
+  cancelBtn: { flex: 1, padding: "12px", borderRadius: 12, border: "1px solid var(--border)", background: "transparent", color: "var(--text-muted)", fontWeight: "600", fontSize: 14, cursor: "pointer" },
+  sendBtn: { flex: 2, padding: "12px", borderRadius: 12, border: "none", background: "var(--primary)", color: "#fff", fontWeight: "800", fontSize: 14, cursor: "pointer", boxShadow: "0 2px 8px rgba(34,197,94,0.2)" },
 };
 
 export default WaiterPOS;

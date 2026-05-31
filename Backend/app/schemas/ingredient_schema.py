@@ -28,6 +28,7 @@ class IngredientCreate(BaseModel):
                                   description="Costo por unidad — usado para calcular costo real del plato")
     supplier_name: Optional[str] = None
     supplier_phone: Optional[str] = None
+    track_inventory: bool = Field(default=True, description="Si es False, no descuenta stock en ventas")
 
 
 class IngredientUpdate(BaseModel):
@@ -38,6 +39,7 @@ class IngredientUpdate(BaseModel):
     cost_per_unit: Optional[float] = Field(None, ge=0)
     supplier_name: Optional[str] = None
     supplier_phone: Optional[str] = None
+    track_inventory: Optional[bool] = None
     active: Optional[bool] = None
 
 
@@ -52,6 +54,7 @@ class IngredientResponse(BaseModel):
     cost_per_unit: float
     supplier_name: Optional[str] = None
     supplier_phone: Optional[str] = None
+    track_inventory: bool
     active: bool
     last_updated: Optional[date] = None
     created_at: Optional[date] = None
@@ -174,3 +177,4 @@ class InventoryStatusResponse(BaseModel):
     estado: str        # OK | PRECAUCION | BAJO | AGOTADO
     alertas_activas: int
     usado_en_platos: int
+    track_inventory: bool

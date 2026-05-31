@@ -40,6 +40,7 @@ class Ingredient(Base):
     supplier_name  = Column(String(200), nullable=True)
     supplier_phone = Column(String(50),  nullable=True)
 
+    track_inventory = Column(Boolean, nullable=False, default=True)
     active        = Column(Boolean, nullable=False, default=True)
     last_updated  = Column(Date, default=datetime.utcnow)
     created_at    = Column(Date, default=datetime.utcnow)

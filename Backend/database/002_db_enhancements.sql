@@ -953,7 +953,8 @@ SELECT
     (SELECT COUNT(*) FROM inventory_alerts ia
      WHERE ia.ingredient_id = i.id AND ia.resolved = 0) AS alertas_activas,
     (SELECT COUNT(*) FROM recipe_items ri
-     WHERE ri.ingredient_id = i.id) AS usado_en_platos
+     WHERE ri.ingredient_id = i.id) AS usado_en_platos,
+    i.track_inventory
 FROM ingredients i
 WHERE i.active = 1;
 

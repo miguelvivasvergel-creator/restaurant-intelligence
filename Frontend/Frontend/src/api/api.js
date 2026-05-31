@@ -48,7 +48,7 @@ api.interceptors.response.use(
       const isLoginRequest = originalRequest.url?.includes("login");
       const isRefreshRequest = originalRequest.url?.includes("refresh");
 
-      if (!isLoginRequest && !isWaiterPortal && !isRefreshRequest && !originalRequest._retry) {
+      if (!isLoginRequest && !isRefreshRequest && !originalRequest._retry) {
         if (isRefreshing) {
           try {
             const token = await new Promise((resolve, reject) => {
@@ -77,7 +77,12 @@ api.interceptors.response.use(
             .catch((err) => {
               processQueue(err, null);
               localStorage.removeItem("token");
-              if (window.location.pathname !== "/login") {
+              // Redireccionar según de donde venga
+              if (isWaiterPortal) {
+                console.log("401 en WaiterPortal tras intentar refresh. No redirigimos al admin.");
+                // Podríamos redirigir al portal público /menu o recargar la página
+                window.location.reload();
+              } else if (window.location.pathname !== "/login") {
                 window.location.href = "/login";
               }
               reject(err);
@@ -86,8 +91,6 @@ api.interceptors.response.use(
               isRefreshing = false;
             });
         });
-      } else if (isWaiterPortal) {
-        console.log("401 detectado en WaiterPortal. Ignorando redirección al login de admin.");
       }
     }
 

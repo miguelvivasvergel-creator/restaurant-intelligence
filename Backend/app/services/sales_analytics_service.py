@@ -93,7 +93,17 @@ def sales_summary_service(
         expenses_query = expenses_query.filter(Expense.date <= end_date)
     
     total_expenses = float(expenses_query.scalar() or 0)
-    net_profit = total_revenue - total_expenses
+
+    # Calcular COGS (Costo de Materia Prima Vendida)
+    cogs_query = db.query(func.sum(SaleDetail.cost_price_snapshot * SaleDetail.quantity)).join(Sale).filter(Sale.restaurant_id == restaurant_id, Sale.status != "cancelada")
+    if start_date:
+        cogs_query = cogs_query.filter(Sale.created_at >= start_date)
+    if end_date:
+        cogs_query = cogs_query.filter(Sale.created_at <= end_date)
+    
+    total_cogs = float(cogs_query.scalar() or 0)
+
+    net_profit = total_revenue - total_cogs - total_expenses
 
     return {
         "total_sales": total_sales,
@@ -101,6 +111,7 @@ def sales_summary_service(
         "average_ticket": average_ticket,
         "total_collected": round(total_collected, 2),
         "pending_balance": round(pending_balance, 2),
+        "total_cogs": round(total_cogs, 2),
         "total_expenses": round(total_expenses, 2),
         "net_profit": round(net_profit, 2)
     }
@@ -110,11 +121,13 @@ def top_products_service(
     db: Session,
     restaurant_id: int,
     current_user,
+    start_date: Optional[datetime] = None,
+    end_date: Optional[datetime] = None,
     limit: int = 5
 ):
     validate_restaurant_access(db, restaurant_id, current_user)
 
-    results = (
+    query = (
         db.query(
             SaleDetail.product_id.label("product_id"),
             SaleDetail.product_name.label("product_name"),
@@ -126,7 +139,15 @@ def top_products_service(
             Sale.restaurant_id == restaurant_id,
             Sale.status != "cancelada"
         )
-        .group_by(SaleDetail.product_id, SaleDetail.product_name)
+    )
+
+    if start_date:
+        query = query.filter(Sale.created_at >= start_date)
+    if end_date:
+        query = query.filter(Sale.created_at <= end_date)
+
+    results = (
+        query.group_by(SaleDetail.product_id, SaleDetail.product_name)
         .order_by(desc(func.sum(SaleDetail.quantity)))
         .limit(limit)
         .all()
@@ -275,7 +296,7 @@ def dashboard_service(
             db, restaurant_id, current_user, start_date, end_date
         ),
         "top_products": top_products_service(
-            db, restaurant_id, current_user, limit
+            db, restaurant_id, current_user, start_date, end_date, limit
         ),
         "daily_sales": daily_sales_service(
             db, restaurant_id, current_user, start_date, end_date

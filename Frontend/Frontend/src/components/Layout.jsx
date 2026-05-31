@@ -7,6 +7,73 @@ import { decodeToken } from "../utils/authUtils";
 import StaffLockScreen from "./StaffLockScreen";
 import api from "../api/api";
 
+/* ═══════════════════════════════════════════════════════════════════
+   SVG ICONS — Consistent 1.8px stroke, Lucide-style
+   ═══════════════════════════════════════════════════════════════════ */
+const IconMenu = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/>
+  </svg>
+);
+const IconX = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+  </svg>
+);
+const IconChefHat = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M17 21a1 1 0 0 0 1-1v-5.35c0-.457.316-.844.727-1.024a4 4 0 0 0-2.646-7.544 6 6 0 0 0-11.163 0A4 4 0 0 0 2.273 14.626c.41.18.727.567.727 1.024V20a1 1 0 0 0 1 1z"/>
+    <path d="M6 17h12"/>
+  </svg>
+);
+const IconLogOut = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+  </svg>
+);
+const IconSwitchUser = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M16 3h5v5"/><path d="M8 21H3v-5"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>
+  </svg>
+);
+const IconChevronRight = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="9 18 15 12 9 6"/>
+  </svg>
+);
+
+/* ═══════════════════════════════════════════════════════════════════
+   PAGE TRANSITION VARIANTS
+   ═══════════════════════════════════════════════════════════════════ */
+const pageVariants = {
+  initial: { opacity: 0, y: 12 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, y: -8 },
+};
+const pageTransition = { duration: 0.25, ease: [0.25, 0.1, 0.25, 1] };
+
+/* ═══════════════════════════════════════════════════════════════════
+   ROLE LABEL MAP
+   ═══════════════════════════════════════════════════════════════════ */
+const roleLabels = {
+  admin: "Administrador",
+  administrador: "Administrador",
+  manager: "Gerente",
+  gerente: "Gerente",
+  cashier: "Cajero",
+  cajero: "Cajero",
+  waiter: "Mesero",
+  mesero: "Mesero",
+  kitchen: "Cocina",
+  cocina: "Cocina",
+  cocinero: "Cocina",
+  delivery: "Domicilio",
+  domicilio: "Domicilio",
+};
+
+/* ═══════════════════════════════════════════════════════════════════
+   MAIN LAYOUT COMPONENT
+   ═══════════════════════════════════════════════════════════════════ */
 const Layout = ({ children }) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -57,7 +124,7 @@ const Layout = ({ children }) => {
     } else {
       setIsCheckingStaff(false);
     }
-  }, [location.pathname]);
+  }, []);
 
 
 
@@ -113,9 +180,9 @@ const Layout = ({ children }) => {
         path: "/dashboard",
         roles: ["admin", "manager", "cashier"],
         icon: (
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-            <polyline points="9 22 9 12 15 12 15 22" />
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+            <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
           </svg>
         ),
         description: "Vista general del rendimiento del negocio."
@@ -125,8 +192,8 @@ const Layout = ({ children }) => {
         path: "/operations-hub",
         roles: ["admin", "manager", "cashier", "waiter", "kitchen", "delivery"],
         icon: (
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>
           </svg>
         ),
         description: "Punto de venta, monitor de cocina y gestión en vivo."
@@ -136,7 +203,7 @@ const Layout = ({ children }) => {
         path: "/orders",
         roles: ["admin", "manager", "cashier", "waiter", "kitchen", "delivery"],
         icon: (
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
             <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
           </svg>
@@ -148,22 +215,32 @@ const Layout = ({ children }) => {
         path: "/products",
         roles: ["admin", "manager", "cashier"],
         icon: (
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-            <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-            <line x1="12" y1="22.08" x2="12" y2="12" />
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+            <path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>
           </svg>
         ),
-        description: "Administra tu catálogo de productos y existencias."
+        description: "Administra tu catálogo de productos y recetas."
+      },
+      {
+        label: "Ingredientes",
+        path: "/ingredients",
+        roles: ["admin", "manager", "cashier"],
+        icon: (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+          </svg>
+        ),
+        description: "Materia prima, compras y alertas de stock."
       },
       {
         label: "Finanzas",
         path: "/finances-hub",
         roles: ["admin", "manager", "cashier"],
         icon: (
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="12" y1="1" x2="12" y2="23" />
-            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/>
+            <path d="M12 18V6"/>
           </svg>
         ),
         description: "Control de caja, gastos, historial y analítica avanzada."
@@ -173,11 +250,9 @@ const Layout = ({ children }) => {
         path: "/staff",
         roles: ["admin"],
         icon: (
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-            <circle cx="9" cy="7" r="4" />
-            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" />
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
           </svg>
         ),
         description: "Gestión de equipo, roles, PINs y pagos de nómina."
@@ -187,11 +262,9 @@ const Layout = ({ children }) => {
         path: "/clientes",
         roles: ["admin", "manager", "cashier", "waiter"],
         icon: (
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-            <circle cx="9" cy="7" r="4" />
-            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M18 20a6 6 0 0 0-12 0"/><circle cx="12" cy="10" r="4"/>
+            <circle cx="12" cy="12" r="10"/>
           </svg>
         ),
         description: "Base de datos y fidelización de clientes."
@@ -201,9 +274,9 @@ const Layout = ({ children }) => {
         path: "/restaurant",
         roles: ["admin"],
         icon: (
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+            <circle cx="12" cy="12" r="3"/>
           </svg>
         ),
         description: "Configuración del restaurante, marca y personal."
@@ -251,17 +324,34 @@ const Layout = ({ children }) => {
           display: "flex", 
           justifyContent: "space-between", 
           alignItems: "center", 
-          padding: "15px 30px",
+          padding: "16px 28px",
           background: "var(--surface)",
-          borderBottom: "1px solid var(--border)"
+          borderBottom: "1px solid var(--border)",
+          backdropFilter: "blur(12px)",
         }}>
-          <h2 style={{ margin: 0, color: "var(--primary)", fontSize: "20px" }}>🍳 MONITOR KDS</h2>
-          <div style={{ display: "flex", gap: "15px" }}>
-            <button onClick={switchUser} style={{ padding: "8px 16px", borderRadius: 8, border: "1px solid var(--primary)", background: "transparent", color: "var(--primary)", cursor: "pointer", fontWeight: "600" }}>Cambiar Usuario</button>
-            <button onClick={logout} style={{ padding: "8px 16px", borderRadius: 8, border: "none", background: "#ef4444", color: "white", cursor: "pointer", fontWeight: "600" }}>Salir</button>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div style={{
+              width: 38, height: 38, borderRadius: 10,
+              background: "rgba(34,197,94,0.12)", border: "1px solid rgba(34,197,94,0.2)",
+              display: "flex", alignItems: "center", justifyContent: "center",
+              color: "var(--primary)",
+            }}>
+              <IconChefHat />
+            </div>
+            <h2 style={{ margin: 0, color: "var(--text)", fontSize: 18, fontWeight: 700, letterSpacing: "-0.01em" }}>
+              Monitor KDS
+            </h2>
+          </div>
+          <div style={{ display: "flex", gap: 10 }}>
+            <button onClick={switchUser} style={styles.kdsBtn}>
+              <IconSwitchUser /> Cambiar
+            </button>
+            <button onClick={logout} style={{ ...styles.kdsBtn, borderColor: "rgba(239,68,68,0.3)", background: "rgba(239,68,68,0.08)", color: "#fca5a5" }}>
+              <IconLogOut /> Salir
+            </button>
           </div>
         </header>
-        <main style={{ padding: "30px" }}>
+        <main style={{ padding: 24 }}>
           {children}
         </main>
         <ToastContainer />
@@ -271,15 +361,38 @@ const Layout = ({ children }) => {
 
   // Prevenir parpadeo mientras comprobamos
   if (isCheckingStaff && isLocked) {
-    return <div style={{ background: "var(--bg)", minHeight: "100vh" }}></div>;
+    return (
+      <div style={{ background: "var(--bg)", minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <motion.div
+          animate={{ opacity: [0.3, 1, 0.3] }}
+          transition={{ repeat: Infinity, duration: 1.5 }}
+          style={{ color: "var(--text-muted)", fontSize: 14 }}
+        >
+          Cargando…
+        </motion.div>
+      </div>
+    );
   }
+
+  const displayRole = roleLabels[userRole] || "Usuario";
 
   return (
     <div style={styles.app}>
-      {isMobile && sidebarOpen && (
-        <div style={styles.mobileOverlay} onClick={() => setSidebarOpen(false)} />
-      )}
+      {/* Mobile overlay */}
+      <AnimatePresence>
+        {isMobile && sidebarOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            style={styles.mobileOverlay}
+            onClick={() => setSidebarOpen(false)}
+          />
+        )}
+      </AnimatePresence>
 
+      {/* ═══════ SIDEBAR ═══════ */}
       <aside
         style={{
           ...styles.sidebar,
@@ -288,20 +401,22 @@ const Layout = ({ children }) => {
         }}
       >
         <div>
+          {/* Brand */}
           <div style={styles.brandCard}>
             <div style={styles.brandTop}>
               <div style={styles.logoIcon}>
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
                   <path d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM11 19.93C7.05 19.43 4 16.05 4 12C4 7.95 7.05 4.57 11 4.07V19.93ZM13 4.07C16.95 4.57 20 7.95 20 12C20 16.05 16.95 19.43 13 19.93V4.07Z" fill="var(--primary)"/>
-                  <path d="M13 12H16V14H13V12Z" fill="var(--info)"/>
-                  <path d="M13 16H16V18H13V16Z" fill="var(--info)"/>
                 </svg>
               </div>
-              <h2 style={styles.logo}>RIVELYS</h2>
+              <div>
+                <h2 style={styles.logo}>RIVELYS</h2>
+                <p style={styles.subtitle}>Restaurant Intelligence</p>
+              </div>
             </div>
-            <p style={styles.subtitle}>Inteligencia que impulsa tu restaurante</p>
           </div>
 
+          {/* Navigation */}
           <nav style={styles.nav}>
             {menuItems.map((item) => {
               const active = location.pathname.startsWith(item.path);
@@ -327,84 +442,94 @@ const Layout = ({ children }) => {
                     </motion.div>
                   )}
 
-                  <div style={{...styles.navIcon, color: active ? "var(--primary)" : "var(--text-muted)" }}>
+                  <div style={{
+                    ...styles.navIcon,
+                    color: active ? "var(--primary)" : "var(--text-muted)",
+                  }}>
                     {item.icon}
                   </div>
 
-                  <div style={styles.navTextBlock}>
-                    <span
-                      style={{
-                        ...styles.navLabel,
-                        ...(active ? styles.navLabelActive : {}),
-                      }}
-                    >
-                      {item.label}
-                    </span>
-                  </div>
+                  <span style={{
+                    ...styles.navLabel,
+                    ...(active ? styles.navLabelActive : {}),
+                  }}>
+                    {item.label}
+                  </span>
                 </button>
               );
             })}
           </nav>
         </div>
 
+        {/* Footer */}
         <div style={styles.sidebarFooter}>
+          {/* User card */}
           <div style={styles.userCard}>
             <div style={styles.userAvatar}>
-              {user?.username?.charAt(0).toUpperCase() || "👤"}
+              {user?.username?.charAt(0).toUpperCase() || "U"}
             </div>
-            <div>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <p style={styles.userTitle}>{user?.username || "Usuario"}</p>
-              <p style={styles.userSubtitle}>
-                {user?.role === 'admin' ? 'Administrador' : user?.role === 'manager' ? 'Gerente' : 'Empleado'}
-              </p>
+              <p style={styles.userSubtitle}>{displayRole}</p>
             </div>
           </div>
 
-          <button onClick={switchUser} style={{...styles.logoutButton, borderColor: "var(--primary-soft)", background: "rgba(37,99,235,0.1)", color: "var(--primary)", marginBottom: 10 }}>
-            Cambiar usuario (PIN)
+          <button onClick={switchUser} style={styles.switchBtn}>
+            <IconSwitchUser />
+            <span>Cambiar usuario</span>
           </button>
           
           <button onClick={logout} style={styles.logoutButton}>
-            Cerrar sesión principal
+            <IconLogOut />
+            <span>Cerrar sesión</span>
           </button>
         </div>
       </aside>
 
+      {/* Staff lock overlay */}
       <AnimatePresence>
         {isLocked && user && (
-          <div style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 10000,
-            background: 'var(--bg)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center'
-          }}>
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 10000,
+              background: 'var(--bg)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}
+          >
             <StaffLockScreen 
               restaurantId={user.restaurant_id} 
               onUnlock={handleUnlock} 
             />
-          </div>
+          </motion.div>
         )}
       </AnimatePresence>
 
+      {/* ═══════ MAIN CONTENT ═══════ */}
       <main style={styles.main}>
+        {/* Top header bar */}
         <header style={styles.header}>
           <div style={styles.headerLeft}>
             {isMobile && (
               <button
                 style={styles.menuToggle}
                 onClick={() => setSidebarOpen(true)}
+                aria-label="Abrir menú"
               >
-                ☰
+                <IconMenu />
               </button>
             )}
 
-            <div>
+            <div style={{ minWidth: 0 }}>
               <div style={styles.breadcrumb}>
                 <span style={styles.breadcrumbText}>Rivelys</span>
-                <span style={styles.breadcrumbDot}>•</span>
+                <span style={styles.breadcrumbSep}><IconChevronRight /></span>
                 <span style={styles.breadcrumbCurrent}>
                   {currentPage?.label || "Panel"}
                 </span>
@@ -423,14 +548,27 @@ const Layout = ({ children }) => {
 
           <div style={styles.headerRight}>
             <div style={styles.headerBadge}>
-              <span style={styles.headerBadgeDot} />
-              Sistema activo
+              <motion.span
+                animate={{ scale: [1, 1.3, 1], opacity: [1, 0.6, 1] }}
+                transition={{ repeat: Infinity, duration: 2, ease: "easeInOut" }}
+                style={styles.headerBadgeDot}
+              />
+              En línea
             </div>
           </div>
         </header>
 
+        {/* Page content with transition */}
         <section style={styles.contentWrapper}>
-          <div style={styles.content}>{children}</div>
+          <motion.div
+            key={location.pathname}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.15, ease: "easeOut" }}
+            style={styles.content}
+          >
+            {children}
+          </motion.div>
         </section>
       </main>
 
@@ -443,6 +581,9 @@ const Layout = ({ children }) => {
   );
 };
 
+/* ═══════════════════════════════════════════════════════════════════
+   STYLES
+   ═══════════════════════════════════════════════════════════════════ */
 const styles = {
   app: {
     display: "flex",
@@ -455,23 +596,28 @@ const styles = {
   mobileOverlay: {
     position: "fixed",
     inset: 0,
-    background: "rgba(15, 23, 42, 0.42)",
+    background: "rgba(0, 0, 0, 0.5)",
+    backdropFilter: "blur(4px)",
+    WebkitBackdropFilter: "blur(4px)",
     zIndex: 40,
   },
 
+  /* ─── Sidebar ─── */
   sidebar: {
     width: 260,
     minWidth: 260,
-    background: "var(--surface)", // Cambiamos a surface para que el indicator (que es --bg) resalte
+    background: "var(--surface)",
     color: "var(--text)",
-    padding: "24px 0 24px 16px", // Quitamos padding derecho para que el indicator pegue al borde
+    padding: "24px 0 24px 16px",
     display: "flex",
     flexDirection: "column",
     justifyContent: "space-between",
     boxSizing: "border-box",
-    borderRight: "none", // Quitamos el borde para el efecto seamless
-    transition: "transform 220ms ease",
+    borderRight: "none",
+    transition: "transform 250ms cubic-bezier(0.4, 0, 0.2, 1)",
     zIndex: 50,
+    overflowY: "auto",
+    overflowX: "hidden",
   },
 
   sidebarMobile: {
@@ -480,7 +626,7 @@ const styles = {
     left: 0,
     bottom: 0,
     transform: "translateX(-100%)",
-    boxShadow: "0 24px 60px rgba(0,0,0,0.35)",
+    boxShadow: "0 24px 60px rgba(0,0,0,0.5)",
   },
 
   sidebarMobileOpen: {
@@ -488,8 +634,8 @@ const styles = {
   },
 
   brandCard: {
-    marginBottom: 32,
-    padding: "0 16px 0 8px", // Añadimos padding derecho para compensar el del sidebar
+    marginBottom: 28,
+    padding: "0 16px 0 8px",
   },
 
   brandTop: {
@@ -499,6 +645,11 @@ const styles = {
   },
 
   logoIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    background: "rgba(34,197,94,0.08)",
+    border: "1px solid rgba(34,197,94,0.15)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -507,25 +658,28 @@ const styles = {
 
   logo: {
     margin: 0,
-    fontSize: 24,
-    fontWeight: "700",
+    fontSize: 20,
+    fontWeight: 800,
     lineHeight: 1.2,
-    letterSpacing: "0.5px",
+    letterSpacing: "0.08em",
     color: "var(--text)",
   },
 
   subtitle: {
-    marginTop: 8,
+    marginTop: 2,
     marginBottom: 0,
     color: "var(--text-muted)",
-    fontSize: 11,
+    fontSize: 10.5,
     lineHeight: 1.4,
+    letterSpacing: "0.04em",
+    textTransform: "uppercase",
   },
 
+  /* Navigation */
   nav: {
     display: "flex",
     flexDirection: "column",
-    gap: 10,
+    gap: 4,
   },
 
   navButton: {
@@ -534,15 +688,17 @@ const styles = {
     alignItems: "center",
     gap: 12,
     width: "100%",
-    padding: "16px 20px",
+    padding: "13px 18px",
     borderRadius: "30px 0 0 30px",
     border: "none",
     background: "transparent",
     color: "var(--text-muted)",
     textAlign: "left",
     cursor: "pointer",
-    transition: "color 0.3s ease",
+    transition: "color 0.2s ease",
     zIndex: 1,
+    fontFamily: "inherit",
+    fontSize: 14,
   },
 
   navButtonActive: {
@@ -565,7 +721,7 @@ const styles = {
     height: 20,
     background: "transparent",
     borderBottomRightRadius: 20,
-    boxShadow: "5px 5px 0 5px var(--bg)", // Ajustado para que sea más sutil
+    boxShadow: "5px 5px 0 5px var(--bg)",
   },
 
   magicCurveBottom: {
@@ -583,65 +739,53 @@ const styles = {
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    fontSize: 20,
     flexShrink: 0,
-    transition: "all 0.3s ease",
-  },
-
-  navTextBlock: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 3,
-    minWidth: 0,
+    transition: "color 0.2s ease",
   },
 
   navLabel: {
     color: "inherit",
-    fontSize: 14,
-    fontWeight: "600",
+    fontSize: 13.5,
+    fontWeight: 600,
+    letterSpacing: "0.01em",
   },
 
   navLabelActive: {
     color: "var(--text)",
+    fontWeight: 700,
   },
 
-  activeMarker: {
-    position: "absolute",
-    left: -16,
-    top: "50%",
-    transform: "translateY(-50%)",
-    width: 4,
-    height: 24,
-    borderRadius: "0 4px 4px 0",
-    background: "var(--primary)",
-    flexShrink: 0,
-  },
-
+  /* Footer */
   sidebarFooter: {
-    marginTop: 24,
+    marginTop: 20,
     display: "grid",
-    gap: 14,
-    paddingRight: 16, // Compensamos el padding del sidebar
+    gap: 8,
+    paddingRight: 16,
   },
 
   userCard: {
     display: "flex",
     gap: 12,
     alignItems: "center",
-    padding: 12,
-    borderRadius: 12,
-    background: "var(--surface)",
+    padding: "12px 14px",
+    borderRadius: 14,
+    background: "rgba(255,255,255,0.03)",
+    border: "1px solid var(--border)",
+    marginBottom: 4,
   },
 
   userAvatar: {
-    width: 36,
-    height: 36,
+    width: 38,
+    height: 38,
     borderRadius: 10,
-    background: "rgba(255,255,255,0.08)",
+    background: "linear-gradient(135deg, rgba(34,197,94,0.2), rgba(59,130,246,0.15))",
+    border: "1px solid rgba(34,197,94,0.2)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    fontSize: 16,
+    fontSize: 15,
+    fontWeight: 700,
+    color: "var(--primary)",
     flexShrink: 0,
   },
 
@@ -649,28 +793,56 @@ const styles = {
     margin: 0,
     color: "var(--text)",
     fontSize: 13,
-    fontWeight: "600",
+    fontWeight: 600,
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
   },
 
   userSubtitle: {
-    marginTop: 4,
+    marginTop: 2,
     marginBottom: 0,
-    color: "#94a3b8",
-    fontSize: 12,
+    color: "var(--text-muted)",
+    fontSize: 11,
+    textTransform: "uppercase",
+    letterSpacing: "0.04em",
+  },
+
+  switchBtn: {
+    width: "100%",
+    padding: "10px 14px",
+    borderRadius: 12,
+    border: "1px solid rgba(34,197,94,0.15)",
+    background: "rgba(34,197,94,0.06)",
+    color: "var(--primary)",
+    cursor: "pointer",
+    fontWeight: 600,
+    fontSize: 13,
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    fontFamily: "inherit",
+    transition: "all 0.2s ease",
   },
 
   logoutButton: {
     width: "100%",
-    padding: "13px 16px",
-    borderRadius: 16,
-    border: "1px solid rgba(248,113,113,0.24)",
-    background: "rgba(127,29,29,0.14)",
-    color: "#fecaca",
+    padding: "10px 14px",
+    borderRadius: 12,
+    border: "1px solid rgba(239,68,68,0.15)",
+    background: "rgba(239,68,68,0.06)",
+    color: "#fca5a5",
     cursor: "pointer",
-    fontWeight: "700",
-    fontSize: 14,
+    fontWeight: 600,
+    fontSize: 13,
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    fontFamily: "inherit",
+    transition: "all 0.2s ease",
   },
 
+  /* ─── Main content ─── */
   main: {
     flex: 1,
     display: "flex",
@@ -686,8 +858,10 @@ const styles = {
     justifyContent: "space-between",
     alignItems: "flex-start",
     gap: 20,
-    padding: "24px 32px",
-    background: "var(--bg)",
+    padding: "20px 28px",
+    background: "rgba(15,23,42,0.85)",
+    backdropFilter: "blur(16px) saturate(180%)",
+    WebkitBackdropFilter: "blur(16px) saturate(180%)",
     borderBottom: "1px solid var(--border)",
   },
 
@@ -699,58 +873,64 @@ const styles = {
   },
 
   menuToggle: {
-    width: 46,
-    height: 46,
-    borderRadius: 14,
-    border: "1px solid #dbeafe",
-    background: "#ffffff",
-    color: "#1d4ed8",
-    fontSize: 22,
-    fontWeight: "700",
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    border: "1px solid var(--border-strong)",
+    background: "var(--surface)",
+    color: "var(--text)",
     cursor: "pointer",
     flexShrink: 0,
-    boxShadow: "0 8px 18px rgba(37,99,235,0.06)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 0,
+    fontFamily: "inherit",
+    transition: "all 0.2s ease",
   },
 
   breadcrumb: {
     display: "flex",
     alignItems: "center",
-    gap: 8,
-    marginBottom: 8,
-    flexWrap: "wrap",
+    gap: 6,
+    marginBottom: 6,
   },
 
   breadcrumbText: {
     color: "var(--text-muted)",
-    fontSize: 13,
-    fontWeight: "600",
+    fontSize: 12,
+    fontWeight: 500,
   },
 
-  breadcrumbDot: {
+  breadcrumbSep: {
     color: "var(--text-muted)",
-    fontSize: 12,
+    display: "flex",
+    alignItems: "center",
+    opacity: 0.5,
   },
 
   breadcrumbCurrent: {
     color: "var(--primary)",
-    fontSize: 13,
-    fontWeight: "700",
+    fontSize: 12,
+    fontWeight: 600,
   },
 
   headerTitle: {
     margin: 0,
-    fontSize: 28,
-    fontWeight: "700",
+    fontSize: 24,
+    fontWeight: 800,
     color: "var(--text)",
     lineHeight: 1.2,
+    letterSpacing: "-0.02em",
   },
 
   headerText: {
-    marginTop: 6,
+    marginTop: 4,
     marginBottom: 0,
     color: "var(--text-muted)",
-    maxWidth: 700,
+    maxWidth: 600,
     lineHeight: 1.5,
+    fontSize: 13,
   },
 
   headerRight: {
@@ -764,26 +944,27 @@ const styles = {
     display: "inline-flex",
     alignItems: "center",
     gap: 8,
-    background: "var(--surface)",
-    border: "1px solid var(--border)",
-    color: "var(--text)",
+    background: "rgba(34,197,94,0.06)",
+    border: "1px solid rgba(34,197,94,0.15)",
+    color: "var(--primary)",
     borderRadius: 999,
-    padding: "8px 14px",
-    fontWeight: "600",
-    fontSize: 13,
+    padding: "7px 14px",
+    fontWeight: 600,
+    fontSize: 12,
   },
 
   headerBadgeDot: {
-    width: 8,
-    height: 8,
+    display: "block",
+    width: 7,
+    height: 7,
     borderRadius: 999,
     background: "var(--primary)",
-    boxShadow: "0 0 0 4px var(--primary-soft)",
+    boxShadow: "0 0 0 3px rgba(34,197,94,0.2)",
   },
 
   contentWrapper: {
     flex: 1,
-    padding: 28,
+    padding: 24,
     boxSizing: "border-box",
     minWidth: 0,
   },
@@ -791,6 +972,23 @@ const styles = {
   content: {
     width: "100%",
     maxWidth: "100%",
+  },
+
+  /* KDS buttons */
+  kdsBtn: {
+    padding: "8px 16px",
+    borderRadius: 10,
+    border: "1px solid rgba(34,197,94,0.25)",
+    background: "rgba(34,197,94,0.08)",
+    color: "var(--primary)",
+    cursor: "pointer",
+    fontWeight: 600,
+    fontSize: 13,
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    fontFamily: "inherit",
+    transition: "all 0.2s ease",
   },
 };
 

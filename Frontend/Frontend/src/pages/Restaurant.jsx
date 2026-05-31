@@ -1,8 +1,51 @@
 import { useEffect, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import Layout from "../components/Layout";
+import PageHeader from "../components/ui/PageHeader";
+import SectionCard from "../components/ui/SectionCard";
+import MetricCard from "../components/ui/MetricCard";
 import { restaurantService } from "../services/restaurantService";
 import { imageService } from "../services/imageService";
 import { toast } from "../store/useToastStore";
+
+/* ═══════════════════════════════════════════════════════════════════
+   SVG ICONS
+   ═══════════════════════════════════════════════════════════════════ */
+const IconEdit = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4z"/>
+  </svg>
+);
+
+const IconCopy = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+  </svg>
+);
+
+const IconUpload = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+  </svg>
+);
+
+const IconClose = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+  </svg>
+);
+
+const IconSave = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>
+  </svg>
+);
+
+const IconTrash = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+  </svg>
+);
 
 const emptyForm = {
   name: "",
@@ -12,6 +55,8 @@ const emptyForm = {
   logo_url: "",
   active: true,
   waiter_pin: "1234",
+  whatsapp_phone_number_id: "",
+  whatsapp_access_token: "",
 };
 
 const Restaurant = () => {
@@ -42,6 +87,9 @@ const Restaurant = () => {
           address: currentRestaurant.address || "",
           logo_url: currentRestaurant.logo_url || "",
           waiter_pin: currentRestaurant.waiter_pin || "1234",
+          transfer_instructions: currentRestaurant.transfer_instructions || "",
+          whatsapp_phone_number_id: currentRestaurant.whatsapp_phone_number_id || "",
+          whatsapp_access_token: "",
           active:
             typeof currentRestaurant.active === "boolean"
               ? currentRestaurant.active
@@ -118,7 +166,13 @@ const Restaurant = () => {
         address: form.address.trim() || null,
         logo_url: form.logo_url || null,
         active: !!form.active,
+        transfer_instructions: form.transfer_instructions.trim() || null,
+        whatsapp_phone_number_id: form.whatsapp_phone_number_id.trim() || null,
       };
+
+      if (form.whatsapp_access_token.trim()) {
+        payload.whatsapp_access_token = form.whatsapp_access_token.trim();
+      }
 
       const data = await restaurantService.update(restaurant.id, payload);
 
@@ -130,6 +184,9 @@ const Restaurant = () => {
         address: data.address || "",
         logo_url: data.logo_url || "",
         waiter_pin: data.waiter_pin || "1234",
+        transfer_instructions: data.transfer_instructions || "",
+        whatsapp_phone_number_id: data.whatsapp_phone_number_id || "",
+        whatsapp_access_token: "",
         active: typeof data.active === "boolean" ? data.active : true,
       });
 
@@ -160,6 +217,9 @@ const Restaurant = () => {
       address: restaurant.address || "",
       logo_url: restaurant.logo_url || "",
       waiter_pin: restaurant.waiter_pin || "1234",
+      transfer_instructions: restaurant.transfer_instructions || "",
+      whatsapp_phone_number_id: restaurant.whatsapp_phone_number_id || "",
+      whatsapp_access_token: "",
       active: typeof restaurant.active === "boolean" ? restaurant.active : true,
     });
 
@@ -191,103 +251,115 @@ const Restaurant = () => {
   if (loading) {
     return (
       <Layout>
-        <div style={styles.emptyState}>Cargando configuración...</div>
+        <div style={styles.loadingWrapper}>
+          <span style={styles.spinner} />
+          Cargando perfil del restaurante...
+        </div>
       </Layout>
     );
   }
 
+  // Define Page Header Actions
+  const headerActions = restaurant ? (
+    <div style={styles.headerActions}>
+      {!editing ? (
+        <motion.button
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.98 }}
+          style={styles.primaryButton}
+          onClick={() => {
+            setEditing(true);
+            setError("");
+            setSuccess("");
+          }}
+        >
+          <IconEdit /> Editar Información
+        </motion.button>
+      ) : (
+        <>
+          <motion.button 
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+            style={styles.secondaryButton} 
+            onClick={cancelEdit}
+          >
+            <IconClose /> Cancelar
+          </motion.button>
+          <motion.button
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+            style={styles.primaryButton}
+            onClick={updateRestaurant}
+            disabled={saving}
+          >
+            <IconSave /> {saving ? "Guardando..." : "Guardar Cambios"}
+          </motion.button>
+        </>
+      )}
+    </div>
+  ) : null;
+
   return (
     <Layout>
-      <div>
-        <div style={styles.headerBlock}>
-          <div>
-            <h2 style={styles.pageTitle}>Mi restaurante</h2>
-            <p style={styles.pageText}>
-              Configura la identidad principal de tu negocio y mantén actualizada la información operativa.
-            </p>
-          </div>
-
-          {restaurant && (
-            <div style={styles.headerActions}>
-              {!editing ? (
-                <button
-                  style={styles.primaryButton}
-                  onClick={() => {
-                    setEditing(true);
-                    setError("");
-                    setSuccess("");
-                  }}
-                >
-                  Editar información
-                </button>
-              ) : (
-                <>
-                  <button style={styles.secondaryButton} onClick={cancelEdit}>
-                    Cancelar
-                  </button>
-                  <button
-                    style={styles.primaryButton}
-                    onClick={updateRestaurant}
-                    disabled={saving}
-                  >
-                    {saving ? "Guardando..." : "Guardar cambios"}
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-        </div>
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.4 }}
+        style={styles.container}
+      >
+        <PageHeader
+          title="Mi Restaurante"
+          description="Configura la identidad corporativa de tu negocio, administra información de contacto y obtén links de acceso para tu equipo."
+          actions={headerActions}
+        />
 
         {error && <div style={styles.errorBox}>{error}</div>}
         {success && <div style={styles.successBox}>{success}</div>}
 
         {!restaurant ? (
           <div style={styles.createWrapper}>
-            <div style={styles.createCard}>
-              <div style={styles.cardHeader}>
-                <div>
-                  <h3 style={styles.sectionTitle}>Crear restaurante</h3>
-                  <p style={styles.sectionText}>
-                    Antes de gestionar productos, ventas y finanzas, registra la información base del negocio.
-                  </p>
-                </div>
-              </div>
-
+            <SectionCard 
+              title="Registrar tu Restaurante"
+              description="Antes de utilizar las herramientas operativas y financieras, ingresa los datos esenciales de tu establecimiento."
+            >
               <div style={styles.logoSection}>
                 <div style={styles.logoPreviewLarge}>
                   {form.logo_url ? (
-                    <img src={form.logo_url} alt="Logo preview" style={styles.logoImg} />
+                    <img src={form.logo_url} alt="Logo" style={styles.logoImg} />
                   ) : (
-                    <div style={styles.logoPlaceholder}>LOGO</div>
+                    <div style={styles.logoPlaceholder}>RIVELIS</div>
                   )}
                 </div>
                 <div style={styles.logoActions}>
                   <label style={styles.uploadBtn}>
-                    {uploading ? "Subiendo..." : "Subir Logo"}
+                    <IconUpload /> {uploading ? "Subiendo..." : "Subir Logo"}
                     <input type="file" hidden accept="image/*" onChange={handleLogoUpload} disabled={uploading} />
                   </label>
                   {form.logo_url && (
-                    <button style={styles.removeBtn} onClick={() => handleChange("logo_url", "")}>Eliminar</button>
+                    <button style={styles.removeBtn} onClick={() => handleChange("logo_url", "")}>
+                      <IconTrash /> Eliminar
+                    </button>
                   )}
                 </div>
               </div>
 
               <div style={styles.formGrid}>
                 <div style={styles.fullWidth}>
-                  <label style={styles.label}>Nombre</label>
+                  <label style={styles.label}>Nombre Comercial *</label>
                   <input
                     style={styles.input}
-                    placeholder="Nombre del restaurante"
+                    placeholder="Ej. La Cabrera Restaurante"
                     value={form.name}
                     onChange={(e) => handleChange("name", e.target.value)}
                   />
                 </div>
 
                 <div>
-                  <label style={styles.label}>Correo</label>
+                  <label style={styles.label}>Email de Contacto *</label>
                   <input
                     style={styles.input}
-                    placeholder="correo@restaurante.com"
+                    type="email"
+                    placeholder="Ej. contacto@lacabrera.com"
                     value={form.email}
                     onChange={(e) => handleChange("email", e.target.value)}
                   />
@@ -297,310 +369,382 @@ const Restaurant = () => {
                   <label style={styles.label}>Teléfono</label>
                   <input
                     style={styles.input}
-                    placeholder="3001234567"
+                    placeholder="Ej. 3001234567"
                     value={form.phone}
                     onChange={(e) => handleChange("phone", e.target.value)}
                   />
                 </div>
 
                 <div style={styles.fullWidth}>
-                  <label style={styles.label}>Dirección</label>
+                  <label style={styles.label}>Dirección Física</label>
                   <input
                     style={styles.input}
-                    placeholder="Dirección del negocio"
+                    placeholder="Ej. Calle 85 # 12-45, Bogotá"
                     value={form.address}
                     onChange={(e) => handleChange("address", e.target.value)}
                   />
                 </div>
               </div>
 
-              <button
+              <motion.button
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.99 }}
                 onClick={createRestaurant}
                 disabled={saving}
                 style={styles.primaryButtonWide}
               >
-                {saving ? "Creando..." : "Crear restaurante"}
-              </button>
-            </div>
+                {saving ? "Creando registro..." : "Crear e inicializar restaurante"}
+              </motion.button>
+            </SectionCard>
           </div>
         ) : (
           <div style={styles.grid}>
-            <div style={styles.card}>
-              <div style={styles.cardHeader}>
-                <div>
-                  <h3 style={styles.sectionTitle}>Información general</h3>
-                  <p style={styles.sectionText}>
-                    Define la identidad visible y los datos de contacto de tu restaurante.
-                  </p>
-                </div>
-              </div>
-
-              {!editing ? (
-                <div style={styles.infoList}>
-                  <div style={styles.infoRow}>
-                    <span style={styles.infoLabel}>Nombre</span>
-                    <strong style={styles.infoValue}>{restaurant.name}</strong>
-                  </div>
-
-                  <div style={styles.infoRow}>
-                    <span style={styles.infoLabel}>Correo</span>
-                    <strong style={styles.infoValue}>{restaurant.email}</strong>
-                  </div>
-
-                  <div style={styles.infoRow}>
-                    <span style={styles.infoLabel}>Teléfono</span>
-                    <strong style={styles.infoValue}>
-                      {restaurant.phone || "No registrado"}
-                    </strong>
-                  </div>
-
-                  <div style={styles.addressCard}>
-                    <span style={styles.infoLabel}>Dirección</span>
-                    <p style={styles.addressText}>
-                      {restaurant.address || "No registrada"}
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div style={styles.formGrid}>
-                  <div style={styles.fullWidth}>
-                    <div style={styles.logoSection}>
+            {/* Left: General Info */}
+            <SectionCard
+              title="Información General"
+              description={editing ? "Modifica los campos del formulario y guarda los cambios." : "Ficha de identidad comercial del negocio."}
+            >
+              <AnimatePresence mode="wait">
+                {!editing ? (
+                  <motion.div
+                    key="view"
+                    initial={{ opacity: 0, y: 5 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -5 }}
+                    style={styles.infoList}
+                  >
+                    <div style={styles.logoViewBox}>
                       <div style={styles.logoPreviewLarge}>
-                        {form.logo_url ? (
-                          <img src={form.logo_url} alt="Logo preview" style={styles.logoImg} />
+                        {restaurant.logo_url ? (
+                          <img src={restaurant.logo_url} alt="Logo" style={styles.logoImg} />
                         ) : (
-                          <div style={styles.logoPlaceholder}>LOGO</div>
-                        )}
-                      </div>
-                      <div style={styles.logoActions}>
-                        <label style={styles.uploadBtn}>
-                          {uploading ? "Cambiando..." : "Cambiar Logo"}
-                          <input type="file" hidden accept="image/*" onChange={handleLogoUpload} disabled={uploading} />
-                        </label>
-                        {form.logo_url && (
-                          <button style={styles.removeBtn} onClick={() => handleChange("logo_url", "")}>Eliminar</button>
+                          <div style={styles.logoPlaceholder}>SIN LOGO</div>
                         )}
                       </div>
                     </div>
-                  </div>
-                  <div style={styles.fullWidth}>
-                    <label style={styles.label}>Nombre</label>
-                    <input
-                      style={styles.input}
-                      value={form.name}
-                      onChange={(e) => handleChange("name", e.target.value)}
-                    />
-                  </div>
 
-                  <div>
-                    <label style={styles.label}>Correo</label>
-                    <input
-                      style={styles.input}
-                      value={form.email}
-                      onChange={(e) => handleChange("email", e.target.value)}
-                    />
-                  </div>
+                    <div style={styles.infoRow}>
+                      <span style={styles.infoLabel}>Nombre</span>
+                      <strong style={styles.infoValue}>{restaurant.name}</strong>
+                    </div>
 
-                  <div>
-                    <label style={styles.label}>Teléfono</label>
-                    <input
-                      style={styles.input}
-                      value={form.phone}
-                      onChange={(e) => handleChange("phone", e.target.value)}
-                    />
-                  </div>
+                    <div style={styles.infoRow}>
+                      <span style={styles.infoLabel}>Correo</span>
+                      <strong style={styles.infoValue}>{restaurant.email}</strong>
+                    </div>
 
-                  <div style={styles.fullWidth}>
-                    <label style={styles.label}>Dirección</label>
-                    <input
-                      style={styles.input}
-                      value={form.address}
-                      onChange={(e) => handleChange("address", e.target.value)}
-                    />
-                  </div>
+                    <div style={styles.infoRow}>
+                      <span style={styles.infoLabel}>Teléfono</span>
+                      <strong style={styles.infoValue}>
+                        {restaurant.phone || "No registrado"}
+                      </strong>
+                    </div>
 
-                  <div style={styles.fullWidth}>
-                    <label style={styles.label}>PIN del Mesero (4 dígitos)</label>
-                    <input
-                      style={styles.input}
-                      maxLength={4}
-                      value={form.waiter_pin}
-                      onChange={(e) => handleChange("waiter_pin", e.target.value.replace(/\D/g, ""))}
-                    />
-                  </div>
-                  <div style={styles.fullWidth}>
-                    <label style={styles.checkboxLabel}>
+                    <div style={styles.infoRow}>
+                      <span style={styles.infoLabel}>Bot WhatsApp</span>
+                      <strong style={{...styles.infoValue, color: restaurant.has_whatsapp_token ? "#4ade80" : "var(--text-muted)"}}>
+                        {restaurant.has_whatsapp_token ? "🤖 Conectado" : "No configurado"}
+                      </strong>
+                    </div>
+
+                    {restaurant.whatsapp_phone_number_id && (
+                      <div style={styles.infoRow}>
+                        <span style={styles.infoLabel}>WhatsApp ID</span>
+                        <strong style={styles.infoValue}>{restaurant.whatsapp_phone_number_id}</strong>
+                      </div>
+                    )}
+
+                    <div style={styles.addressCard}>
+                      <span style={styles.infoLabel}>Dirección</span>
+                      <p style={styles.addressText}>
+                        {restaurant.address || "No registrada"}
+                      </p>
+                    </div>
+
+                    <div style={styles.addressCard}>
+                      <span style={styles.infoLabel}>Instrucciones de Transferencia</span>
+                      <p style={{ ...styles.addressText, whiteSpace: "pre-line" }}>
+                        {restaurant.transfer_instructions || "No configuradas"}
+                      </p>
+                    </div>
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="edit"
+                    initial={{ opacity: 0, y: 5 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -5 }}
+                    style={styles.formGrid}
+                  >
+                    <div style={styles.fullWidth}>
+                      <div style={styles.logoSection}>
+                        <div style={styles.logoPreviewLarge}>
+                          {form.logo_url ? (
+                            <img src={form.logo_url} alt="Logo" style={styles.logoImg} />
+                          ) : (
+                            <div style={styles.logoPlaceholder}>RIVELIS</div>
+                          )}
+                        </div>
+                        <div style={styles.logoActions}>
+                          <label style={styles.uploadBtn}>
+                            <IconUpload /> {uploading ? "Subiendo..." : "Cambiar Logo"}
+                            <input type="file" hidden accept="image/*" onChange={handleLogoUpload} disabled={uploading} />
+                          </label>
+                          {form.logo_url && (
+                            <button style={styles.removeBtn} onClick={() => handleChange("logo_url", "")}>
+                              <IconTrash /> Eliminar
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={styles.fullWidth}>
+                      <label style={styles.label}>Nombre Comercial *</label>
                       <input
-                        type="checkbox"
-                        checked={form.active}
-                        onChange={(e) => handleChange("active", e.target.checked)}
+                        style={styles.input}
+                        value={form.name}
+                        onChange={(e) => handleChange("name", e.target.value)}
                       />
-                      <span>Restaurante activo</span>
-                    </label>
+                    </div>
+
+                    <div>
+                      <label style={styles.label}>Correo de Contacto *</label>
+                      <input
+                        style={styles.input}
+                        value={form.email}
+                        onChange={(e) => handleChange("email", e.target.value)}
+                      />
+                    </div>
+
+                    <div>
+                      <label style={styles.label}>Teléfono</label>
+                      <input
+                        style={styles.input}
+                        value={form.phone}
+                        onChange={(e) => handleChange("phone", e.target.value)}
+                      />
+                    </div>
+
+                    <div style={styles.fullWidth}>
+                      <label style={styles.label}>Dirección</label>
+                      <input
+                        style={styles.input}
+                        value={form.address}
+                        onChange={(e) => handleChange("address", e.target.value)}
+                      />
+                    </div>
+
+                    <div style={styles.fullWidth}>
+                      <label style={styles.label}>PIN del Comandero (4 dígitos)</label>
+                      <input
+                        style={styles.input}
+                        maxLength={4}
+                        value={form.waiter_pin}
+                        onChange={(e) => handleChange("waiter_pin", e.target.value.replace(/\D/g, ""))}
+                      />
+                    </div>
+
+                    <div style={styles.fullWidth}>
+                      <label style={styles.label}>Instrucciones de Transferencia Bancaria</label>
+                      <textarea
+                        style={styles.textarea}
+                        placeholder="Ingresa los datos para que tus clientes te transfieran (Nequi, Bancolombia, etc.). Esta información se le enviará automáticamente por WhatsApp."
+                        rows={3}
+                        value={form.transfer_instructions}
+                        onChange={(e) => handleChange("transfer_instructions", e.target.value)}
+                      />
+                    </div>
+
+                    <div style={styles.fullWidth}>
+                      <h4 style={{ margin: "16px 0 8px 0", color: "var(--text)" }}>Integración WhatsApp (Meta)</h4>
+                    </div>
+                    
+                    <div style={styles.fullWidth}>
+                      <label style={styles.label}>WhatsApp Phone Number ID</label>
+                      <input
+                        style={styles.input}
+                        placeholder="Ej. 105484008105377"
+                        value={form.whatsapp_phone_number_id}
+                        onChange={(e) => handleChange("whatsapp_phone_number_id", e.target.value)}
+                      />
+                    </div>
+
+                    <div style={styles.fullWidth}>
+                      <label style={styles.label}>WhatsApp Access Token</label>
+                      <input
+                        style={styles.input}
+                        type="password"
+                        placeholder={restaurant.has_whatsapp_token ? "Token ya configurado. Escribe aquí para reemplazarlo" : "Pega tu Token Permanente de Meta aquí"}
+                        value={form.whatsapp_access_token}
+                        onChange={(e) => handleChange("whatsapp_access_token", e.target.value)}
+                      />
+                    </div>
+
+                    <div style={styles.fullWidth}>
+                      <label style={styles.checkboxLabel}>
+                        <input
+                          type="checkbox"
+                          checked={form.active}
+                          onChange={(e) => handleChange("active", e.target.checked)}
+                          style={styles.checkbox}
+                        />
+                        <span>Habilitar operaciones comerciales en este restaurante</span>
+                      </label>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </SectionCard>
+
+            {/* Right: Technical info and Portal Link */}
+            <div style={styles.rightColumn}>
+              <SectionCard
+                title="Estado del Sistema"
+                description="Parámetros e identificadores clave de base de datos para la plataforma."
+              >
+                <div style={styles.statusGrid}>
+                  <div style={styles.statusCard}>
+                    <span style={styles.statusLabel}>Identificador UUID</span>
+                    <span style={styles.uuidText}>{restaurant.id}</span>
+                  </div>
+
+                  <div style={styles.statusCard}>
+                    <span style={styles.statusLabel}>Estatus Técnico</span>
+                    <div style={styles.statusBadgeWrapper}>
+                      <span
+                        style={{
+                          ...styles.statusValue,
+                          color: restaurant.active ? "#4ade80" : "#ef4444",
+                          background: restaurant.active ? "rgba(34,197,94,0.12)" : "rgba(239,68,68,0.12)",
+                          border: restaurant.active ? "1px solid rgba(34,197,94,0.2)" : "1px solid rgba(239,68,68,0.2)",
+                        }}
+                      >
+                        {restaurant.active ? "Activo" : "Inactivo"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div style={styles.statusCard}>
+                    <span style={styles.statusLabel}>Fecha de Alta</span>
+                    <strong style={styles.statusTextVal}>
+                      {new Date(restaurant.created_at).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })}
+                    </strong>
                   </div>
                 </div>
-              )}
-            </div>
 
-            <div style={styles.card}>
-              <div style={styles.cardHeader}>
-                <div>
-                  <h3 style={styles.sectionTitle}>Estado del sistema</h3>
-                  <p style={styles.sectionText}>
-                    Revisa datos técnicos y el estado general del negocio dentro de la plataforma.
-                  </p>
+                <div style={styles.noteBox}>
+                  Este registro vincula de forma única tu punto de venta físico con los módulos inteligentes de Rivelis. No compartas el Identificador UUID.
                 </div>
-              </div>
+              </SectionCard>
 
-              <div style={styles.statusGrid}>
-                <div style={styles.statusCard}>
-                  <span style={styles.statusLabel}>ID</span>
-                  <strong style={styles.statusValue}>{restaurant.id}</strong>
-                </div>
-
-                <div style={styles.statusCard}>
-                  <span style={styles.statusLabel}>Estado</span>
-                  <strong
-                    style={{
-                      ...styles.statusValue,
-                      color: restaurant.active ? "#15803d" : "#b91c1c",
-                    }}
-                  >
-                    {restaurant.active ? "Activo" : "Inactivo"}
-                  </strong>
-                </div>
-
-                <div style={styles.statusCard}>
-                  <span style={styles.statusLabel}>Creado</span>
-                  <strong style={styles.statusValue}>
-                    {new Date(restaurant.created_at).toLocaleString()}
-                  </strong>
-                </div>
-              </div>
-
-              <div style={styles.noteBox}>
-                Esta sección sirve como base de configuración para el resto del sistema: POS, órdenes, productos, finanzas y analítica.
-              </div>
-
-              <div style={{...styles.card, marginTop: 20}}>
-                <h3 style={styles.sectionTitle}>Acceso Meseros</h3>
-                <p style={styles.sectionText}>Link directo para que los meseros envíen comandas desde sus teléfonos.</p>
-                
-                <div style={styles.portalLinkBox}>
-                  <code style={styles.linkCode}>
-                    {`${window.location.origin}/waiter-portal/${restaurant.id}`}
-                  </code>
-                  <button 
-                    style={styles.copyBtn}
-                    onClick={() => {
-                      navigator.clipboard.writeText(`${window.location.origin}/waiter-portal/${restaurant.id}`);
-                      toast.success("Link copiado al portapapeles");
-                    }}
-                  >
-                    Copiar Link
-                  </button>
-                </div>
-                <div style={styles.pinDisplay}>
-                  <span>PIN Actual:</span>
-                  <strong>{restaurant.waiter_pin}</strong>
-                </div>
+              <div style={{ marginTop: 24 }}>
+                <SectionCard
+                  title="Acceso de Meseros"
+                  description="Enlace dedicado para que el personal de servicio registre órdenes directamente desde sus teléfonos móviles."
+                >
+                  <div style={styles.portalLinkBox}>
+                    <code style={styles.linkCode}>
+                      {`${window.location.origin}/waiter-portal/${restaurant.id}`}
+                    </code>
+                    <motion.button 
+                      whileHover={{ scale: 1.05 }}
+                      whileTap={{ scale: 0.95 }}
+                      style={styles.copyBtn}
+                      onClick={() => {
+                        navigator.clipboard.writeText(`${window.location.origin}/waiter-portal/${restaurant.id}`);
+                        toast.success("Enlace copiado correctamente");
+                      }}
+                      title="Copiar enlace"
+                    >
+                      <IconCopy /> Copiar Link
+                    </motion.button>
+                  </div>
+                  
+                  <div style={styles.pinDisplay}>
+                    <span style={styles.pinLabel}>PIN de validación activo:</span>
+                    <strong style={styles.pinCode}>{restaurant.waiter_pin}</strong>
+                  </div>
+                </SectionCard>
               </div>
             </div>
           </div>
         )}
-      </div>
+      </motion.div>
     </Layout>
   );
 };
 
+// ─── Styles ───────────────────────────────────────────────────────────────────
 const styles = {
-  headerBlock: {
+  container: { display: "flex", flexDirection: "column", gap: 10 },
+  loadingWrapper: {
     display: "flex",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: "16px",
-    marginBottom: "24px",
-    flexWrap: "wrap",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 80,
+    gap: 16,
+    color: "var(--text-muted)",
+    fontSize: 15,
+  },
+  spinner: {
+    width: 26,
+    height: 26,
+    border: "3px solid var(--border)",
+    borderTop: "3px solid var(--primary)",
+    borderRadius: "50%",
+    animation: "spin 0.8s linear infinite",
   },
   headerActions: {
     display: "flex",
-    gap: "10px",
+    gap: 10,
     flexWrap: "wrap",
-  },
-  pageTitle: {
-    marginTop: 0,
-    marginBottom: "8px",
-    fontSize: "30px",
-    color: "var(--text)",
-  },
-  pageText: {
-    marginTop: 0,
-    marginBottom: 0,
-    color: "var(--text-muted)",
-    lineHeight: 1.6,
-    maxWidth: "760px",
   },
   createWrapper: {
     display: "flex",
     justifyContent: "center",
-  },
-  createCard: {
     width: "100%",
-    maxWidth: "760px",
-    background: "var(--surface)",
-    padding: "26px",
-    borderRadius: "22px",
-    border: "1px solid var(--border)",
-    boxShadow: "var(--shadow-sm)",
   },
   grid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))",
-    gap: "20px",
+    gridTemplateColumns: "1.1fr 0.9fr",
+    gap: 24,
+    alignItems: "start",
   },
-  card: {
-    background: "var(--surface)",
-    padding: "24px",
-    borderRadius: "22px",
-    border: "1px solid var(--border)",
-    boxShadow: "var(--shadow-sm)",
+  rightColumn: {
+    display: "flex",
+    flexDirection: "column",
   },
-  cardHeader: {
-    marginBottom: "18px",
-  },
-  sectionTitle: {
-    marginTop: 0,
-    marginBottom: "8px",
-    color: "var(--text)",
-    fontSize: "22px",
-  },
-  sectionText: {
-    marginTop: 0,
-    marginBottom: 0,
-    color: "var(--text-muted)",
-    lineHeight: 1.6,
+  logoViewBox: {
+    display: "flex",
+    justifyContent: "center",
+    padding: "20px 0",
+    borderBottom: "1px solid var(--border)",
+    marginBottom: 8,
   },
   logoSection: {
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
-    gap: "16px",
-    marginBottom: "24px",
-    padding: "20px",
-    background: "var(--bg-soft)",
-    borderRadius: "16px",
-    border: "1px dashed var(--border-strong)",
+    gap: 16,
+    marginBottom: 24,
+    padding: 24,
+    background: "rgba(255,255,255,0.01)",
+    borderRadius: 20,
+    border: "1px dashed var(--border)",
   },
   logoPreviewLarge: {
-    width: "120px",
-    height: "120px",
-    borderRadius: "20px",
+    width: 110,
+    height: 110,
+    borderRadius: 22,
     overflow: "hidden",
-    background: "var(--surface)",
-    border: "2px solid var(--border)",
+    background: "var(--bg-soft)",
+    border: "1px solid var(--border)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
+    boxShadow: "var(--shadow-sm)",
   },
   logoImg: {
     width: "100%",
@@ -608,187 +752,256 @@ const styles = {
     objectFit: "cover",
   },
   logoPlaceholder: {
-    fontSize: "14px",
-    fontWeight: "700",
+    fontSize: 13,
+    fontWeight: "800",
     color: "var(--text-muted)",
+    letterSpacing: "0.1em",
   },
   logoActions: {
     display: "flex",
-    gap: "10px",
+    gap: 10,
   },
   uploadBtn: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
     padding: "8px 16px",
-    borderRadius: "10px",
+    borderRadius: 10,
     background: "var(--primary)",
-    color: "var(--bg)",
-    fontSize: "13px",
-    fontWeight: "700",
+    color: "#fff",
+    fontSize: 13,
+    fontWeight: 700,
     cursor: "pointer",
+    boxShadow: "0 2px 8px rgba(34,197,94,0.2)",
   },
   removeBtn: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
     padding: "8px 16px",
-    borderRadius: "10px",
-    background: "transparent",
-    border: "1px solid var(--danger)",
-    color: "var(--danger)",
-    fontSize: "13px",
-    fontWeight: "700",
+    borderRadius: 10,
+    background: "rgba(239,68,68,0.1)",
+    border: "1px solid rgba(239,68,68,0.2)",
+    color: "#ef4444",
+    fontSize: 13,
+    fontWeight: 700,
     cursor: "pointer",
   },
   formGrid: {
     display: "grid",
     gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-    gap: "14px",
+    gap: 16,
   },
   fullWidth: {
     gridColumn: "1 / -1",
   },
   label: {
     display: "block",
-    marginBottom: "8px",
-    color: "var(--text)",
-    fontSize: "14px",
-    fontWeight: "700",
+    marginBottom: 6,
+    color: "var(--text-muted)",
+    fontSize: 11,
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.05em",
   },
   input: {
     width: "100%",
     padding: "12px 14px",
-    borderRadius: "14px",
-    border: "1px solid var(--border-strong)",
+    borderRadius: 12,
+    border: "1px solid var(--border)",
     boxSizing: "border-box",
-    background: "var(--surface)",
+    background: "var(--bg-soft)",
     color: "var(--text)",
+    fontSize: 14,
+    outline: "none",
+    transition: "border-color 0.2s, box-shadow 0.2s",
+  },
+  textarea: {
+    width: "100%",
+    padding: "12px 14px",
+    borderRadius: 12,
+    border: "1px solid var(--border)",
+    boxSizing: "border-box",
+    background: "var(--bg-soft)",
+    color: "var(--text)",
+    fontSize: 14,
+    outline: "none",
+    fontFamily: "inherit",
+    resize: "vertical",
+    transition: "border-color 0.2s, box-shadow 0.2s",
   },
   checkboxLabel: {
     display: "inline-flex",
     alignItems: "center",
-    gap: "10px",
-    background: "var(--bg-soft)",
+    gap: 10,
+    background: "rgba(255,255,255,0.01)",
     border: "1px solid var(--border)",
-    borderRadius: "14px",
-    padding: "12px 14px",
+    borderRadius: 12,
+    padding: "12px 16px",
     color: "var(--text)",
-    fontWeight: "600",
-    whiteSpace: "nowrap",
+    fontSize: 13,
+    fontWeight: 600,
+    cursor: "pointer",
+    width: "100%",
+    boxSizing: "border-box",
+  },
+  checkbox: {
+    cursor: "pointer",
+    width: 16,
+    height: 16,
+    accentColor: "var(--primary)",
   },
   primaryButton: {
-    padding: "12px 16px",
-    borderRadius: "14px",
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    padding: "10px 18px",
+    borderRadius: 12,
     border: "none",
-    background: "var(--primary)",
-    color: "var(--bg)",
+    background: "linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%)",
+    color: "#fff",
     cursor: "pointer",
-    fontWeight: "700",
+    fontWeight: 700,
+    fontSize: 14,
+    boxShadow: "0 4px 12px rgba(34,197,94,0.15)",
   },
   primaryButtonWide: {
     width: "100%",
-    marginTop: "18px",
-    padding: "14px 16px",
-    borderRadius: "14px",
+    marginTop: 20,
+    padding: "14px",
+    borderRadius: 12,
     border: "none",
     background: "var(--primary)",
-    color: "var(--bg)",
+    color: "#fff",
     cursor: "pointer",
-    fontWeight: "700",
+    fontWeight: 700,
+    fontSize: 14,
+    boxShadow: "0 4px 12px rgba(34,197,94,0.2)",
   },
   secondaryButton: {
-    padding: "12px 16px",
-    borderRadius: "14px",
-    border: "1px solid var(--border-strong)",
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    padding: "10px 16px",
+    borderRadius: 12,
+    border: "1px solid var(--border)",
     background: "transparent",
     color: "var(--text)",
     cursor: "pointer",
-    fontWeight: "600",
+    fontWeight: 600,
+    fontSize: 14,
   },
   infoList: {
-    display: "grid",
-    gap: "14px",
+    display: "flex",
+    flexDirection: "column",
+    gap: 12,
   },
   infoRow: {
     display: "flex",
     justifyContent: "space-between",
-    gap: "12px",
+    gap: 12,
     alignItems: "center",
-    background: "var(--bg-soft)",
+    background: "rgba(255,255,255,0.01)",
     border: "1px solid var(--border)",
-    borderRadius: "14px",
+    borderRadius: 12,
     padding: "14px 16px",
   },
   infoLabel: {
     color: "var(--text-muted)",
-    fontSize: "14px",
+    fontSize: 13,
   },
   infoValue: {
     color: "var(--text)",
     textAlign: "right",
   },
   addressCard: {
-    background: "var(--bg-soft)",
+    background: "rgba(255,255,255,0.01)",
     border: "1px solid var(--border)",
-    borderRadius: "14px",
+    borderRadius: 12,
     padding: "14px 16px",
-    display: "grid",
-    gap: "8px",
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
   },
   addressText: {
     margin: 0,
     color: "var(--text)",
-    lineHeight: 1.6,
+    lineHeight: 1.5,
+    fontSize: 14,
   },
   statusGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
-    gap: "14px",
+    display: "flex",
+    flexDirection: "column",
+    gap: 14,
   },
   statusCard: {
-    background: "var(--bg-soft)",
+    background: "rgba(255,255,255,0.01)",
     border: "1px solid var(--border)",
-    borderRadius: "16px",
-    padding: "16px",
-    display: "grid",
-    gap: "8px",
+    borderRadius: 16,
+    padding: 16,
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
   },
   statusLabel: {
     color: "var(--text-muted)",
-    fontSize: "13px",
+    fontSize: 11,
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.05em",
+  },
+  uuidText: {
+    fontFamily: "monospace",
+    color: "var(--primary)",
+    fontSize: 13,
+    wordBreak: "break-all",
+  },
+  statusBadgeWrapper: {
+    display: "flex",
   },
   statusValue: {
+    fontSize: 12,
+    fontWeight: 700,
+    padding: "3px 10px",
+    borderRadius: 8,
+  },
+  statusTextVal: {
     color: "var(--text)",
-    fontSize: "18px",
+    fontSize: 13,
   },
   noteBox: {
-    marginTop: "18px",
-    background: "var(--primary-soft)",
-    padding: "14px",
-    borderRadius: "14px",
-    border: "1px solid var(--primary)",
+    marginTop: 18,
+    background: "rgba(34,197,94,0.06)",
+    padding: "12px 16px",
+    borderRadius: 12,
+    border: "1px solid rgba(34,197,94,0.2)",
     color: "var(--primary)",
-    lineHeight: 1.6,
+    fontSize: 13,
+    lineHeight: 1.5,
   },
   errorBox: {
-    background: "var(--danger-soft)",
-    padding: "12px",
-    borderRadius: "12px",
-    color: "var(--danger)",
-    marginBottom: "12px",
-    border: "1px solid var(--danger)",
+    background: "rgba(239,68,68,0.12)",
+    padding: 12,
+    borderRadius: 12,
+    color: "#ef4444",
+    marginBottom: 12,
+    border: "1px solid rgba(239,68,68,0.2)",
+    fontSize: 14,
   },
   successBox: {
-    background: "var(--success-soft)",
-    padding: "12px",
-    borderRadius: "12px",
-    color: "var(--success)",
-    marginBottom: "12px",
-    border: "1px solid var(--success)",
-  },
-  emptyState: {
-    padding: "20px",
+    background: "rgba(34,197,94,0.12)",
+    padding: 12,
+    borderRadius: 12,
+    color: "#4ade80",
+    marginBottom: 12,
+    border: "1px solid rgba(34,197,94,0.2)",
+    fontSize: 14,
   },
   portalLinkBox: {
-    marginTop: 20,
-    background: "rgba(255,255,255,0.03)",
-    padding: 16,
-    borderRadius: 14,
+    marginTop: 12,
+    background: "var(--bg-soft)",
+    padding: 14,
+    borderRadius: 12,
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
@@ -797,26 +1010,46 @@ const styles = {
   },
   linkCode: {
     color: "var(--primary)",
-    fontSize: 13,
+    fontSize: 12,
+    fontFamily: "monospace",
     wordBreak: "break-all",
+    flex: 1,
   },
   copyBtn: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
     background: "var(--primary)",
     border: "none",
-    color: "#000",
+    color: "#fff",
     padding: "8px 14px",
     borderRadius: 8,
     fontSize: 12,
     fontWeight: "700",
     cursor: "pointer",
     whiteSpace: "nowrap",
+    boxShadow: "0 2px 6px rgba(34,197,94,0.2)",
   },
   pinDisplay: {
     marginTop: 14,
-    fontSize: 14,
+    fontSize: 13,
     color: "var(--text-muted)",
     display: "flex",
+    alignItems: "center",
     gap: 8,
+  },
+  pinLabel: {
+    fontSize: 13,
+  },
+  pinCode: {
+    background: "rgba(255,255,255,0.05)",
+    padding: "3px 10px",
+    borderRadius: 6,
+    border: "1px solid var(--border)",
+    color: "var(--text)",
+    fontFamily: "monospace",
+    fontSize: 14,
+    letterSpacing: "0.05em",
   },
 };
 
