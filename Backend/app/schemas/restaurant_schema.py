@@ -47,6 +47,7 @@ class RestaurantPublic(BaseModel):
     address: Optional[str] = None
     logo_url: Optional[str] = None
     transfer_instructions: Optional[str] = None
+    is_open: bool = False
 
     class Config:
         from_attributes = True

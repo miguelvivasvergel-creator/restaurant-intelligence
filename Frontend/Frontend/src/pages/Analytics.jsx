@@ -31,7 +31,11 @@ import {
 
 const COLORS = ["#10B981", "#3B82F6", "#F59E0B", "#8B5CF6", "#EF4444", "#14B8A6"];
 
-const formatCurrency = (value) => `$${Number(value || 0).toFixed(2)}`;
+const formatCurrency = (val) => {
+  return new Intl.NumberFormat('es-CO', {
+    style: 'currency', currency: 'COP', minimumFractionDigits: 0, maximumFractionDigits: 0
+  }).format(val || 0);
+};
 
 const Analytics = ({ isComponent = false }) => {
   const navigate = useNavigate();
@@ -526,4 +530,4 @@ const styles = {
   },
 };
 
-export default Analytics;
+export default Analytics;

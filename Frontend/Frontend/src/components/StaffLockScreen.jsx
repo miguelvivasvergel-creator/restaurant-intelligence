@@ -23,7 +23,7 @@ const StaffLockScreen = ({ onUnlock, restaurantId }) => {
       const data = await authService.staffLogin(restaurantId, p);
       console.log("Login de Staff exitoso:", data.staff.name);
       
-      localStorage.setItem("token", data.access_token);
+      sessionStorage.setItem("staff_token", data.access_token);
       onUnlock(data.staff);
     } catch (err) {
       console.error("Error en staffLogin:", err.response?.data || err.message);
@@ -95,8 +95,8 @@ const StaffLockScreen = ({ onUnlock, restaurantId }) => {
             </motion.button>
           ))}
           <motion.button 
-            whileTap={{ scale: 0.9, backgroundColor: "rgba(239, 68, 68, 0.2)" }}
-            style={{...styles.numBtn, color: "#ef4444"}} 
+            whileTap={{ scale: 0.9, backgroundColor: "rgba(220, 38, 38, 0.2)" }}
+            style={{...styles.numBtn, color: "#DC2626"}} 
             onClick={clearPin}
           >
             C
@@ -109,8 +109,8 @@ const StaffLockScreen = ({ onUnlock, restaurantId }) => {
             0
           </motion.button>
           <motion.button 
-            whileTap={{ scale: 0.9, backgroundColor: "rgba(16, 185, 129, 0.2)" }}
-            style={{...styles.numBtn, color: "#10b981"}} 
+            whileTap={{ scale: 0.9, backgroundColor: "rgba(13, 148, 136, 0.2)" }}
+            style={{...styles.numBtn, color: "#0D9488"}} 
             onClick={() => handleLogin()}
           >
             OK

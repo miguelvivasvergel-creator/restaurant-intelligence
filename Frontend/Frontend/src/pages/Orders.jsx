@@ -6,6 +6,7 @@ import ReceiptTicket from "../components/ReceiptTicket";
 import PageHeader from "../components/ui/PageHeader";
 import MetricCard from "../components/ui/MetricCard";
 import SectionCard from "../components/ui/SectionCard";
+import EmptyState from "../components/ui/EmptyState";
 import { restaurantService } from "../services/restaurantService";
 import { productsService } from "../services/productsService";
 import { salesService } from "../services/salesService";
@@ -13,6 +14,7 @@ import { staffService } from "../services/staffService";
 import { deliveryService } from "../services/deliveryService";
 import { toast } from "../store/useToastStore";
 import { useWebSocket } from "../hooks/useWebSocket";
+import { decodeToken } from "../utils/authUtils";
 
 /* ═══════════════════════════════════════════════════════════════════
    SVG ICONS
@@ -49,6 +51,7 @@ const formatCOP = (val) => {
     style: "currency",
     currency: "COP",
     minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
   }).format(val ?? 0);
 };
 
@@ -130,6 +133,15 @@ const Orders = ({ isComponent = false }) => {
   const [paymentFilter, setPaymentFilter] = useState("");
   const [saleTypeFilter, setSaleTypeFilter] = useState("");
   const [pausedPhones, setPausedPhones] = useState([]);
+  const [userRole, setUserRole] = useState("");
+
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (token) {
+      const user = decodeToken(token);
+      setUserRole(user?.role?.toLowerCase() || "");
+    }
+  }, []);
 
   const loadRestaurant = async () => {
     try {
@@ -423,7 +435,13 @@ const Orders = ({ isComponent = false }) => {
       setSelectedServiceId("");
       await loadAll(selectedDate);
     } catch (err) {
-      const msg = err.response?.data?.detail || "No se pudo despachar el pedido.";
+      let msg = "No se pudo despachar el pedido.";
+      const detail = err.response?.data?.detail;
+      if (Array.isArray(detail)) {
+        msg = detail.map(d => d.msg).join(", ");
+      } else if (typeof detail === "string") {
+        msg = detail;
+      }
       toast.error(msg);
     } finally {
       setDispatchLoading(false);
@@ -510,9 +528,9 @@ const Orders = ({ isComponent = false }) => {
       border: "1px solid rgba(14,165,233,0.25)",
     },
     confirmada: {
-      background: "rgba(234,179,8,0.12)",
-      color: "#facc15",
-      border: "1px solid rgba(234,179,8,0.25)",
+      background: "rgba(217,119,6,0.12)",
+      color: "#B45309",
+      border: "1px solid rgba(217,119,6,0.25)",
     },
     preparando: {
       background: "rgba(168,85,247,0.12)",
@@ -525,32 +543,32 @@ const Orders = ({ isComponent = false }) => {
       border: "1px solid rgba(20,184,166,0.25)",
     },
     entregada: {
-      background: "rgba(34,197,94,0.12)",
-      color: "#4ade80",
-      border: "1px solid rgba(34,197,94,0.25)",
+      background: "rgba(13,148,136,0.12)",
+      color: "#0F766E",
+      border: "1px solid rgba(13,148,136,0.25)",
     },
     cancelada: {
-      background: "rgba(239,68,68,0.12)",
-      color: "#f87171",
-      border: "1px solid rgba(239,68,68,0.25)",
+      background: "rgba(220,38,38,0.12)",
+      color: "#DC2626",
+      border: "1px solid rgba(220,38,38,0.25)",
     },
   };
 
   const paymentBadgeStyles = {
     pendiente: {
-      background: "rgba(239,68,68,0.12)",
-      color: "#f87171",
-      border: "1px solid rgba(239,68,68,0.25)",
+      background: "rgba(220,38,38,0.12)",
+      color: "#DC2626",
+      border: "1px solid rgba(220,38,38,0.25)",
     },
     parcial: {
-      background: "rgba(234,179,8,0.12)",
-      color: "#facc15",
-      border: "1px solid rgba(234,179,8,0.25)",
+      background: "rgba(217,119,6,0.12)",
+      color: "#B45309",
+      border: "1px solid rgba(217,119,6,0.25)",
     },
     pagado: {
-      background: "rgba(34,197,94,0.12)",
-      color: "#4ade80",
-      border: "1px solid rgba(34,197,94,0.25)",
+      background: "rgba(13,148,136,0.12)",
+      color: "#0F766E",
+      border: "1px solid rgba(13,148,136,0.25)",
     },
   };
 
@@ -609,7 +627,7 @@ const Orders = ({ isComponent = false }) => {
         <div style={styles.supportAlertBanner}>
           <div style={styles.supportAlertHeader}>
             <span style={{ fontSize: "16px" }}>🙋‍♂️</span>
-            <span style={{ fontWeight: "700", color: "#f87171" }}>Clientes esperando soporte humano en WhatsApp:</span>
+            <span style={{ fontWeight: "700", color: "#DC2626" }}>Clientes esperando soporte humano en WhatsApp:</span>
           </div>
           <div style={styles.supportAlertList}>
             {pausedPhones.map((phone) => {
@@ -690,24 +708,24 @@ const Orders = ({ isComponent = false }) => {
       {/* Metrics Cards */}
       <div style={styles.metricsGrid}>
         <MetricCard
-          title="Pedidos Totales"
+          label="Pedidos Totales"
           value={generalMetrics.totalOrders}
-          color="var(--info)"
+          tone="primary"
         />
         <MetricCard
-          title="Ingresos Registrados"
+          label="Ingresos Registrados"
           value={formatCOP(generalMetrics.totalRevenue)}
-          color="var(--primary)"
+          tone="default"
         />
         <MetricCard
-          title="Monto Cobrado"
+          label="Monto Cobrado"
           value={formatCOP(generalMetrics.totalCollected)}
-          color="var(--success)"
+          tone="success"
         />
         <MetricCard
-          title="Cuentas Pendientes"
+          label="Cuentas Pendientes"
           value={formatCOP(generalMetrics.pending)}
-          color="var(--warning)"
+          tone="warning"
         />
       </div>
 
@@ -870,7 +888,7 @@ const Orders = ({ isComponent = false }) => {
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     style={{
-                                      color: "#22c55e",
+                                      color: "var(--primary)",
                                       fontWeight: "800",
                                       textDecoration: "underline",
                                       display: "inline-flex",
@@ -937,7 +955,7 @@ const Orders = ({ isComponent = false }) => {
                               <strong
                                 style={{
                                   ...styles.amountValue,
-                                  color: balance > 0 ? "#eab308" : "#4ade80",
+                                  color: balance > 0 ? "#B45309" : "#0F766E",
                                 }}
                               >
                                 {formatCOP(balance)}
@@ -991,20 +1009,35 @@ const Orders = ({ isComponent = false }) => {
                             <IconTicket /> Imprimir Ticket
                           </motion.button>
 
-                          {!isFinal && balance > 0 && (
-                            <motion.button
-                              whileHover={{ scale: 1.02 }}
-                              whileTap={{ scale: 0.98 }}
-                              style={styles.successBadgeBtn}
-                              onClick={() => {
-                                setSelectedOrder(order);
-                                setPaymentModalOpen(true);
-                              }}
-                            >
-                              Registrar Abono
-                            </motion.button>
-                          )}
-                        </div>
+                            {!isFinal && balance > 0 && (
+                              <motion.button
+                                whileHover={{ scale: 1.02 }}
+                                whileTap={{ scale: 0.98 }}
+                                style={styles.successBadgeBtn}
+                                onClick={() => {
+                                  setSelectedOrder(order);
+                                  setPaymentModalOpen(true);
+                                }}
+                              >
+                                Registrar Abono
+                              </motion.button>
+                            )}
+
+                            {(userRole === "admin" || userRole === "administrador") && !isFinal && (
+                              <motion.button
+                                whileHover={{ scale: 1.02 }}
+                                whileTap={{ scale: 0.98 }}
+                                style={{ ...styles.outlineBtn, color: "var(--danger)", borderColor: "rgba(220,38,38,0.3)", background: "rgba(220,38,38,0.05)" }}
+                                onClick={() => {
+                                  if (window.confirm("¿Estás seguro de que quieres forzar la cancelación de este pedido? Esto registrará mermas si ya estaba preparado.")) {
+                                    updateStatus(order.id, "cancelada");
+                                  }
+                                }}
+                              >
+                                🚨 Forzar Cancelación
+                              </motion.button>
+                            )}
+                          </div>
 
                         {/* Collapsible detail panel */}
                         <AnimatePresence>
@@ -1287,14 +1320,14 @@ const Orders = ({ isComponent = false }) => {
                               borderRadius: 6,
                               background:
                                 d.availability === "Libre"
-                                  ? "rgba(34,197,94,0.12)"
-                                  : "rgba(239,68,68,0.12)",
+                                  ? "rgba(13,148,136,0.12)"
+                                  : "rgba(220,38,38,0.12)",
                               color:
-                                d.availability === "Libre" ? "#4ade80" : "#f87171",
+                                d.availability === "Libre" ? "#0F766E" : "#DC2626",
                               border:
                                 d.availability === "Libre"
-                                  ? "1px solid rgba(34,197,94,0.25)"
-                                  : "1px solid rgba(239,68,68,0.25)",
+                                  ? "1px solid rgba(13,148,136,0.25)"
+                                  : "1px solid rgba(220,38,38,0.25)",
                             }}
                           >
                             {d.availability || "—"}
@@ -1341,9 +1374,9 @@ const Orders = ({ isComponent = false }) => {
                               fontWeight: 700,
                               padding: "3px 8px",
                               borderRadius: 6,
-                              background: "rgba(34,197,94,0.12)",
-                              color: "#4ade80",
-                              border: "1px solid rgba(34,197,94,0.25)",
+                              background: "rgba(13,148,136,0.12)",
+                              color: "#0F766E",
+                              border: "1px solid rgba(13,148,136,0.25)",
                             }}
                           >
                             WhatsApp
@@ -1549,7 +1582,7 @@ const styles = {
     fontWeight: "700",
     fontSize: 14,
     cursor: "pointer",
-    boxShadow: "0 4px 12px rgba(34,197,94,0.2)",
+    boxShadow: "0 4px 12px rgba(13,148,136,0.2)",
   },
   secondaryHeaderBtn: {
     padding: "10px 16px",
@@ -1562,18 +1595,18 @@ const styles = {
     fontSize: 14,
   },
   errorBox: {
-    background: "rgba(239,68,68,0.12)",
-    color: "#ef4444",
-    border: "1px solid rgba(239,68,68,0.2)",
+    background: "rgba(220,38,38,0.12)",
+    color: "#DC2626",
+    border: "1px solid rgba(220,38,38,0.2)",
     padding: "12px 16px",
     borderRadius: 12,
     marginBottom: 10,
     fontSize: 14,
   },
   successBox: {
-    background: "rgba(34,197,94,0.12)",
-    color: "#4ade80",
-    border: "1px solid rgba(34,197,94,0.2)",
+    background: "rgba(13,148,136,0.12)",
+    color: "#0F766E",
+    border: "1px solid rgba(13,148,136,0.2)",
     padding: "12px 16px",
     borderRadius: 12,
     marginBottom: 10,
@@ -1858,7 +1891,7 @@ const styles = {
     border: "none",
     background: "var(--success-soft)",
     color: "var(--success)",
-    border: "1px solid rgba(34,197,94,0.2)",
+    border: "1px solid rgba(13,148,136,0.2)",
     cursor: "pointer",
     fontWeight: 700,
     fontSize: 12,
@@ -1941,9 +1974,9 @@ const styles = {
   statusHelpText: { margin: 0, color: "var(--text-muted)", fontSize: 12 },
   statusButtons: { display: "flex", gap: 10, flexWrap: "wrap" },
   warningBox: {
-    background: "rgba(234,179,8,0.08)",
-    color: "#eab308",
-    border: "1px solid rgba(234,179,8,0.2)",
+    background: "rgba(217,119,6,0.08)",
+    color: "#B45309",
+    border: "1px solid rgba(217,119,6,0.2)",
     borderRadius: 12,
     padding: "10px 14px",
     fontSize: 13,
@@ -1981,9 +2014,9 @@ const styles = {
   dangerActionBtn: {
     padding: "10px 16px",
     borderRadius: 10,
-    border: "1px solid rgba(239,68,68,0.2)",
-    background: "rgba(239,68,68,0.08)",
-    color: "#ef4444",
+    border: "1px solid rgba(220,38,38,0.2)",
+    background: "rgba(220,38,38,0.08)",
+    color: "#DC2626",
     cursor: "pointer",
     fontWeight: 700,
     fontSize: 13,
@@ -2062,9 +2095,9 @@ const styles = {
     alignItems: "center",
   },
   removeSmallBtn: {
-    background: "rgba(239,68,68,0.08)",
-    border: "1px solid rgba(239,68,68,0.2)",
-    color: "#ef4444",
+    background: "rgba(220,38,38,0.08)",
+    border: "1px solid rgba(220,38,38,0.2)",
+    color: "#DC2626",
     padding: "10px 14px",
     borderRadius: 10,
     cursor: "pointer",
@@ -2126,8 +2159,8 @@ const styles = {
     objectFit: "contain",
   },
   supportAlertBanner: {
-    background: "rgba(239, 68, 68, 0.08)",
-    border: "1px solid rgba(239, 68, 68, 0.2)",
+    background: "rgba(220, 38, 38, 0.08)",
+    border: "1px solid rgba(220, 38, 38, 0.2)",
     borderRadius: 16,
     padding: 16,
     marginBottom: 20,
@@ -2159,7 +2192,7 @@ const styles = {
   },
   chatSupportBtn: {
     textDecoration: "none",
-    background: "#22c55e",
+    background: "var(--primary)",
     color: "#fff",
     padding: "6px 12px",
     borderRadius: 8,
@@ -2182,9 +2215,9 @@ const styles = {
     marginLeft: "8px",
     padding: "2px 6px",
     fontSize: "11px",
-    background: "rgba(239,68,68,0.12)",
-    color: "#f87171",
-    border: "1px solid rgba(239,68,68,0.25)",
+    background: "rgba(220,38,38,0.12)",
+    color: "#DC2626",
+    border: "1px solid rgba(220,38,38,0.25)",
     borderRadius: "4px",
     cursor: "pointer",
     display: "inline-flex",

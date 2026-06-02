@@ -1,5 +1,8 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 
+import Welcome from "./pages/Welcome";
+import StaffPortalLogin from "./pages/StaffPortalLogin";
+
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import Products from "./pages/Products";
@@ -18,6 +21,7 @@ import FinancesHub from "./pages/FinancesHub";
 import OperationsHub from "./pages/OperationsHub";
 
 import WaiterPortal from "./pages/WaiterPortal";
+import DeliveryPortal from "./pages/DeliveryPortal";
 import Staff from "./pages/Staff";
 
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -27,7 +31,7 @@ function App() {
   return (
     <Router>
       <Routes>
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/" element={<Welcome />} />
 
         <Route
           path="/login"
@@ -183,7 +187,17 @@ function App() {
           element={<WaiterPortal />}
         />
 
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        <Route
+          path="/portal/:restaurantId"
+          element={<StaffPortalLogin />}
+        />
+
+        <Route
+          path="/delivery-portal/:restaurantId"
+          element={<DeliveryPortal />}
+        />
+
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Router>
   );

@@ -24,7 +24,7 @@ export const useWebSocket = (restaurantId, onMessage) => {
       const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
       // Convertir http/https a ws/wss
       const wsBaseUrl = apiUrl.replace(/^http/, "ws");
-      const token = localStorage.getItem("token");
+      const token = sessionStorage.getItem("staff_token") || localStorage.getItem("token");
 
       // BUG 2: No conectar si no hay token (evita WS con token=null → 403)
       if (!token) return;

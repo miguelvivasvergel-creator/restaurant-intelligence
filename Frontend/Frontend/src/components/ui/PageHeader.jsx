@@ -38,14 +38,15 @@ const styles = {
   },
   title: {
     margin: 0,
+    fontFamily: "var(--font-display)",
     fontSize: 28,
     color: "var(--text)",
-    fontWeight: 800,
+    fontWeight: 700,
     letterSpacing: "-0.02em",
   },
   gradientLine: {
     height: 3,
-    background: "linear-gradient(90deg, var(--primary) 0%, rgba(34,197,94,0.1) 100%)",
+    background: "linear-gradient(90deg, var(--primary) 0%, rgba(13,148,136,0.1) 100%)",
     borderRadius: 99,
     marginTop: 6,
     width: "60%",

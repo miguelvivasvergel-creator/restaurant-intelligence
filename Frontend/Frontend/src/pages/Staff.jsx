@@ -162,9 +162,13 @@ const Staff = () => {
               style={styles.card}
             >
               <div style={styles.cardHeader}>
-                <div style={{...styles.roleBadge, backgroundColor: getRoleColor(member.role)}}>
-                  {member.role}
-                </div>
+                    <span style={{
+                      ...styles.roleBadge, 
+                      background: getRoleColors(member.role).bg,
+                      color: getRoleColors(member.role).color
+                    }}>
+                      {member.role}
+                    </span>
                 <div style={styles.actions}>
                   <button style={styles.iconBtn} onClick={() => openEdit(member)}><IconEdit /></button>
                   <button style={styles.iconBtn} onClick={() => handleDelete(member.id)}><IconDelete /></button>
@@ -293,13 +297,14 @@ const Staff = () => {
   );
 };
 
-const getRoleColor = (role) => {
+const getRoleColors = (role) => {
   switch (role) {
-    case "Mesero": return "#3b82f6";
-    case "Cajero": return "#10b981";
-    case "Cocina": return "#f59e0b";
-    case "Domicilio": return "#8b5cf6";
-    default: return "#64748b";
+    case "Mesero": return { bg: "#DBEAFE", color: "#1E40AF" }; // blue
+    case "Cajero": return { bg: "#CCFBF1", color: "#0F766E" }; // teal
+    case "Cocina": return { bg: "#FEF3C7", color: "#B45309" }; // amber
+    case "Domicilio": return { bg: "#EDE9FE", color: "#6D28D9" }; // purple
+    case "Admin": return { bg: "#F1F5F9", color: "#334155" };
+    default: return { bg: "#F1F5F9", color: "#475569" };
   }
 };
 
@@ -336,7 +341,6 @@ const styles = {
     marginBottom: "16px" 
   },
   roleBadge: { 
-    color: "#fff", 
     padding: "4px 10px", 
     borderRadius: "8px", 
     fontSize: "11px", 
@@ -395,9 +399,9 @@ const styles = {
   },
   payBtn: { 
     width: "100%", 
-    background: "rgba(34, 197, 94, 0.08)", 
+    background: "rgba(13, 148, 136, 0.08)", 
     color: "var(--primary)", 
-    border: "1px solid rgba(34, 197, 94, 0.2)", 
+    border: "1px solid rgba(13, 148, 136, 0.2)", 
     padding: "10px", 
     borderRadius: "10px", 
     fontWeight: "700", 

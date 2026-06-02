@@ -32,10 +32,10 @@ const ICONS = {
 };
 
 const COLORS = {
-  success: { bg: "rgba(34,197,94,0.08)", border: "rgba(34,197,94,0.25)", text: "var(--primary)", glow: "rgba(34,197,94,0.15)" },
-  error: { bg: "rgba(239,68,68,0.08)", border: "rgba(239,68,68,0.25)", text: "#f87171", glow: "rgba(239,68,68,0.15)" },
-  warning: { bg: "rgba(245,158,11,0.08)", border: "rgba(245,158,11,0.25)", text: "#fbbf24", glow: "rgba(245,158,11,0.15)" },
-  info: { bg: "rgba(59,130,246,0.08)", border: "rgba(59,130,246,0.25)", text: "#60a5fa", glow: "rgba(59,130,246,0.15)" },
+  success: { bg: "rgba(13,148,136,0.08)", border: "rgba(13,148,136,0.25)", text: "var(--primary)", glow: "rgba(13,148,136,0.15)" },
+  error: { bg: "rgba(220,38,38,0.08)", border: "rgba(220,38,38,0.25)", text: "#DC2626", glow: "rgba(220,38,38,0.15)" },
+  warning: { bg: "rgba(217,119,6,0.08)", border: "rgba(217,119,6,0.25)", text: "#D97706", glow: "rgba(217,119,6,0.15)" },
+  info: { bg: "rgba(37,99,235,0.08)", border: "rgba(37,99,235,0.25)", text: "#2563EB", glow: "rgba(37,99,235,0.15)" },
 };
 
 const ToastContainer = () => {

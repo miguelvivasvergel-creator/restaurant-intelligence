@@ -92,11 +92,11 @@ def get_staff_list(
     
     staff_members = db.query(Staff).filter(Staff.restaurant_id == restaurant_id).all()
     
-    # Obtener ventas activas de tipo domicilio que tengan un repartidor asignado
+    # Obtener ventas activas de tipo domicilio que tengan un repartidor asignado y estén en curso
     active_sales = db.query(Sale).filter(
         Sale.restaurant_id == restaurant_id,
         Sale.sale_type == "delivery",
-        Sale.status.in_(["creada", "confirmada", "preparando", "lista"]),
+        Sale.status.in_(["despachada", "en_camino"]),
         Sale.staff_id.isnot(None)
     ).all()
     

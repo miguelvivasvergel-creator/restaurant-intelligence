@@ -196,6 +196,7 @@ const Customers = () => {
       style: "currency",
       currency: "COP",
       minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
     }).format(amount ?? 0);
 
   const formatDate = (dateStr) => {
@@ -210,8 +211,8 @@ const Customers = () => {
   const getStatusStyle = (status) => {
     const map = {
       VIP: { bg: "rgba(168,85,247,0.15)", color: "#c084fc", border: "1px solid rgba(168,85,247,0.3)" },
-      Frecuente: { bg: "rgba(59,130,246,0.15)", color: "#60a5fa", border: "1px solid rgba(59,130,246,0.3)" },
-      Nuevo: { bg: "rgba(34,197,94,0.15)", color: "#4ade80", border: "1px solid rgba(34,197,94,0.3)" },
+      Frecuente: { bg: "rgba(37,99,235,0.15)", color: "#2563EB", border: "1px solid rgba(37,99,235,0.3)" },
+      Nuevo: { bg: "rgba(13,148,136,0.15)", color: "#0F766E", border: "1px solid rgba(13,148,136,0.3)" },
     };
     return map[status] ?? { bg: "rgba(255,255,255,0.05)", color: "var(--text-muted)", border: "1px solid var(--border)" };
   };
@@ -473,9 +474,9 @@ const Customers = () => {
                               <span style={styles.historyInvoice}>{order.invoice_number}</span>
                               <span style={{
                                 ...styles.historyStatus,
-                                background: order.status === "Pagado" ? "rgba(34,197,94,0.15)" : "rgba(234,179,8,0.15)",
-                                color: order.status === "Pagado" ? "#4ade80" : "#facc15",
-                                border: order.status === "Pagado" ? "1px solid rgba(34,197,94,0.3)" : "1px solid rgba(234,179,8,0.3)",
+                                background: order.status === "Pagado" ? "rgba(13,148,136,0.15)" : "rgba(217,119,6,0.15)",
+                                color: order.status === "Pagado" ? "#0F766E" : "#B45309",
+                                border: order.status === "Pagado" ? "1px solid rgba(13,148,136,0.3)" : "1px solid rgba(217,119,6,0.3)",
                               }}>{order.status}</span>
                             </div>
                             <div style={styles.historyItemFooter}>
@@ -562,12 +563,12 @@ const styles = {
     cursor: "pointer",
     fontSize: 14,
     whiteSpace: "nowrap",
-    boxShadow: "0 4px 12px rgba(34,197,94,0.2)",
+    boxShadow: "0 4px 12px rgba(13,148,136,0.2)",
   },
   errorBanner: {
-    background: "rgba(239,68,68,0.12)",
-    color: "#ef4444",
-    border: "1px solid rgba(239,68,68,0.2)",
+    background: "rgba(220,38,38,0.12)",
+    color: "#DC2626",
+    border: "1px solid rgba(220,38,38,0.2)",
     borderRadius: 12,
     padding: "12px 16px",
     fontSize: 14,
@@ -630,7 +631,7 @@ const styles = {
     transition: "background 0.2s, transform 0.15s",
   },
   trSelected: {
-    background: "rgba(34,197,94,0.06)",
+    background: "rgba(13,148,136,0.06)",
     borderLeft: "3px solid var(--primary)",
   },
   td: { padding: "16px 20px", fontSize: 14, color: "var(--text)" },
@@ -639,7 +640,7 @@ const styles = {
     width: 40,
     height: 40,
     borderRadius: 12,
-    background: "linear-gradient(135deg, var(--primary) 0%, #15803d 100%)",
+    background: "linear-gradient(135deg, var(--primary) 0%, #0B7D72 100%)",
     color: "#fff",
     display: "flex",
     alignItems: "center",
@@ -768,7 +769,7 @@ const styles = {
     width: 44,
     height: 44,
     borderRadius: 12,
-    background: "linear-gradient(135deg, var(--primary) 0%, #15803d 100%)",
+    background: "linear-gradient(135deg, var(--primary) 0%, #0B7D72 100%)",
     color: "#fff",
     display: "flex",
     alignItems: "center",

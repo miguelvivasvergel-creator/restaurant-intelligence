@@ -53,6 +53,20 @@ async def background_process_whatsapp(
     """
     Procesa el mensaje de WhatsApp en segundo plano con su propia sesión de base de datos.
     """
+    if msg_type == "text" and msg_body:
+        from app.services.whatsapp_service import message_debouncer
+        import asyncio
+        
+        tick = await message_debouncer.add_message(from_phone, msg_body)
+        await asyncio.sleep(3.5)
+        
+        current_tick = await message_debouncer.get_tick(from_phone)
+        if current_tick != tick:
+            # Llegó otro mensaje, abortamos esta tarea para que la nueva tarea procese todo
+            return
+            
+        msg_body = await message_debouncer.pop_all_messages(from_phone)
+
     from app.db.session import SessionLocal
     db = SessionLocal()
     try:
@@ -127,6 +141,9 @@ async def receive_webhook(request: Request, background_tasks: BackgroundTasks):
                     elif msg_type == "image":
                         media_id = msg.get("image", {}).get("id")
                         msg_body = msg.get("image", {}).get("caption") # Opcional caption en imagen
+                    elif msg_type == "document":
+                        media_id = msg.get("document", {}).get("id")
+                        msg_body = msg.get("document", {}).get("caption")
                         
                     if from_phone:
                         logger.info(f"Encolando procesamiento de mensaje de WhatsApp de {from_phone} (Tipo: {msg_type})")

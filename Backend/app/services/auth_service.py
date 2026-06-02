@@ -4,6 +4,8 @@ import logging
 import asyncio
 from datetime import datetime, timedelta
 from typing import Dict, Any, Optional
+import jwt
+from jwt.exceptions import InvalidTokenError as JWTError
 
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status

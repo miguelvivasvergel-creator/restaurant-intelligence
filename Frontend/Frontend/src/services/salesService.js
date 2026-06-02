@@ -44,6 +44,10 @@ export const salesService = {
   /** Crea una orden desde el menú digital público (sin auth) */
   createPublic: (data) => publicApi.post("/sales/public", data).then((r) => r.data),
 
+  /** Obtiene el estado público de una orden por su número de factura */
+  getPublicStatus: (invoiceNumber) =>
+    publicApi.get(`/sales/public/status/${invoiceNumber}`).then((r) => r.data),
+
   /** Actualiza el estado de una orden */
   updateStatus: (orderId, status) =>
     api

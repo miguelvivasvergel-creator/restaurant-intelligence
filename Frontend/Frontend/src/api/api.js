@@ -16,9 +16,11 @@ publicApi.interceptors.request.use((config) => {
 });
 
 api.interceptors.request.use((config) => {
+  const staffToken = sessionStorage.getItem("staff_token");
   const token = localStorage.getItem("token");
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+  const activeToken = staffToken || token;
+  if (activeToken) {
+    config.headers.Authorization = `Bearer ${activeToken}`;
   }
   return config;
 });
@@ -65,10 +67,14 @@ api.interceptors.response.use(
         isRefreshing = true;
 
         return new Promise(function (resolve, reject) {
-          publicApi.post("/auth/refresh")
+          publicApi.post("/auth/refresh", {})
             .then(({ data }) => {
               const newToken = data.access_token;
-              localStorage.setItem("token", newToken);
+              if (sessionStorage.getItem("staff_token")) {
+                sessionStorage.setItem("staff_token", newToken);
+              } else {
+                localStorage.setItem("token", newToken);
+              }
               api.defaults.headers.common["Authorization"] = "Bearer " + newToken;
               originalRequest.headers.Authorization = "Bearer " + newToken;
               processQueue(null, newToken);
@@ -77,11 +83,13 @@ api.interceptors.response.use(
             .catch((err) => {
               processQueue(err, null);
               localStorage.removeItem("token");
+              sessionStorage.removeItem("staff_token");
+              localStorage.removeItem("current_staff"); // Prevenir bucle infinito en portales
               // Redireccionar según de donde venga
-              if (isWaiterPortal) {
-                console.log("401 en WaiterPortal tras intentar refresh. No redirigimos al admin.");
-                // Podríamos redirigir al portal público /menu o recargar la página
-                window.location.reload();
+              const isDeliveryPortal = window.location.pathname.includes("/delivery-portal");
+              if (isWaiterPortal || isDeliveryPortal) {
+                console.log("401 en Portal Público tras intentar refresh. No redirigimos al admin.");
+                window.location.href = window.location.pathname; // Limpiar la ruta en lugar de reload() que puede atraparse en bucles
               } else if (window.location.pathname !== "/login") {
                 window.location.href = "/login";
               }

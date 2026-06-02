@@ -1,45 +1,62 @@
-@import url("https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap");
 
 :root {
-  /* Dark Mode Palette based on Rivelys Brandbook */
-  --bg: #0F172A; /* Azul Profundo */
-  --bg-soft: #0B1120;
-  --surface: #1E293B; /* Azul Medio */
-  --surface-soft: #334155;
-  --surface-muted: #1E293B;
+  /* ───────────────────────────────────────────────
+     Premium Light Operations Palette (Rivelis)
+     Variable NAMES preserved for backward-compat;
+     values remapped dark → light design system.
+     ─────────────────────────────────────────────── */
+  --bg: #F2F5F8;            /* main canvas */
+  --bg-soft: #E9EEF3;       /* slightly deeper canvas */
+  --surface: #FFFFFF;       /* cards */
+  --surface-soft: #FAFBFC;  /* zebra / subtle fill */
+  --surface-muted: #F1F5F9; /* muted fill */
 
-  --text: #FFFFFF; /* Blanco */
-  --text-soft: #E5E7EB; /* Gris Claro */
-  --text-muted: #94A3B8;
+  --text: #0F172A;          /* primary text */
+  --text-soft: #334155;     /* soft text */
+  --text-muted: #64748B;    /* secondary / muted labels */
+  --text-faint: #94A3B8;    /* faint meta */
 
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.15);
+  --border: #E2E8F0;
+  --border-strong: #CBD5E1;
 
-  --primary: #22C55E; /* Verde Principal */
-  --primary-strong: #16A34A; /* Verde Exito */
-  --primary-soft: rgba(34, 197, 94, 0.15);
+  --primary: #0D9488;       /* accent teal (was green) */
+  --primary-strong: #0B7D72;
+  --primary-hover: #0F766E; /* darker teal for hover states */
+  --primary-soft: rgba(13, 148, 136, 0.10);
 
   --success: #16A34A;
-  --success-soft: rgba(22, 163, 74, 0.15);
+  --success-soft: rgba(22, 163, 74, 0.10);
 
-  --warning: #F59E0B; /* Amarillo Advertencia */
-  --warning-soft: rgba(245, 158, 11, 0.15);
+  --warning: #D97706;       /* amber */
+  --warning-soft: rgba(217, 119, 6, 0.12);
 
-  --danger: #EF4444; /* Rojo Error */
-  --danger-soft: rgba(239, 68, 68, 0.15);
+  --danger: #DC2626;        /* error */
+  --danger-soft: rgba(220, 38, 38, 0.10);
 
-  --info: #3B82F6; /* Azul Informacion */
-  --premium: #D4AF37; /* Dorado Premium */
+  --info: #2563EB;          /* accent blue */
+  --info-soft: rgba(37, 99, 235, 0.10);
+  --premium: #D4AF37;       /* dorado premium */
 
-  --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.2);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.3);
-  --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.4);
+  /* Dark sidebar tokens (sidebar stays dark on light app) */
+  --bg-sidebar: #07101A;
+  --sidebar-text: #CBD5E1;
+  --sidebar-active: #FFFFFF;
+  --sidebar-hover: #0F2236;
+
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 12px 24px -8px rgba(15, 23, 42, 0.18);
 
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
 
   --transition: 200ms ease;
+
+  /* Type families */
+  --font-display: "Outfit", system-ui, sans-serif; /* headings */
+  --font-body: "Manrope", system-ui, sans-serif;   /* body / UI */
 }
 
 * {
@@ -47,7 +64,7 @@
 }
 
 html {
-  font-family: "Sora", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   scroll-behavior: smooth;
@@ -83,6 +100,9 @@ button {
 
 button:hover {
   transform: translateY(-1px);
+}
+.nav-button:hover {
+  transform: none !important;
 }
 
 button:active {
@@ -132,6 +152,7 @@ h3,
 h4,
 h5,
 h6 {
+  font-family: var(--font-display);
   letter-spacing: -0.02em;
 }
 
@@ -181,6 +202,12 @@ td {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
+  transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.3s ease;
+}
+
+.app-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 24px -8px rgba(15, 23, 42, 0.15), 0 4px 12px rgba(15, 23, 42, 0.08);
 }
 
 .app-soft-card {
@@ -206,8 +233,9 @@ td {
 .app-section-title {
   margin: 0 0 8px 0;
   color: var(--text);
-  font-size: 22px;
-  font-weight: 800;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
 }
 
 .app-section-text {
@@ -306,8 +334,8 @@ td {
 }
 
 @keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 20px rgba(34, 197, 94, 0.1); }
-  50% { box-shadow: 0 0 40px rgba(34, 197, 94, 0.2); }
+  0%, 100% { box-shadow: 0 0 20px rgba(13, 148, 136, 0.1); }
+  50% { box-shadow: 0 0 40px rgba(13, 148, 136, 0.2); }
 }
 
 /* ---------- Login Page Responsive ---------- */
@@ -328,13 +356,13 @@ td {
 
 /* ---------- Login input focus glow override ---------- */
 .login-page input:focus {
-  border-color: #22c55e !important;
-  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.12), 0 4px 16px rgba(0, 0, 0, 0.1) !important;
+  border-color: #0D9488 !important;
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.12) !important;
 }
 
 /* ---------- Login eye button hover ---------- */
 .login-page button[aria-label*="contraseña"]:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface-muted);
   color: var(--primary);
 }
 

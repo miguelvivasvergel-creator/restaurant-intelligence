@@ -25,10 +25,9 @@ const SectionCard = ({ title, description, children, actions = null, padding = 2
 const styles = {
   card: {
     background: "var(--surface)",
-    borderRadius: 24,
+    borderRadius: 12,
     border: "1px solid var(--border)",
-    boxShadow: "var(--shadow-md)",
-    backdropFilter: "blur(16px) saturate(120%)",
+    boxShadow: "var(--shadow-sm)",
     width: "100%",
     boxSizing: "border-box",
     transition: "border-color 0.2s ease, box-shadow 0.2s ease",
@@ -46,8 +45,9 @@ const styles = {
     marginTop: 0,
     marginBottom: 6,
     color: "var(--text)",
-    fontSize: 20,
-    fontWeight: 800,
+    fontFamily: "var(--font-display)",
+    fontSize: 18,
+    fontWeight: 600,
     letterSpacing: "-0.01em",
   },
   description: {

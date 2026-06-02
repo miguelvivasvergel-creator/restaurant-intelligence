@@ -1,6 +1,10 @@
 import React from "react";
 
-const formatCurrency = (value) => `$${Number(value || 0).toFixed(2)}`;
+const formatCurrency = (val) => {
+  return new Intl.NumberFormat('es-CO', {
+    style: 'currency', currency: 'COP', minimumFractionDigits: 0, maximumFractionDigits: 0
+  }).format(val || 0);
+};
 
 const ReceiptTicket = ({ sale, onClose }) => {
   if (!sale) return null;
@@ -189,7 +193,7 @@ const ReceiptTicket = ({ sale, onClose }) => {
               <span>Saldo pendiente</span>
               <strong
                 style={{
-                  color: balance > 0 ? "#b45309" : "#15803d",
+                  color: balance > 0 ? "#b45309" : "#0B7D72",
                 }}
               >
                 {formatCurrency(balance)}

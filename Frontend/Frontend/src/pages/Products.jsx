@@ -21,7 +21,11 @@ const emptyForm = {
   category: "",
 };
 
-const formatCurrency = (value) => `$${Number(value || 0).toFixed(2)}`;
+const formatCurrency = (val) => {
+  return new Intl.NumberFormat('es-CO', {
+    style: 'currency', currency: 'COP', minimumFractionDigits: 0, maximumFractionDigits: 0
+  }).format(val || 0);
+};
 
 const Products = () => {
   const navigate = useNavigate();
@@ -518,7 +522,6 @@ const Products = () => {
                 <div>
                   <label style={styles.label}>Costo (Automático si hay receta)</label>
                   <input
-                    style={styles.input}
                     type="number"
                     min="0"
                     step="0.01"
@@ -1133,13 +1136,13 @@ const styles = {
   },
   lowStockBadge: {
     background: "var(--danger-soft)",
-    color: "#fca5a5",
-    border: "1px solid rgba(239,68,68,0.2)",
+    color: "#B91C1C",
+    border: "1px solid rgba(220,38,38,0.2)",
   },
   okStockBadge: {
     background: "var(--success-soft)",
     color: "var(--primary)",
-    border: "1px solid rgba(34,197,94,0.2)",
+    border: "1px solid rgba(13,148,136,0.2)",
   },
   priceBox: {
     background: "var(--surface)",
@@ -1243,9 +1246,9 @@ const styles = {
   dangerButton: {
     padding: "10px 16px",
     borderRadius: "12px",
-    border: "1px solid rgba(239,68,68,0.2)",
+    border: "1px solid rgba(220,38,38,0.2)",
     background: "var(--danger-soft)",
-    color: "#f87171",
+    color: "#DC2626",
     cursor: "pointer",
     fontWeight: "700",
     fontSize: "13px",
@@ -1261,4 +1264,4 @@ const styles = {
   },
 };
 
-export default Products;
+export default Products;

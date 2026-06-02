@@ -81,11 +81,29 @@ const Layout = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 1024);
   const [user, setUser] = useState(null);
-  const [isLocked, setIsLocked] = useState(true); // Default to locked until we know otherwise
-  const [isCheckingStaff, setIsCheckingStaff] = useState(true);
+  const [isLocked, setIsLocked] = useState(() => {
+    const token = sessionStorage.getItem("staff_token") || localStorage.getItem("token");
+    if (token) {
+      const decoded = decodeToken(token);
+      const r = decoded?.role?.toLowerCase() || "";
+      if (["admin", "administrador", "owner", "propietario"].includes(r)) return false;
+      if (sessionStorage.getItem("staff_unlocked") === "true") return false;
+    }
+    return true;
+  });
+
+  const [isCheckingStaff, setIsCheckingStaff] = useState(() => {
+    const token = sessionStorage.getItem("staff_token") || localStorage.getItem("token");
+    if (token) {
+      const decoded = decodeToken(token);
+      const r = decoded?.role?.toLowerCase() || "";
+      if (["admin", "administrador", "owner", "propietario"].includes(r)) return false;
+    }
+    return true;
+  });
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
+    const token = sessionStorage.getItem("staff_token") || localStorage.getItem("token");
     if (token) {
       const decoded = decodeToken(token);
       if (decoded) {
@@ -93,12 +111,14 @@ const Layout = ({ children }) => {
         setUser(rid ? { ...decoded, restaurant_id: rid } : decoded);
         
         // REGLA 3: Verificar si hay empleados
-        api.get(`/staff/list/${rid}`)
+        if (isCheckingStaff) {
+          api.get(`/staff/list/${rid}`)
           .then(res => {
             const count = res.data.length;
             const sessionUnlocked = sessionStorage.getItem("staff_unlocked") === "true";
 
-            const isAdmin = decoded?.role === "admin" || decoded?.role === "administrador";
+            const userRole = decoded?.role?.toLowerCase();
+            const isAdmin = userRole === "admin" || userRole === "administrador";
 
             if (count === 0 || isAdmin) {
               // Si no hay empleados registrados, o si es Administrador, NO pedimos PIN.
@@ -118,6 +138,7 @@ const Layout = ({ children }) => {
           .finally(() => {
             setIsCheckingStaff(false);
           });
+        }
       } else {
         setIsCheckingStaff(false);
       }
@@ -129,8 +150,8 @@ const Layout = ({ children }) => {
 
 
   const handleUnlock = (staffInfo) => {
-    // Al desbloquear, el token ya se guardó en localStorage dentro del modal
-    const token = localStorage.getItem("token");
+    // Al desbloquear, el token ya se guardó en sessionStorage dentro del modal
+    const token = sessionStorage.getItem("staff_token") || localStorage.getItem("token");
     setUser(decodeToken(token));
     setIsLocked(false);
     sessionStorage.setItem("staff_unlocked", "true");
@@ -188,9 +209,18 @@ const Layout = ({ children }) => {
         description: "Vista general del rendimiento del negocio."
       },
       {
+        label: "Monitor KDS",
+        path: "/kitchen",
+        roles: ["kitchen", "cocina", "cocinero"],
+        icon: (
+          <IconChefHat />
+        ),
+        description: "Visualización para la cocina y control de tiempos."
+      },
+      {
         label: "Operación",
         path: "/operations-hub",
-        roles: ["admin", "manager", "cashier", "waiter", "kitchen", "delivery"],
+        roles: ["admin", "manager", "cashier", "waiter", "delivery"],
         icon: (
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>
@@ -201,7 +231,7 @@ const Layout = ({ children }) => {
       {
         label: "Ordenes",
         path: "/orders",
-        roles: ["admin", "manager", "cashier", "waiter", "kitchen", "delivery"],
+        roles: ["admin", "manager", "cashier", "waiter", "delivery"],
         icon: (
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
@@ -314,9 +344,9 @@ const Layout = ({ children }) => {
     menuItems.find((item) => location.pathname.startsWith(item.path)) || null;
 
   const userRole = user?.role?.toLowerCase() || "";
-  const isKitchen = userRole === "cocina" || userRole === "kitchen" || userRole === "cocinero";
+  const isKitchen = (userRole === "cocina" || userRole === "kitchen" || userRole === "cocinero") && location.pathname === "/kitchen";
 
-  // REGLA 2: Aislamiento total de Cocina (KDS)
+  // REGLA 2: Aislamiento total de Cocina (KDS) solo si están en su ruta
   if (isKitchen && !isLocked && !isCheckingStaff) {
     return (
       <div style={{ background: "var(--bg)", minHeight: "100vh", color: "var(--text)" }}>
@@ -332,7 +362,7 @@ const Layout = ({ children }) => {
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <div style={{
               width: 38, height: 38, borderRadius: 10,
-              background: "rgba(34,197,94,0.12)", border: "1px solid rgba(34,197,94,0.2)",
+              background: "rgba(13,148,136,0.12)", border: "1px solid rgba(13,148,136,0.22)",
               display: "flex", alignItems: "center", justifyContent: "center",
               color: "var(--primary)",
             }}>
@@ -346,7 +376,7 @@ const Layout = ({ children }) => {
             <button onClick={switchUser} style={styles.kdsBtn}>
               <IconSwitchUser /> Cambiar
             </button>
-            <button onClick={logout} style={{ ...styles.kdsBtn, borderColor: "rgba(239,68,68,0.3)", background: "rgba(239,68,68,0.08)", color: "#fca5a5" }}>
+            <button onClick={logout} style={{ ...styles.kdsBtn, borderColor: "rgba(220,38,38,0.3)", background: "rgba(220,38,38,0.08)", color: "#fca5a5" }}>
               <IconLogOut /> Salir
             </button>
           </div>
@@ -400,7 +430,7 @@ const Layout = ({ children }) => {
           ...(isMobile && sidebarOpen ? styles.sidebarMobileOpen : {}),
         }}
       >
-        <div>
+        <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
           {/* Brand */}
           <div style={styles.brandCard}>
             <div style={styles.brandTop}>
@@ -424,6 +454,7 @@ const Layout = ({ children }) => {
               return (
                 <button
                   key={item.path}
+                  className="nav-button"
                   onClick={() => navigate(item.path)}
                   style={{
                     ...styles.navButton,
@@ -444,7 +475,7 @@ const Layout = ({ children }) => {
 
                   <div style={{
                     ...styles.navIcon,
-                    color: active ? "var(--primary)" : "var(--text-muted)",
+                    color: active ? "var(--primary)" : "var(--sidebar-text)",
                   }}>
                     {item.icon}
                   </div>
@@ -562,9 +593,9 @@ const Layout = ({ children }) => {
         <section style={styles.contentWrapper}>
           <motion.div
             key={location.pathname}
-            initial={{ opacity: 0, y: 4 }}
+            initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.15, ease: "easeOut" }}
+            transition={{ type: "spring", stiffness: 260, damping: 20 }}
             style={styles.content}
           >
             {children}
@@ -604,10 +635,10 @@ const styles = {
 
   /* ─── Sidebar ─── */
   sidebar: {
-    width: 260,
-    minWidth: 260,
-    background: "var(--surface)",
-    color: "var(--text)",
+    width: 240,
+    minWidth: 240,
+    background: "var(--bg-sidebar)",
+    color: "var(--sidebar-text)",
     padding: "24px 0 24px 16px",
     display: "flex",
     flexDirection: "column",
@@ -616,8 +647,9 @@ const styles = {
     borderRight: "none",
     transition: "transform 250ms cubic-bezier(0.4, 0, 0.2, 1)",
     zIndex: 50,
-    overflowY: "auto",
-    overflowX: "hidden",
+    position: "sticky",
+    top: 0,
+    height: "100vh",
   },
 
   sidebarMobile: {
@@ -625,6 +657,7 @@ const styles = {
     top: 0,
     left: 0,
     bottom: 0,
+    height: "100%",
     transform: "translateX(-100%)",
     boxShadow: "0 24px 60px rgba(0,0,0,0.5)",
   },
@@ -634,7 +667,7 @@ const styles = {
   },
 
   brandCard: {
-    marginBottom: 28,
+    marginBottom: 8,
     padding: "0 16px 0 8px",
   },
 
@@ -648,8 +681,8 @@ const styles = {
     width: 40,
     height: 40,
     borderRadius: 12,
-    background: "rgba(34,197,94,0.08)",
-    border: "1px solid rgba(34,197,94,0.15)",
+    background: "rgba(13,148,136,0.12)",
+    border: "1px solid rgba(13,148,136,0.22)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -658,17 +691,18 @@ const styles = {
 
   logo: {
     margin: 0,
+    fontFamily: "var(--font-display)",
     fontSize: 20,
-    fontWeight: 800,
+    fontWeight: 700,
     lineHeight: 1.2,
-    letterSpacing: "0.08em",
-    color: "var(--text)",
+    letterSpacing: "0.06em",
+    color: "var(--sidebar-active)",
   },
 
   subtitle: {
     marginTop: 2,
     marginBottom: 0,
-    color: "var(--text-muted)",
+    color: "#5B6B7D",
     fontSize: 10.5,
     lineHeight: 1.4,
     letterSpacing: "0.04em",
@@ -679,7 +713,12 @@ const styles = {
   nav: {
     display: "flex",
     flexDirection: "column",
-    gap: 4,
+    gap: 2,
+    flex: 1,
+    overflowY: "auto",
+    overflowX: "hidden",
+    paddingTop: 20,
+    paddingBottom: 20,
   },
 
   navButton: {
@@ -688,11 +727,11 @@ const styles = {
     alignItems: "center",
     gap: 12,
     width: "100%",
-    padding: "13px 18px",
+    padding: "11px 16px",
     borderRadius: "30px 0 0 30px",
     border: "none",
     background: "transparent",
-    color: "var(--text-muted)",
+    color: "var(--sidebar-text)",
     textAlign: "left",
     cursor: "pointer",
     transition: "color 0.2s ease",
@@ -708,6 +747,7 @@ const styles = {
   magicIndicator: {
     position: "absolute",
     inset: 0,
+    right: -1, // 1px overlap to hide subpixel gaps
     background: "var(--bg)", 
     borderRadius: "30px 0 0 30px",
     zIndex: -1,
@@ -769,8 +809,8 @@ const styles = {
     alignItems: "center",
     padding: "12px 14px",
     borderRadius: 14,
-    background: "rgba(255,255,255,0.03)",
-    border: "1px solid var(--border)",
+    background: "rgba(255,255,255,0.04)",
+    border: "1px solid rgba(255,255,255,0.08)",
     marginBottom: 4,
   },
 
@@ -778,20 +818,20 @@ const styles = {
     width: 38,
     height: 38,
     borderRadius: 10,
-    background: "linear-gradient(135deg, rgba(34,197,94,0.2), rgba(59,130,246,0.15))",
-    border: "1px solid rgba(34,197,94,0.2)",
+    background: "linear-gradient(135deg, rgba(13,148,136,0.35), rgba(37,99,235,0.30))",
+    border: "1px solid rgba(13,148,136,0.30)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
     fontSize: 15,
     fontWeight: 700,
-    color: "var(--primary)",
+    color: "#fff",
     flexShrink: 0,
   },
 
   userTitle: {
     margin: 0,
-    color: "var(--text)",
+    color: "var(--sidebar-active)",
     fontSize: 13,
     fontWeight: 600,
     whiteSpace: "nowrap",
@@ -802,7 +842,7 @@ const styles = {
   userSubtitle: {
     marginTop: 2,
     marginBottom: 0,
-    color: "var(--text-muted)",
+    color: "#5B6B7D",
     fontSize: 11,
     textTransform: "uppercase",
     letterSpacing: "0.04em",
@@ -812,9 +852,9 @@ const styles = {
     width: "100%",
     padding: "10px 14px",
     borderRadius: 12,
-    border: "1px solid rgba(34,197,94,0.15)",
-    background: "rgba(34,197,94,0.06)",
-    color: "var(--primary)",
+    border: "1px solid rgba(13,148,136,0.30)",
+    background: "rgba(13,148,136,0.12)",
+    color: "#5EEAD4",
     cursor: "pointer",
     fontWeight: 600,
     fontSize: 13,
@@ -829,8 +869,8 @@ const styles = {
     width: "100%",
     padding: "10px 14px",
     borderRadius: 12,
-    border: "1px solid rgba(239,68,68,0.15)",
-    background: "rgba(239,68,68,0.06)",
+    border: "1px solid rgba(220,38,38,0.25)",
+    background: "rgba(220,38,38,0.10)",
     color: "#fca5a5",
     cursor: "pointer",
     fontWeight: 600,
@@ -858,8 +898,8 @@ const styles = {
     justifyContent: "space-between",
     alignItems: "flex-start",
     gap: 20,
-    padding: "20px 28px",
-    background: "rgba(15,23,42,0.85)",
+    padding: "20px 32px",
+    background: "rgba(248, 250, 252, 0.85)", // Matches var(--bg) exactly for seamless blending
     backdropFilter: "blur(16px) saturate(180%)",
     WebkitBackdropFilter: "blur(16px) saturate(180%)",
     borderBottom: "1px solid var(--border)",
@@ -917,10 +957,11 @@ const styles = {
 
   headerTitle: {
     margin: 0,
-    fontSize: 24,
-    fontWeight: 800,
+    fontFamily: "var(--font-display)",
+    fontSize: 28,
+    fontWeight: 700,
     color: "var(--text)",
-    lineHeight: 1.2,
+    lineHeight: 1.15,
     letterSpacing: "-0.02em",
   },
 
@@ -944,9 +985,9 @@ const styles = {
     display: "inline-flex",
     alignItems: "center",
     gap: 8,
-    background: "rgba(34,197,94,0.06)",
-    border: "1px solid rgba(34,197,94,0.15)",
-    color: "var(--primary)",
+    background: "var(--primary-soft)",
+    border: "1px solid rgba(13,148,136,0.20)",
+    color: "var(--primary-strong)",
     borderRadius: 999,
     padding: "7px 14px",
     fontWeight: 600,
@@ -959,12 +1000,12 @@ const styles = {
     height: 7,
     borderRadius: 999,
     background: "var(--primary)",
-    boxShadow: "0 0 0 3px rgba(34,197,94,0.2)",
+    boxShadow: "0 0 0 3px rgba(13,148,136,0.2)",
   },
 
   contentWrapper: {
     flex: 1,
-    padding: 24,
+    padding: 32,
     boxSizing: "border-box",
     minWidth: 0,
   },
@@ -978,9 +1019,9 @@ const styles = {
   kdsBtn: {
     padding: "8px 16px",
     borderRadius: 10,
-    border: "1px solid rgba(34,197,94,0.25)",
-    background: "rgba(34,197,94,0.08)",
-    color: "var(--primary)",
+    border: "1px solid rgba(13,148,136,0.30)",
+    background: "rgba(13,148,136,0.10)",
+    color: "var(--primary-strong)",
     cursor: "pointer",
     fontWeight: 600,
     fontSize: 13,

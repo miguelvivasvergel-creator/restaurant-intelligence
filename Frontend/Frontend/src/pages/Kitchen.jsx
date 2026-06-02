@@ -114,12 +114,12 @@ const Kitchen = ({ isComponent = false }) => {
 
   const getUrgencyStyles = (minutes) => {
     if (minutes >= 20) {
-      return { color: "#f87171", bg: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.25)" };
+      return { color: "#DC2626", bg: "rgba(220,38,38,0.12)", border: "1px solid rgba(220,38,38,0.25)" };
     }
     if (minutes >= 10) {
-      return { color: "#facc15", bg: "rgba(234,179,8,0.12)", border: "1px solid rgba(234,179,8,0.25)" };
+      return { color: "#B45309", bg: "rgba(217,119,6,0.12)", border: "1px solid rgba(217,119,6,0.25)" };
     }
-    return { color: "#38bdf8", bg: "rgba(14,165,233,0.12)", border: "1px solid rgba(14,165,233,0.25)" };
+    return { color: "#0284C7", bg: "rgba(2,132,199,0.10)", border: "1px solid rgba(2,132,199,0.22)" };
   };
 
   const content = (
@@ -143,25 +143,31 @@ const Kitchen = ({ isComponent = false }) => {
         </div>
       ) : (
         <div style={styles.grid}>
-          <AnimatePresence mode="popLayout">
-            {orders.map((order) => {
-              const timer = getTimerInfo(order.created_at);
-              const urgency = getUrgencyStyles(timer.minutes);
-              const allChecked = order.details.every(item => checkedItems[`${order.id}-${item.id}`]);
+          <AnimatePresence>
+            {orders.map(renderOrderCard)}
+          </AnimatePresence>
+        </div>
+      )}
+    </div>
+  );
 
-              return (
-                <motion.div
-                  key={order.id}
-                  layout
-                  initial={{ opacity: 0, scale: 0.9, y: 15 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.8, x: -100 }}
-                  transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                  style={{
-                    ...styles.card,
-                    borderTop: `4px solid ${urgency.color}`
-                  }}
-                >
+  function renderOrderCard(order) {
+    const timer = getTimerInfo(order.created_at);
+    const urgency = getUrgencyStyles(timer.minutes);
+    const allChecked = order.details.every(item => checkedItems[`${order.id}-${item.id}`]);
+
+    return (
+      <motion.div
+        key={order.id}
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.9 }}
+        transition={{ duration: 0.2 }}
+        style={{
+          ...styles.card,
+          borderTop: `4px solid ${urgency.color}`
+        }}
+      >
                   <div style={styles.cardHeader}>
                     <div style={styles.headerTop}>
                       <span style={styles.invoiceNumber}>#{order.invoice_number.split('-').pop()}</span>
@@ -181,7 +187,7 @@ const Kitchen = ({ isComponent = false }) => {
                       <span
                         style={{
                           ...styles.typeTag,
-                          color: order.sale_type === 'delivery' ? '#a78bfa' : '#60a5fa',
+                          color: order.sale_type === 'delivery' ? '#7C3AED' : '#2563EB',
                           background: order.sale_type === 'delivery' ? 'rgba(167,139,250,0.1)' : 'rgba(96,165,250,0.1)',
                           border: order.sale_type === 'delivery' ? '1px solid rgba(167,139,250,0.2)' : '1px solid rgba(96,165,250,0.2)',
                         }}
@@ -235,7 +241,14 @@ const Kitchen = ({ isComponent = false }) => {
                   )}
 
                   <div style={styles.cardFooter}>
-                    {order.status === "creada" || order.status === "confirmada" ? (
+                    {order.status === "creada" ? (
+                      <button
+                        style={{ ...styles.actionBtnPrimary, background: "#6b7280", cursor: "not-allowed", opacity: 0.7 }}
+                        disabled
+                      >
+                        ⏳ Esperando Confirmación de Caja
+                      </button>
+                    ) : order.status === "confirmada" ? (
                       <motion.button
                         whileHover={{ scale: 1.01 }}
                         whileTap={{ scale: 0.99 }}
@@ -255,14 +268,9 @@ const Kitchen = ({ isComponent = false }) => {
                       </motion.button>
                     )}
                   </div>
-                </motion.div>
-              );
-            })}
-          </AnimatePresence>
-        </div>
-      )}
-    </div>
-  );
+      </motion.div>
+    );
+  }
 
   if (isComponent) return content;
 
@@ -402,14 +410,14 @@ const styles = {
   notesBox: {
     margin: "0 20px 20px 20px",
     padding: 12,
-    background: "rgba(234,179,8,0.05)",
+    background: "rgba(217,119,6,0.05)",
     borderRadius: 12,
-    border: "1px dashed rgba(234,179,8,0.2)",
+    border: "1px dashed rgba(217,119,6,0.2)",
   },
   notesLabel: {
     fontSize: 9,
     fontWeight: "900",
-    color: "#eab308",
+    color: "#B45309",
     display: "block",
     marginBottom: 4,
     textTransform: "uppercase",
@@ -442,12 +450,12 @@ const styles = {
     padding: "14px",
     borderRadius: 12,
     border: "none",
-    background: "#10b981",
+    background: "#0D9488",
     color: "#fff",
     fontWeight: "800",
     fontSize: 13,
     cursor: "pointer",
-    boxShadow: "0 4px 12px rgba(16, 185, 129, 0.15)",
+    boxShadow: "0 4px 12px rgba(13, 148, 136, 0.15)",
   }
 };
 

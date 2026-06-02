@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import Layout from "../components/Layout";
 import PageHeader from "../components/ui/PageHeader";
 import Analytics from "./Analytics";
-import Finances from "./Finances";
 import Expenses from "./Expenses";
 import Orders from "./Orders";
 
@@ -13,11 +12,6 @@ import Orders from "./Orders";
 const IconAnalytics = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
-  </svg>
-);
-const IconCash = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="2" y="4" width="20" height="16" rx="2"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>
   </svg>
 );
 const IconExpenses = () => (
@@ -36,7 +30,6 @@ const FinancesHub = () => {
 
   const tabs = [
     { id: "analytics", label: "Analítica", icon: <IconAnalytics /> },
-    { id: "cash", label: "Caja / Sesiones", icon: <IconCash /> },
     { id: "expenses", label: "Gastos / Egresos", icon: <IconExpenses /> },
     { id: "history", label: "Historial de Ventas", icon: <IconHistory /> },
   ];
@@ -85,7 +78,6 @@ const FinancesHub = () => {
             style={{ width: "100%" }}
           >
             {activeTab === "analytics" && <Analytics isComponent={true} />}
-            {activeTab === "cash" && <Finances isComponent={true} />}
             {activeTab === "expenses" && <Expenses isComponent={true} />}
             {activeTab === "history" && <Orders isComponent={true} />}
           </motion.div>

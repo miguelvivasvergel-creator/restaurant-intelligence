@@ -23,6 +23,7 @@ const formatCOP = (val) => {
     style: "currency",
     currency: "COP",
     minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
   }).format(val ?? 0);
 };
 
@@ -345,7 +346,7 @@ const styles = {
     fontWeight: "700",
     cursor: "pointer",
     fontSize: 14,
-    boxShadow: "0 4px 12px rgba(34,197,94,0.2)",
+    boxShadow: "0 4px 12px rgba(13,148,136,0.2)",
   },
   tableWrapper: { overflowX: "auto" },
   table: { width: "100%", borderCollapse: "collapse" },

@@ -30,10 +30,12 @@ import {
   Legend,
 } from "recharts";
 
-const CHART_COLORS = ["#22C55E", "#3b82f6", "#f59e0b", "#10b981", "#ef4444"];
+const CHART_COLORS = ["#0D9488", "#2563EB", "#D97706", "#16A34A", "#DC2626"];
 
 const formatCurrency = (value) => {
-  return `$${Number(value || 0).toFixed(2)}`;
+  return new Intl.NumberFormat('es-CO', {
+      style: 'currency', currency: 'COP', minimumFractionDigits: 0, maximumFractionDigits: 0
+    }).format(value || 0);
 };
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -160,60 +162,181 @@ const Dashboard = () => {
 
   const handleDownloadPDF = () => {
     const doc = new jsPDF();
-    doc.setFontSize(20);
-    doc.text(`Reporte Financiero - ${restaurantName}`, 14, 22);
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
     
-    doc.setFontSize(12);
-    doc.setTextColor(100);
+    // Configuración de fuentes y colores base
+    const primaryColor = [13, 148, 136]; // #0D9488
+    const darkText = [15, 23, 42]; // #0F172A
+    const grayText = [100, 116, 139]; // #64748B
+    
     const filterNames = { today: "Hoy", week: "Esta Semana", month: "Este Mes", year: "Este Año", all: "Histórico" };
-    doc.text(`Período: ${filterNames[dateFilter]}`, 14, 30);
-    doc.text(`Fecha de generación: ${new Date().toLocaleString()}`, 14, 36);
+    const periodName = filterNames[dateFilter];
 
-    doc.setFontSize(14);
-    doc.setTextColor(0);
-    doc.text("Resumen Financiero", 14, 48);
+    // --- ENCABEZADO CORPORATIVO ---
+    // Barra superior sólida
+    doc.setFillColor(...primaryColor);
+    doc.rect(0, 0, pageWidth, 28, 'F');
     
+    // Título Principal (Izquierda)
+    doc.setTextColor(255, 255, 255);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(22);
+    doc.text("RIVELYS", 14, 19);
+    
+    // Subtítulo del Reporte (Derecha)
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(14);
+    doc.text("REPORTE FINANCIERO", pageWidth - 14, 19, { align: "right" });
+
+    // --- INFORMACIÓN DEL DOCUMENTO ---
+    // Nombre del Restaurante (Izquierda)
+    doc.setTextColor(...darkText);
+    doc.setFontSize(16);
+    doc.setFont("helvetica", "bold");
+    doc.text(restaurantName || "Restaurante", 14, 42);
+    
+    // Período y Fecha (Derecha)
+    doc.setFontSize(10);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(...grayText);
+    doc.text(`Período analizado: ${periodName}`, pageWidth - 14, 38, { align: "right" });
+    doc.text(`Generado el: ${new Date().toLocaleDateString()} a las ${new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}`, pageWidth - 14, 43, { align: "right" });
+
+    // Línea divisoria sutil
+    doc.setDrawColor(226, 232, 240); // #E2E8F0
+    doc.setLineWidth(0.5);
+    doc.line(14, 48, pageWidth - 14, 48);
+
+    // Variables de control de posición Y
+    let currentY = 58;
+
+    // --- CONFIGURACIÓN GLOBAL DE TABLAS ---
+    const tableOptions = {
+      theme: 'plain',
+      styles: { 
+        font: 'helvetica', 
+        fontSize: 10, 
+        cellPadding: 6, 
+        textColor: darkText,
+        lineColor: [226, 232, 240], // Borde sutil
+        lineWidth: 0.1
+      },
+      headStyles: { 
+        fillColor: [248, 250, 252], // Fondo claro para headers
+        textColor: darkText, 
+        fontStyle: 'bold',
+        lineWidth: 0.1,
+        lineColor: [226, 232, 240],
+      },
+      margin: { left: 14, right: 14 },
+    };
+
+    // --- TABLA: RESUMEN FINANCIERO ---
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(13);
+    doc.setTextColor(...darkText);
+    doc.text("Resumen de Desempeño", 14, currentY);
+    
+    currentY += 6;
+
     autoTable(doc, {
-      startY: 52,
-      theme: 'grid',
-      headStyles: { fillColor: [34, 197, 94] },
-      head: [['Métrica', 'Valor']],
+      ...tableOptions,
+      startY: currentY,
+      head: [['Métrica Operativa', 'Monto Calculado']],
       body: [
-        ['Total Ventas (Ingresos)', formatCurrency(summary.total_sales)],
+        ['Total Ventas (Ingresos Brutos)', formatCurrency(summary.total_sales)],
         ['Costo de Mercancía Vendida (COGS)', formatCurrency(summary.total_cogs)],
-        ['Gastos Operativos', formatCurrency(summary.total_expenses)],
-        ['Ganancia Neta', formatCurrency(summary.net_profit)],
-        ['Ticket Promedio', formatCurrency(summary.average_ticket)],
+        ['Gastos Operativos (Fijos y Variables)', formatCurrency(summary.total_expenses)],
+        ['Ticket Promedio por Orden', formatCurrency(summary.average_ticket)],
+        // Fila especial para Ganancia Neta
+        [
+          { content: 'Ganancia Neta (Utilidad)', styles: { fontStyle: 'bold', textColor: primaryColor } },
+          { content: formatCurrency(summary.net_profit), styles: { fontStyle: 'bold', textColor: primaryColor } }
+        ],
       ],
+      columnStyles: {
+        0: { cellWidth: 'auto' },
+        1: { halign: 'right', fontStyle: 'bold', cellWidth: 60 } // Alinear a la derecha
+      },
     });
 
-    doc.text("Top Productos Más Vendidos", 14, doc.lastAutoTable.finalY + 14);
+    currentY = doc.lastAutoTable.finalY + 16;
+
+    // --- TABLA: TOP PRODUCTOS ---
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(13);
+    doc.setTextColor(...darkText);
+    doc.text("Top Productos Más Vendidos", 14, currentY);
+    
+    currentY += 6;
+
     autoTable(doc, {
-      startY: doc.lastAutoTable.finalY + 18,
-      theme: 'striped',
-      headStyles: { fillColor: [59, 130, 246] },
-      head: [['Producto', 'Cantidad Vendida', 'Ingresos Generados']],
+      ...tableOptions,
+      startY: currentY,
+      head: [['Producto', 'Unidades Vendidas', 'Ingresos Brutos']],
       body: topProducts.map(p => [
         p.product_name,
         p.total_quantity_sold.toString(),
         formatCurrency(p.total_revenue)
       ]),
+      columnStyles: {
+        1: { halign: 'center', cellWidth: 40 },
+        2: { halign: 'right', fontStyle: 'bold', cellWidth: 50 }
+      },
+      alternateRowStyles: { fillColor: [248, 250, 252] }, // Cebra súper sutil
     });
 
-    doc.text("Ventas por Método de Pago", 14, doc.lastAutoTable.finalY + 14);
+    currentY = doc.lastAutoTable.finalY + 16;
+
+    // --- TABLA: MÉTODOS DE PAGO ---
+    // Verificar si queda espacio, si no, crear nueva página
+    if (currentY > pageHeight - 60) {
+      doc.addPage();
+      currentY = 20;
+    }
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(13);
+    doc.setTextColor(...darkText);
+    doc.text("Distribución por Método de Pago", 14, currentY);
+    
+    currentY += 6;
+
     autoTable(doc, {
-      startY: doc.lastAutoTable.finalY + 18,
-      theme: 'striped',
-      headStyles: { fillColor: [245, 158, 11] },
-      head: [['Método', 'Monto Recaudado']],
+      ...tableOptions,
+      startY: currentY,
+      head: [['Método de Pago', 'Monto Total Recaudado']],
       body: salesByPaymentMethod.map(p => [
         p.payment_method.toUpperCase(),
         formatCurrency(p.total_amount)
       ]),
+      columnStyles: {
+        1: { halign: 'right', fontStyle: 'bold', cellWidth: 60 }
+      },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
     });
 
+    // --- PIE DE PÁGINA (Paginación) ---
+    const pageCount = doc.internal.getNumberOfPages();
+    for (let i = 1; i <= pageCount; i++) {
+      doc.setPage(i);
+      
+      // Línea divisoria superior del pie de página
+      doc.setDrawColor(226, 232, 240);
+      doc.setLineWidth(0.5);
+      doc.line(14, pageHeight - 15, pageWidth - 14, pageHeight - 15);
+      
+      doc.setFont("helvetica", "italic");
+      doc.setFontSize(8);
+      doc.setTextColor(...grayText);
+      doc.text("Generado automáticamente por el Sistema de Inteligencia Rivelys.", 14, pageHeight - 10);
+      doc.text(`Página ${i} de ${pageCount}`, pageWidth - 14, pageHeight - 10, { align: "right" });
+    }
+
+    // --- GUARDAR ---
     doc.save(`Reporte_Financiero_${filterNames[dateFilter].replace(' ', '_')}.pdf`);
-    toast.success("Reporte descargado correctamente");
+    toast.success("Reporte Premium descargado correctamente");
   };
 
   const containerVariants = {
@@ -234,7 +357,7 @@ const Dashboard = () => {
       <motion.div initial="hidden" animate="show" variants={containerVariants}>
         <PageHeader
           title="Resumen general"
-          description="Visualiza el rendimiento operativo y financiero de tu restaurante desde un solo panel."
+          description="Visualiza el rendimiento operativo y financiero de tu restaurante."
           actions={
             <div style={styles.headerActionsWrapper}>
               <div style={styles.filterPillsContainer}>
@@ -271,15 +394,6 @@ const Dashboard = () => {
                   <IconPDF />
                   <span>Reporte PDF</span>
                 </motion.button>
-                <motion.button 
-                  whileHover={{ scale: 1.02 }} 
-                  whileTap={{ scale: 0.98 }} 
-                  style={styles.primaryButton} 
-                  onClick={() => navigate("/pos")}
-                >
-                  <IconPOS />
-                  <span>Ir al POS</span>
-                </motion.button>
               </div>
             </div>
           }
@@ -288,62 +402,33 @@ const Dashboard = () => {
 
         <motion.div variants={itemVariants} style={styles.metricsGrid}>
           <MetricCard
-            label="Restaurante"
-            value={restaurantName}
-            helper="Negocio asociado a tu cuenta"
-          />
-          <MetricCard
-            label="Órdenes activas"
-            value={summary.total_sales || 0}
-            tone="primary"
-            helper="Órdenes no canceladas en el período"
-          />
-          <MetricCard
-            label="Facturación"
+            label="Ventas / Facturación"
             value={formatCurrency(summary.total_revenue)}
             tone="primary"
             helper="Valor total de órdenes registradas"
           />
           <MetricCard
-            label="Ticket promedio"
-            value={formatCurrency(summary.average_ticket)}
-            helper="Promedio por orden"
+            label="Órdenes Activas"
+            value={summary.total_sales || 0}
+            tone="info"
+            helper="Órdenes procesadas en el período"
           />
           <MetricCard
-            label="Cobrado"
+            label="Ticket Promedio"
+            value={formatCurrency(summary.average_ticket)}
+            helper="Promedio de gasto por orden"
+          />
+          <MetricCard
+            label="Cobrado (Caja)"
             value={formatCurrency(summary.total_collected)}
             tone="success"
-            helper="Pagos efectivamente registrados"
-          />
-          <MetricCard
-            label="Egresos Totales"
-            value={formatCurrency(summary.total_expenses)}
-            tone="danger"
-            helper="Gastos operativos registrados"
-          />
-          <MetricCard
-            label="Costo Materia Prima"
-            value={formatCurrency(summary.total_cogs)}
-            tone="danger"
-            helper="Costo de recetas vendidas (COGS)"
-          />
-          <MetricCard
-            label="Utilidad Neta"
-            value={formatCurrency(summary.net_profit)}
-            tone="info"
-            helper="Facturación menos Egresos"
-          />
-          <MetricCard
-            label="Pendiente por cobrar"
-            value={formatCurrency(summary.pending_balance)}
-            tone={Number(summary.pending_balance || 0) > 0 ? "warning" : "default"}
-            helper="Saldo aún no cubierto por pagos"
+            helper="Dinero efectivamente recaudado"
           />
         </motion.div>
 
         <div style={styles.twoColumns} className="dashboard-two-columns">
           <motion.div variants={itemVariants}>
-            <SectionCard title="Ingresos por día" description="Desempeño diario de la facturación">
+            <SectionCard title="Ingresos en el tiempo" description="Desempeño diario de la facturación">
               {loading ? (
                 <p style={{ color: "var(--text-muted)", fontSize: 13 }}>Cargando gráfica...</p>
               ) : dailySales.length === 0 ? (
@@ -354,8 +439,8 @@ const Dashboard = () => {
                     <AreaChart data={dailySales}>
                       <defs>
                         <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#22C55E" stopOpacity={0.35} />
-                          <stop offset="95%" stopColor="#22C55E" stopOpacity={0.01} />
+                          <stop offset="5%" stopColor="#0D9488" stopOpacity={0.35} />
+                          <stop offset="95%" stopColor="#0D9488" stopOpacity={0.01} />
                         </linearGradient>
                       </defs>
                       <CartesianGrid strokeDasharray="4 4" stroke="var(--border)" />
@@ -365,7 +450,7 @@ const Dashboard = () => {
                       <Area
                         type="monotone"
                         dataKey="total_revenue"
-                        stroke="#22C55E"
+                        stroke="#0D9488"
                         strokeWidth={3}
                         fill="url(#colorRevenue)"
                       />
@@ -376,18 +461,47 @@ const Dashboard = () => {
             </SectionCard>
           </motion.div>
 
-          <motion.div variants={itemVariants}>
-            <SectionCard title="Alertas de productos" description="Materia prima y recetas críticas">
+          <motion.div variants={itemVariants} style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+            <SectionCard title="Acciones Rápidas" description="Navega a los módulos principales">
+              <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
+                <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} style={styles.primaryButton} onClick={() => navigate("/pos")}>
+                  Ir al POS
+                </motion.button>
+                <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} style={styles.secondaryButton} onClick={() => navigate("/kitchen")}>
+                  Monitor de Cocina
+                </motion.button>
+                <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} style={styles.secondaryButton} onClick={() => navigate("/analytics")}>
+                  Ver Analítica Avanzada
+                </motion.button>
+              </div>
+            </SectionCard>
+
+            <SectionCard title="Notificaciones del Sistema" description="Atención requerida">
               {loading ? (
                 <p style={{ color: "var(--text-muted)", fontSize: 13 }}>Cargando alertas...</p>
-              ) : lowStock.length === 0 ? (
-                <EmptyState title="Inventario óptimo" description="Todos los productos tienen materia prima disponible." compact />
+              ) : (lowStock.length === 0 && ingredientAlerts.length === 0) ? (
+                <EmptyState title="Todo en orden" description="No tienes alertas pendientes en este momento." compact />
               ) : (
                 <div style={styles.alertList}>
-                  {lowStock.map((product) => (
+                  {ingredientAlerts.slice(0, 3).map((alert) => (
                     <motion.div 
                       whileHover={{ scale: 1.01, x: 2 }}
-                      key={product.id} 
+                      key={`ing-${alert.id}`} 
+                      style={{...styles.alertItem, borderLeft: alert.alert_type === 'OUT_OF_STOCK' ? "4px solid var(--danger)" : "4px solid var(--warning)"}}
+                    >
+                      <div>
+                        <h4 style={styles.alertName}>{alert.ingredient_name}</h4>
+                        <p style={styles.alertMeta}>{alert.message}</p>
+                      </div>
+                      <span style={{...styles.alertBadge, background: alert.alert_type === 'OUT_OF_STOCK' ? "var(--danger-soft)" : "rgba(217, 119, 6, 0.1)", color: alert.alert_type === 'OUT_OF_STOCK' ? "var(--danger)" : "var(--warning)"}}>
+                        {alert.alert_type === 'OUT_OF_STOCK' ? 'Agotado' : 'Bajo Stock'}
+                      </span>
+                    </motion.div>
+                  ))}
+                  {lowStock.slice(0, 3).map((product) => (
+                    <motion.div 
+                      whileHover={{ scale: 1.01, x: 2 }}
+                      key={`prod-${product.id}`} 
                       style={{...styles.alertItem, borderLeft: !product.has_recipe ? "4px solid var(--danger)" : "4px solid var(--warning)"}}
                     >
                       <div>
@@ -398,7 +512,7 @@ const Dashboard = () => {
                             : `Porciones disponibles: ${product.stock_disponible}`}
                         </p>
                       </div>
-                      <span style={{...styles.alertBadge, background: !product.has_recipe ? "var(--danger-soft)" : "rgba(245, 158, 11, 0.1)", color: !product.has_recipe ? "var(--danger)" : "var(--warning)"}}>
+                      <span style={{...styles.alertBadge, background: !product.has_recipe ? "var(--danger-soft)" : "rgba(217, 119, 6, 0.1)", color: !product.has_recipe ? "var(--danger)" : "var(--warning)"}}>
                         {!product.has_recipe ? "Sin receta" : "Sin stock"}
                       </span>
                     </motion.div>
@@ -408,218 +522,6 @@ const Dashboard = () => {
             </SectionCard>
           </motion.div>
         </div>
-
-        <div style={styles.twoColumns} className="dashboard-two-columns">
-          <motion.div variants={itemVariants}>
-            <SectionCard title="Alertas de Materia Prima" description="Ingredientes próximos a agotarse">
-              {loading ? (
-                <p style={{ color: "var(--text-muted)", fontSize: 13 }}>Cargando alertas...</p>
-              ) : ingredientAlerts.length === 0 ? (
-                <EmptyState title="Sin alertas" description="No hay alertas de inventario activas en este momento." compact />
-              ) : (
-                <div style={styles.alertList}>
-                  {ingredientAlerts.map((alert) => (
-                    <motion.div 
-                      whileHover={{ scale: 1.01, x: 2 }}
-                      key={alert.id} 
-                      style={{...styles.alertItem, borderLeft: alert.alert_type === 'OUT_OF_STOCK' ? "4px solid var(--danger)" : "4px solid var(--warning)"}}
-                    >
-                      <div>
-                        <h4 style={styles.alertName}>{alert.ingredient_name}</h4>
-                        <p style={styles.alertMeta}>
-                          {alert.message}
-                        </p>
-                      </div>
-                      <span style={{...styles.alertBadge, background: alert.alert_type === 'OUT_OF_STOCK' ? "var(--danger-soft)" : "rgba(245, 158, 11, 0.1)", color: alert.alert_type === 'OUT_OF_STOCK' ? "var(--danger)" : "var(--warning)"}}>
-                        {alert.alert_type === 'OUT_OF_STOCK' ? 'Agotado' : 'Bajo Stock'}
-                      </span>
-                    </motion.div>
-                  ))}
-                </div>
-              )}
-            </SectionCard>
-          </motion.div>
-
-          <motion.div variants={itemVariants}>
-            <SectionCard title="Top productos" description="Artículos de mayor facturación y volumen">
-              {loading ? (
-                <p style={{ color: "var(--text-muted)", fontSize: 13 }}>Cargando top productos...</p>
-              ) : topProducts.length === 0 ? (
-                <EmptyState title="Sin ventas" description="Todavía no hay órdenes registradas para generar estadísticas." compact />
-              ) : (
-                <>
-                  <div style={styles.topList}>
-                    {topProducts.map((product) => (
-                      <motion.div 
-                        whileHover={{ scale: 1.01, x: 2 }}
-                        key={product.product_id} 
-                        style={styles.topItem}
-                      >
-                        <div>
-                          <h4 style={styles.topName}>{product.product_name}</h4>
-                          <p style={styles.topMeta}>
-                            Unidades vendidas: {product.total_quantity_sold}
-                          </p>
-                        </div>
-                        <span style={styles.topRevenue}>
-                          {formatCurrency(product.total_revenue)}
-                        </span>
-                      </motion.div>
-                    ))}
-                  </div>
-
-                  <div style={{ marginTop: "24px" }}>
-                    <ResponsiveContainer width="100%" height={240}>
-                      <BarChart data={topProducts}>
-                        <CartesianGrid strokeDasharray="4 4" stroke="var(--border)" />
-                        <XAxis
-                          dataKey="product_name"
-                          tick={{ fill: "var(--text-muted)", fontSize: 12 }}
-                        />
-                        <YAxis tick={{ fill: "var(--text-muted)", fontSize: 12 }} />
-                        <Tooltip contentStyle={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", borderRadius: 12, color: "var(--text)" }} itemStyle={{ color: "var(--text)" }} />
-                        <Bar dataKey="total_quantity_sold" radius={[8, 8, 0, 0]}>
-                          {topProducts.map((_, index) => (
-                            <Cell
-                              key={index}
-                              fill={CHART_COLORS[index % CHART_COLORS.length]}
-                            />
-                          ))}
-                        </Bar>
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </>
-              )}
-            </SectionCard>
-          </motion.div>
-        </div>
-
-        <div style={styles.twoColumns} className="dashboard-two-columns">
-          <motion.div variants={itemVariants}>
-            <SectionCard title="Distribución de productos" description="Porcentaje de volumen de venta">
-              {loading ? (
-                <p style={{ color: "var(--text-muted)", fontSize: 13 }}>Cargando distribución...</p>
-              ) : topProductsDistribution.length === 0 ? (
-                <EmptyState title="Sin datos" description="No hay datos suficientes para mostrar la distribución." compact />
-              ) : (
-                <div style={styles.chartContainer}>
-                  <ResponsiveContainer width="100%" height={320}>
-                    <PieChart>
-                      <Pie
-                        data={topProductsDistribution}
-                        dataKey="value"
-                        nameKey="name"
-                        cx="50%"
-                        cy="50%"
-                        outerRadius={100}
-                        innerRadius={50}
-                        paddingAngle={3}
-                      >
-                        {topProductsDistribution.map((_, index) => (
-                          <Cell
-                            key={index}
-                            fill={CHART_COLORS[index % CHART_COLORS.length]}
-                          />
-                        ))}
-                      </Pie>
-                      <Tooltip contentStyle={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", borderRadius: 12, color: "var(--text)" }} />
-                      <Legend wrapperStyle={{ color: "var(--text-muted)" }} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-              )}
-            </SectionCard>
-          </motion.div>
-
-          <motion.div variants={itemVariants}>
-            <SectionCard title="Cobros por método de pago" description="Flujo monetario recibido">
-              {loading ? (
-                <p style={{ color: "var(--text-muted)", fontSize: 13 }}>Cargando métodos de pago...</p>
-              ) : paymentMethodChartData.length === 0 ? (
-                <EmptyState title="Sin cobros" description="Aún no hay cobros completados en el período." compact />
-              ) : (
-                <div style={styles.chartContainer}>
-                  <ResponsiveContainer width="100%" height={320}>
-                    <BarChart data={paymentMethodChartData}>
-                      <CartesianGrid strokeDasharray="4 4" stroke="var(--border)" />
-                      <XAxis dataKey="name" tick={{ fill: "var(--text-muted)", fontSize: 12 }} />
-                      <YAxis tick={{ fill: "var(--text-muted)", fontSize: 12 }} />
-                      <Tooltip contentStyle={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", borderRadius: 12, color: "var(--text)" }} itemStyle={{ color: "var(--text)" }} />
-                      <Bar dataKey="value" radius={[8, 8, 0, 0]}>
-                        {paymentMethodChartData.map((_, index) => (
-                          <Cell
-                            key={index}
-                            fill={CHART_COLORS[index % CHART_COLORS.length]}
-                          />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              )}
-            </SectionCard>
-          </motion.div>
-        </div>
-
-        <motion.div variants={itemVariants} style={styles.twoColumns} className="dashboard-two-columns">
-          <SectionCard title="Órdenes por estado" description="Desglose operativo de flujos">
-            {loading ? (
-              <p style={{ color: "var(--text-muted)", fontSize: 13 }}>Cargando estados...</p>
-            ) : statusChartData.length === 0 ? (
-              <EmptyState title="Sin datos" description="No hay datos suficientes para mostrar el estado de las órdenes." compact />
-            ) : (
-              <>
-                <div style={styles.statusGrid}>
-                  {statusChartData.map((item) => (
-                    <motion.div 
-                      whileHover={{ y: -2 }}
-                      key={item.name} 
-                      style={styles.statusCard}
-                    >
-                      <span style={styles.statusLabel}>{item.name}</span>
-                      <strong style={styles.statusValue}>{item.value}</strong>
-                    </motion.div>
-                  ))}
-                </div>
-
-                <div style={{ marginTop: "24px" }}>
-                  <ResponsiveContainer width="100%" height={240}>
-                    <BarChart data={statusChartData}>
-                      <CartesianGrid strokeDasharray="4 4" stroke="var(--border)" />
-                      <XAxis dataKey="name" tick={{ fill: "var(--text-muted)", fontSize: 12 }} />
-                      <YAxis tick={{ fill: "var(--text-muted)", fontSize: 12 }} />
-                      <Tooltip contentStyle={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", borderRadius: 12, color: "var(--text)" }} itemStyle={{ color: "var(--text)" }} />
-                      <Bar dataKey="value" radius={[8, 8, 0, 0]}>
-                        {statusChartData.map((_, index) => (
-                          <Cell
-                            key={index}
-                            fill={CHART_COLORS[index % CHART_COLORS.length]}
-                          />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </>
-            )}
-          </SectionCard>
-        </motion.div>
-
-        <motion.div variants={itemVariants} style={styles.actionsPanel}>
-          <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} style={styles.primaryButton} onClick={() => navigate("/pos")}>
-            Registrar orden
-          </motion.button>
-          <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} style={styles.secondaryButton} onClick={() => navigate("/products")}>
-            Gestionar productos
-          </motion.button>
-          <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} style={styles.secondaryButton} onClick={() => navigate("/restaurant")}>
-            Ver restaurante
-          </motion.button>
-          <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} style={styles.secondaryButton} onClick={() => navigate("/analytics")}>
-            Ver analítica
-          </motion.button>
-        </motion.div>
       </motion.div>
     </Layout>
   );
@@ -635,7 +537,7 @@ const styles = {
   filterPillsContainer: {
     display: "flex",
     gap: "4px",
-    background: "rgba(255, 255, 255, 0.02)",
+    background: "var(--surface-muted)",
     padding: "4px",
     borderRadius: "14px",
     border: "1px solid var(--border)",
@@ -666,9 +568,9 @@ const styles = {
     display: "flex",
     alignItems: "center",
     gap: "8px",
-    background: "rgba(59,130,246,0.06)",
-    color: "#60a5fa",
-    border: "1px solid rgba(59,130,246,0.2)",
+    background: "var(--info-soft)",
+    color: "var(--info)",
+    border: "1px solid rgba(37,99,235,0.20)",
     borderRadius: "12px",
     padding: "10px 16px",
     fontWeight: "600",
@@ -822,4 +724,4 @@ const styles = {
   },
 };
 
-export default Dashboard;
+export default Dashboard;

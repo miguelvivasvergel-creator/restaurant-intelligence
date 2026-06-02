@@ -2,24 +2,23 @@ import { motion } from "framer-motion";
 
 const MetricCard = ({ label, value, tone = "default", helper = "" }) => {
   const toneStyles = {
-    default: { valueColor: "var(--text)", borderColor: "var(--border)", bg: "var(--surface)", glow: "rgba(255,255,255,0.01)" },
-    primary: { valueColor: "var(--info)", borderColor: "rgba(59,130,246,0.3)", bg: "rgba(59,130,246,0.06)", glow: "rgba(59,130,246,0.1)" },
-    success: { valueColor: "var(--primary)", borderColor: "rgba(34,197,94,0.3)", bg: "rgba(34,197,94,0.06)", glow: "rgba(34,197,94,0.1)" },
-    warning: { valueColor: "var(--warning)", borderColor: "rgba(245,158,11,0.3)", bg: "rgba(245,158,11,0.06)", glow: "rgba(245,158,11,0.1)" },
-    danger: { valueColor: "var(--danger)", borderColor: "rgba(239,68,68,0.3)", bg: "rgba(239,68,68,0.06)", glow: "rgba(239,68,68,0.1)" },
+    default: { valueColor: "var(--primary)", glow: "rgba(15,23,42,0.10)" },
+    primary: { valueColor: "var(--info)", glow: "rgba(15,23,42,0.10)" },
+    success: { valueColor: "var(--success)", glow: "rgba(15,23,42,0.10)" },
+    warning: { valueColor: "var(--warning)", glow: "rgba(15,23,42,0.10)" },
+    danger: { valueColor: "var(--danger)", glow: "rgba(15,23,42,0.10)" },
   };
 
   const currentTone = toneStyles[tone] || toneStyles.default;
 
   return (
     <motion.div
-      whileHover={{ y: -4, scale: 1.01, boxShadow: `0 12px 30px ${currentTone.glow}` }}
-      whileTap={{ scale: 0.99 }}
-      transition={{ type: "spring", stiffness: 400, damping: 25 }}
+      whileHover={{ y: -2, boxShadow: `var(--shadow-lg)` }}
+      transition={{ duration: 0.18, ease: "easeOut" }}
       style={{
         ...styles.card,
-        background: currentTone.bg,
-        borderColor: currentTone.borderColor,
+        background: "var(--surface)",
+        borderColor: "var(--border)",
       }}
     >
       <span style={styles.label}>{label}</span>
@@ -32,33 +31,33 @@ const MetricCard = ({ label, value, tone = "default", helper = "" }) => {
 const styles = {
   card: {
     border: "1px solid var(--border)",
-    borderRadius: 20,
-    padding: "20px 22px",
+    borderRadius: 12,
+    padding: 24,
     boxShadow: "var(--shadow-sm)",
     display: "grid",
-    gap: 6,
+    gap: 10,
     cursor: "default",
-    transition: "border-color 0.2s ease, background 0.2s ease",
-    backdropFilter: "blur(12px)",
+    transition: "box-shadow 0.18s ease-out, transform 0.18s ease-out",
   },
   label: {
     color: "var(--text-muted)",
-    fontSize: 13,
+    fontSize: 11,
     fontWeight: 600,
     textTransform: "uppercase",
-    letterSpacing: "0.05em",
+    letterSpacing: "0.08em",
   },
   value: {
-    fontSize: 26,
-    fontWeight: 800,
-    lineHeight: 1.2,
-    letterSpacing: "-0.01em",
+    fontFamily: "var(--font-display)",
+    fontSize: 32,
+    fontWeight: 700,
+    lineHeight: 1,
+    letterSpacing: "-0.02em",
   },
   helper: {
     color: "var(--text-muted)",
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 1.4,
-    opacity: 0.8,
+    opacity: 0.85,
   },
 };
 

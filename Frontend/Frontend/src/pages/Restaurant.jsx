@@ -442,7 +442,7 @@ const Restaurant = () => {
 
                     <div style={styles.infoRow}>
                       <span style={styles.infoLabel}>Bot WhatsApp</span>
-                      <strong style={{...styles.infoValue, color: restaurant.has_whatsapp_token ? "#4ade80" : "var(--text-muted)"}}>
+                      <strong style={{...styles.infoValue, color: restaurant.has_whatsapp_token ? "#0F766E" : "var(--text-muted)"}}>
                         {restaurant.has_whatsapp_token ? "🤖 Conectado" : "No configurado"}
                       </strong>
                     </div>
@@ -615,9 +615,9 @@ const Restaurant = () => {
                       <span
                         style={{
                           ...styles.statusValue,
-                          color: restaurant.active ? "#4ade80" : "#ef4444",
-                          background: restaurant.active ? "rgba(34,197,94,0.12)" : "rgba(239,68,68,0.12)",
-                          border: restaurant.active ? "1px solid rgba(34,197,94,0.2)" : "1px solid rgba(239,68,68,0.2)",
+                          color: restaurant.active ? "#0F766E" : "#DC2626",
+                          background: restaurant.active ? "rgba(13,148,136,0.12)" : "rgba(220,38,38,0.12)",
+                          border: restaurant.active ? "1px solid rgba(13,148,136,0.2)" : "1px solid rgba(220,38,38,0.2)",
                         }}
                       >
                         {restaurant.active ? "Activo" : "Inactivo"}
@@ -772,7 +772,7 @@ const styles = {
     fontSize: 13,
     fontWeight: 700,
     cursor: "pointer",
-    boxShadow: "0 2px 8px rgba(34,197,94,0.2)",
+    boxShadow: "0 2px 8px rgba(13,148,136,0.2)",
   },
   removeBtn: {
     display: "flex",
@@ -780,9 +780,9 @@ const styles = {
     gap: 6,
     padding: "8px 16px",
     borderRadius: 10,
-    background: "rgba(239,68,68,0.1)",
-    border: "1px solid rgba(239,68,68,0.2)",
-    color: "#ef4444",
+    background: "rgba(220,38,38,0.1)",
+    border: "1px solid rgba(220,38,38,0.2)",
+    color: "#DC2626",
     fontSize: 13,
     fontWeight: 700,
     cursor: "pointer",
@@ -863,7 +863,7 @@ const styles = {
     cursor: "pointer",
     fontWeight: 700,
     fontSize: 14,
-    boxShadow: "0 4px 12px rgba(34,197,94,0.15)",
+    boxShadow: "0 4px 12px rgba(13,148,136,0.15)",
   },
   primaryButtonWide: {
     width: "100%",
@@ -876,7 +876,7 @@ const styles = {
     cursor: "pointer",
     fontWeight: 700,
     fontSize: 14,
-    boxShadow: "0 4px 12px rgba(34,197,94,0.2)",
+    boxShadow: "0 4px 12px rgba(13,148,136,0.2)",
   },
   secondaryButton: {
     display: "flex",
@@ -971,30 +971,30 @@ const styles = {
   },
   noteBox: {
     marginTop: 18,
-    background: "rgba(34,197,94,0.06)",
+    background: "rgba(13,148,136,0.06)",
     padding: "12px 16px",
     borderRadius: 12,
-    border: "1px solid rgba(34,197,94,0.2)",
+    border: "1px solid rgba(13,148,136,0.2)",
     color: "var(--primary)",
     fontSize: 13,
     lineHeight: 1.5,
   },
   errorBox: {
-    background: "rgba(239,68,68,0.12)",
+    background: "rgba(220,38,38,0.12)",
     padding: 12,
     borderRadius: 12,
-    color: "#ef4444",
+    color: "#DC2626",
     marginBottom: 12,
-    border: "1px solid rgba(239,68,68,0.2)",
+    border: "1px solid rgba(220,38,38,0.2)",
     fontSize: 14,
   },
   successBox: {
-    background: "rgba(34,197,94,0.12)",
+    background: "rgba(13,148,136,0.12)",
     padding: 12,
     borderRadius: 12,
-    color: "#4ade80",
+    color: "#0F766E",
     marginBottom: 12,
-    border: "1px solid rgba(34,197,94,0.2)",
+    border: "1px solid rgba(13,148,136,0.2)",
     fontSize: 14,
   },
   portalLinkBox: {
@@ -1028,7 +1028,7 @@ const styles = {
     fontWeight: "700",
     cursor: "pointer",
     whiteSpace: "nowrap",
-    boxShadow: "0 2px 6px rgba(34,197,94,0.2)",
+    boxShadow: "0 2px 6px rgba(13,148,136,0.2)",
   },
   pinDisplay: {
     marginTop: 14,

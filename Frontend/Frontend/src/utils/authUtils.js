@@ -15,14 +15,14 @@ export const decodeToken = (token) => {
 };
 
 export const getUserRole = () => {
-  const token = localStorage.getItem("token");
+  const token = sessionStorage.getItem("staff_token") || localStorage.getItem("token");
   if (!token) return null;
   const decoded = decodeToken(token);
   return decoded?.role || null;
 };
 
 export const getUserRestaurantId = () => {
-  const token = localStorage.getItem("token");
+  const token = sessionStorage.getItem("staff_token") || localStorage.getItem("token");
   if (!token) return null;
   const decoded = decodeToken(token);
   return decoded?.restaurant_id || null;

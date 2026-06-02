@@ -55,6 +55,7 @@ const emptySaleForm = {
   customerName: "",
   customerPhone: "",
   deliveryAddress: "",
+  deliveryFee: 0,
   notes: "",
   tableNumber: "",
   attendantName: "",
@@ -77,6 +78,10 @@ const Sales = ({ isComponent = false }) => {
 
   const [openingAmount, setOpeningAmount] = useState("");
   const [openingNotes, setOpeningNotes] = useState("");
+
+  const [closingAmount, setClosingAmount] = useState("");
+  const [closingNotes, setClosingNotes] = useState("");
+  const [showCloseForm, setShowCloseForm] = useState(false);
 
   const [saleForm, setSaleForm] = useState(emptySaleForm);
   const [cart, setCart] = useState([]);
@@ -153,9 +158,13 @@ const Sales = ({ isComponent = false }) => {
     return payments.reduce((acc, payment) => acc + Number(payment.amount || 0), 0);
   }, [payments]);
 
+  const orderTotal = useMemo(() => {
+    return cartSubtotal + (Number(saleForm.deliveryFee) || 0);
+  }, [cartSubtotal, saleForm.deliveryFee]);
+
   const balancePreview = useMemo(() => {
-    return cartSubtotal - paymentsTotal;
-  }, [cartSubtotal, paymentsTotal]);
+    return orderTotal - paymentsTotal;
+  }, [orderTotal, paymentsTotal]);
 
   const availableProducts = useMemo(() => {
     return products.filter((product) => product.has_recipe && Number(product.stock_disponible) > 0);
@@ -322,9 +331,42 @@ const Sales = ({ isComponent = false }) => {
       setOpeningAmount("");
       setOpeningNotes("");
       toast.success("¡Caja abierta con éxito!");
-      await loadAll();
+      await loadCurrentCashSession(restaurantId);
     } catch (err) {
       const msg = err.response?.data?.detail || "No se pudo abrir la caja";
+      toast.error(msg);
+    }
+  };
+
+  const closeCashSession = async () => {
+    try {
+      setError("");
+      setSuccess("");
+
+      if (!cashSession) {
+        toast.error("No hay caja abierta");
+        return;
+      }
+
+      const amount = Number(closingAmount);
+      if (isNaN(amount) || amount < 0) {
+        toast.error("El monto de cierre debe ser válido");
+        return;
+      }
+
+      await salesService.closeCashSession(
+        cashSession.id,
+        amount,
+        closingNotes
+      );
+
+      setClosingAmount("");
+      setClosingNotes("");
+      setShowCloseForm(false);
+      toast.success("Caja cerrada correctamente");
+      await loadCurrentCashSession(restaurantId);
+    } catch (err) {
+      const msg = err.response?.data?.detail || "No se pudo cerrar la caja";
       toast.error(msg);
     }
   };
@@ -424,6 +466,7 @@ const Sales = ({ isComponent = false }) => {
         customer_phone: saleForm.customerPhone || null,
         delivery_address:
           saleForm.saleType === "delivery" ? saleForm.deliveryAddress || null : null,
+        delivery_fee: saleForm.saleType === "delivery" ? Number(saleForm.deliveryFee) || 0 : 0,
         notes: saleForm.notes || null,
         items: cart.map((item) => ({
           product_id: item.product_id,
@@ -447,6 +490,7 @@ const Sales = ({ isComponent = false }) => {
       style: "currency",
       currency: "COP",
       minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
     }).format(val ?? 0);
   };
 
@@ -500,24 +544,70 @@ const Sales = ({ isComponent = false }) => {
                   </div>
                 </div>
 
-                <div style={styles.cashActions}>
-                  <motion.button
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    style={styles.lightButton}
-                    onClick={() => navigate("/finances")}
-                  >
-                    Módulo Finanzas
-                  </motion.button>
-                  <motion.button
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    style={styles.lightButton}
-                    onClick={() => navigate("/orders")}
-                  >
-                    Historial de Turno
-                  </motion.button>
-                </div>
+                {showCloseForm ? (
+                  <div style={{...styles.cashOpenForm, marginTop: 15, paddingTop: 15, borderTop: "1px solid var(--border)"}}>
+                    <h4 style={{ margin: "0 0 10px 0", fontSize: "14px" }}>Cerrar Turno de Caja</h4>
+                    <div style={styles.formGrid}>
+                      <div style={styles.inputGroup}>
+                        <label style={styles.label}>Monto de Cierre (COP) *</label>
+                        <input
+                          style={styles.input}
+                          type="number"
+                          min="0"
+                          placeholder="Efectivo físico en caja"
+                          value={closingAmount}
+                          onChange={(e) => setClosingAmount(e.target.value)}
+                        />
+                      </div>
+                      <div style={styles.inputGroup}>
+                        <label style={styles.label}>Notas de Cierre</label>
+                        <input
+                          style={styles.input}
+                          placeholder="Ej. Sobró cambio"
+                          value={closingNotes}
+                          onChange={(e) => setClosingNotes(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 10 }}>
+                      <motion.button 
+                        whileHover={{ scale: 1.02 }}
+                        whileTap={{ scale: 0.98 }}
+                        style={styles.lightButton} 
+                        onClick={() => setShowCloseForm(false)}
+                      >
+                        Cancelar
+                      </motion.button>
+                      <motion.button 
+                        whileHover={{ scale: 1.02 }}
+                        whileTap={{ scale: 0.98 }}
+                        style={styles.dangerActionBtn} 
+                        onClick={closeCashSession}
+                      >
+                        Confirmar Cierre
+                      </motion.button>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={styles.cashActions}>
+                    <motion.button
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                      style={styles.dangerActionBtn}
+                      onClick={() => setShowCloseForm(true)}
+                    >
+                      Cerrar Caja
+                    </motion.button>
+                    <motion.button
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                      style={styles.lightButton}
+                      onClick={() => navigate("/orders")}
+                    >
+                      Historial de Turno
+                    </motion.button>
+                  </div>
+                )}
               </div>
             ) : (
               <div style={styles.cashOpenForm}>
@@ -632,6 +722,21 @@ const Sales = ({ isComponent = false }) => {
                       value={saleForm.deliveryAddress}
                       onChange={(e) => handleSaleFormChange("deliveryAddress", e.target.value)}
                     />
+                  </div>
+
+                  <div style={styles.fullWidth}>
+                    <label style={styles.label}>Zona de Domicilio *</label>
+                    <select
+                      style={styles.select}
+                      value={saleForm.deliveryFee}
+                      onChange={(e) => handleSaleFormChange("deliveryFee", Number(e.target.value))}
+                    >
+                      <option value={0}>Selecciona una zona / Sin costo extra...</option>
+                      <option value={5000}>Cerca ($5.000)</option>
+                      <option value={7000}>Medio ($7.000)</option>
+                      <option value={9000}>Lejos ($9.000)</option>
+                      <option value={6000}>Desconocido ($6.000)</option>
+                    </select>
                   </div>
                 </>
               )}
@@ -872,8 +977,18 @@ const Sales = ({ isComponent = false }) => {
 
                   <div style={styles.paymentSummary}>
                     <div style={styles.summaryItem}>
-                      <span>Total Pedido:</span>
-                      <strong>{formatCOP(cartSubtotal)}</strong>
+                      <span>Subtotal Productos:</span>
+                      <strong style={{ fontSize: 16 }}>{formatCOP(cartSubtotal)}</strong>
+                    </div>
+                    {saleForm.saleType === "delivery" && Number(saleForm.deliveryFee) > 0 && (
+                      <div style={styles.summaryItem}>
+                        <span>Costo Domicilio:</span>
+                        <strong style={{ fontSize: 16 }}>{formatCOP(saleForm.deliveryFee)}</strong>
+                      </div>
+                    )}
+                    <div style={{...styles.summaryItem, color: "var(--primary)", marginTop: 4, paddingTop: 10, borderTop: "1px dashed var(--border)"}}>
+                      <span>TOTAL ORDEN:</span>
+                      <strong style={{ fontSize: 18 }}>{formatCOP(orderTotal)}</strong>
                     </div>
                     <div style={styles.summaryItem}>
                       <span>Abonos Registrados:</span>
@@ -886,10 +1001,10 @@ const Sales = ({ isComponent = false }) => {
                         style={{
                           color:
                             balancePreview > 0
-                              ? "#eab308"
+                              ? "#B45309"
                               : balancePreview < 0
-                              ? "#ef4444"
-                              : "#4ade80",
+                              ? "#DC2626"
+                              : "#0F766E",
                         }}
                       >
                         {formatCOP(balancePreview)}
@@ -989,18 +1104,18 @@ const styles = {
     fontSize: 13,
   },
   errorBox: {
-    background: "rgba(239,68,68,0.12)",
-    color: "#ef4444",
-    border: "1px solid rgba(239,68,68,0.2)",
+    background: "rgba(220,38,38,0.12)",
+    color: "#DC2626",
+    border: "1px solid rgba(220,38,38,0.2)",
     padding: "14px 16px",
     borderRadius: 14,
     marginBottom: 10,
     fontSize: 14,
   },
   successBox: {
-    background: "rgba(34,197,94,0.12)",
-    color: "#4ade80",
-    border: "1px solid rgba(34,197,94,0.2)",
+    background: "rgba(13,148,136,0.12)",
+    color: "#0F766E",
+    border: "1px solid rgba(13,148,136,0.2)",
     padding: "14px 16px",
     borderRadius: 14,
     marginBottom: 10,
@@ -1023,9 +1138,9 @@ const styles = {
     gap: 24,
   },
   openBadge: {
-    background: "rgba(34,197,94,0.15)",
-    color: "#4ade80",
-    border: "1px solid rgba(34,197,94,0.3)",
+    background: "rgba(13,148,136,0.15)",
+    color: "#0F766E",
+    border: "1px solid rgba(13,148,136,0.3)",
     borderRadius: 12,
     padding: "4px 12px",
     fontSize: 11,
@@ -1149,7 +1264,7 @@ const styles = {
     fontWeight: 700,
     fontSize: 14,
     cursor: "pointer",
-    boxShadow: "0 4px 12px rgba(34,197,94,0.2)",
+    boxShadow: "0 4px 12px rgba(13,148,136,0.2)",
   },
   productPicker: {
     display: "grid",
@@ -1287,9 +1402,9 @@ const styles = {
     paddingTop: 16,
   },
   clearCartBtn: {
-    border: "1px solid rgba(239,68,68,0.2)",
-    background: "rgba(239,68,68,0.08)",
-    color: "#ef4444",
+    border: "1px solid rgba(220,38,38,0.2)",
+    background: "rgba(220,38,38,0.08)",
+    color: "#DC2626",
     borderRadius: 10,
     padding: "10px 16px",
     cursor: "pointer",
@@ -1362,9 +1477,9 @@ const styles = {
   },
   paymentAction: {},
   removePaymentButton: {
-    border: "1px solid rgba(239,68,68,0.2)",
-    background: "rgba(239,68,68,0.08)",
-    color: "#ef4444",
+    border: "1px solid rgba(220,38,38,0.2)",
+    background: "rgba(220,38,38,0.08)",
+    color: "#DC2626",
     borderRadius: 10,
     padding: "12px",
     cursor: "pointer",
@@ -1430,7 +1545,18 @@ const styles = {
     cursor: "pointer",
     fontWeight: 700,
     fontSize: 14,
-    boxShadow: "0 4px 12px rgba(34,197,94,0.2)",
+    boxShadow: "0 4px 12px rgba(13,148,136,0.2)",
+  },
+  dangerActionBtn: {
+    border: "none",
+    background: "linear-gradient(135deg, #DC2626 0%, #B91C1C 100%)",
+    color: "#fff",
+    borderRadius: 10,
+    padding: "8px 14px",
+    cursor: "pointer",
+    fontWeight: 700,
+    fontSize: 12,
+    boxShadow: "0 4px 12px rgba(220, 38, 38, 0.2)",
   },
   lightButton: {
     border: "1px solid var(--border)",

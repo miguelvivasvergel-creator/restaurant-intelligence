@@ -1,0 +1,175 @@
+{
+  "name": "Rivelis Delivery Dispatcher",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "rivelis/delivery-notify",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const data = $input.item.json;\n\n// Formatear items del pedido\nconst itemsList = Array.isArray(data.items) ? data.items.join('\\n') : '';\n\n// Formatear valores monetarios\nconst formatCOP = (val) => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 }).format(val);\n\n// Mensaje para el Domiciliario\nconst deliveryMessage = `🚴‍♂️ *NUEVO DOMICILIO DISPONIBLE* 🚴‍♂️\\n\\n` +\n  `• *Factura:* ${data.invoice_number}\\n` +\n  `• *Cliente:* ${data.customer_name}\\n` +\n  `• *Teléfono:* ${data.customer_phone}\\n` +\n  `• *Dirección:* ${data.delivery_address}\\n` +\n  `• *Costo de Envío:* ${formatCOP(data.delivery_fee)}\\n` +\n  `• *Total Cuenta:* ${formatCOP(data.total)}\\n\\n` +\n  `*Detalle:*\\n${itemsList}\\n\\n` +\n  `Por favor, responde con *ACEPTO* para tomar este servicio.`;\n\n// Mensaje para el Cliente\nconst customerMessage = `🎉 *¡Tu pedido de Rivelis está listo y en camino!* 🚴‍♂️\\n\\n` +\n  `Hola ${data.customer_name}, tu pedido (*${data.invoice_number}*) ya fue preparado por nuestra cocina y el domiciliario va en camino.\\n\\n` +\n  `• *Dirección:* ${data.delivery_address}\\n` +\n  `• *Total a pagar:* ${formatCOP(data.total)}\\n\\n` +\n  `¡Gracias por tu compra! ✨`;\n\nreturn {\n  json: {\n    ...data,\n    deliveryMessage,\n    customerMessage,\n    // Cambiar por el teléfono real del domiciliario configurado\n    deliveryGuyPhone: \"3009998877\" \n  }\n};"
+      },
+      "id": "format-messages",
+      "name": "Format Messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        470,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v18.0/{{$env.WHATSAPP_PHONE_NUMBER_ID}}/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.WHATSAPP_ACCESS_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "messaging_product",
+              "value": "whatsapp"
+            },
+            {
+              "name": "recipient_type",
+              "value": "individual"
+            },
+            {
+              "name": "to",
+              "value": "={{$json.customer_phone}}"
+            },
+            {
+              "name": "type",
+              "value": "text"
+            },
+            {
+              "name": "text.body",
+              "value": "={{$json.customerMessage}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "notify-customer",
+      "name": "Notify Customer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        720,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v18.0/{{$env.WHATSAPP_PHONE_NUMBER_ID}}/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.WHATSAPP_ACCESS_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "messaging_product",
+              "value": "whatsapp"
+            },
+            {
+              "name": "recipient_type",
+              "value": "individual"
+            },
+            {
+              "name": "to",
+              "value": "={{$json.deliveryGuyPhone}}"
+            },
+            {
+              "name": "type",
+              "value": "text"
+            },
+            {
+              "name": "text.body",
+              "value": "={{$json.deliveryMessage}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "notify-delivery-guy",
+      "name": "Notify Delivery Guy",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        720,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Messages": {
+      "main": [
+        [
+          {
+            "node": "Notify Customer",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Notify Delivery Guy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "templateId": ""
+  },
+  "pinData": {}
+}

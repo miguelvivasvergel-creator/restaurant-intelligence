@@ -6,6 +6,7 @@ import { salesService } from "../services/salesService";
 import { restaurantService } from "../services/restaurantService";
 import { toast } from "../store/useToastStore";
 import ToastContainer from "../components/ui/ToastContainer";
+import OrderTracker from "../components/OrderTracker";
 
 /**
  * PublicMenu.jsx - Carta digital pública QR
@@ -18,6 +19,7 @@ const formatCurrency = (val) => {
     style: 'currency',
     currency: 'COP',
     minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
     maximumFractionDigits: 0
   }).format(val || 0);
 };
@@ -62,6 +64,8 @@ const PublicMenu = () => {
   const [restaurant, setRestaurant] = useState(null);
   const [loading, setLoading] = useState(true);
   const [orderLoading, setOrderLoading] = useState(false);
+  
+  const [activeInvoice, setActiveInvoice] = useState(() => localStorage.getItem("active_order_invoice"));
   
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("Todos");
@@ -117,6 +121,10 @@ const PublicMenu = () => {
   }, [products, search, selectedCategory]);
 
   const addToCart = (product) => {
+    if (restaurant && !restaurant.is_open) {
+      toast.error("El restaurante está cerrado en este momento.");
+      return;
+    }
     setCart(prev => {
       const existing = prev.find(item => item.id === product.id);
       if (existing) {
@@ -172,6 +180,13 @@ const PublicMenu = () => {
       };
 
       const result = await salesService.createPublic(saleData);
+      
+      // Persistir si no es consumo en el local
+      if (orderInfo.sale_type !== "onsite") {
+        localStorage.setItem("active_order_invoice", result.invoice_number);
+        setActiveInvoice(result.invoice_number);
+      }
+      
       setSuccessOrder(result);
       setCart([]);
       setIsCheckoutOpen(false);
@@ -263,10 +278,17 @@ const PublicMenu = () => {
             </p>
           </div>
 
-          <button style={styles.primaryActionBtn} onClick={() => setSuccessOrder(null)}>
+          <button style={styles.primaryActionBtn} onClick={() => { setSuccessOrder(null); window.scrollTo(0,0); }}>
             Volver a la Carta
           </button>
         </motion.div>
+        
+        {activeInvoice && (
+          <OrderTracker 
+            invoiceNumber={activeInvoice} 
+            onClose={() => { setActiveInvoice(null); localStorage.removeItem("active_order_invoice"); }} 
+          />
+        )}
       </div>
     );
   }
@@ -276,101 +298,123 @@ const PublicMenu = () => {
       {/* Hero header */}
       <header style={styles.hero}>
         <div style={styles.heroBackground} />
+        <div style={styles.heroOverlay} />
         <div style={styles.heroContent}>
-          <div style={styles.logoContainer}>
-            {restaurant?.logo_url ? (
-              <img src={restaurant.logo_url} alt="Logo" style={styles.logoImg} />
-            ) : (
-              <div style={styles.logoPlaceholder}>{restaurant?.name?.charAt(0) || "R"}</div>
-            )}
-          </div>
-          <h1 style={styles.restaurantName}>{restaurant?.name || "Rivelis Restaurant"}</h1>
+          <h1 style={styles.restaurantName}>{restaurant?.name || "Rivelis"}</h1>
           <p style={styles.restaurantMeta}>
-            {restaurant?.address ? `📍 ${restaurant.address}` : "Menú digital disponible"}
+            {restaurant?.address ? `📍 ${restaurant.address}` : "Café & Brunch • Abierto hasta 10pm"}
           </p>
-          <div style={styles.statusBadge}>CARTA DIGITAL</div>
         </div>
       </header>
 
-      {/* Sticky search & category nav */}
-      <div style={styles.stickyHeader}>
-        <div style={styles.searchContainer}>
-          <div style={styles.searchBox}>
-            <span style={styles.searchIcon}><IconSearch /></span>
-            <input 
-              type="text" 
-              placeholder="Busca tus platos favoritos del menú..." 
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              style={styles.searchInput}
-            />
-          </div>
-        </div>
-        <div style={styles.categoryNav}>
-          {categories.map(cat => (
-            <motion.button 
-              whileTap={{ scale: 0.95 }}
-              key={cat}
-              onClick={() => setSelectedCategory(cat)}
-              style={{
-                ...styles.catChip,
-                ...(selectedCategory === cat ? styles.catChipActive : {})
-              }}
-            >
-              <span style={{ marginRight: 6 }}>{getCategoryIcon(cat)}</span>
-              {cat}
-            </motion.button>
-          ))}
-        </div>
-      </div>
-
-      {/* Products list */}
-      <main style={styles.main}>
-        {loading ? (
-          <div style={styles.loadingWrapper}>
-            <span style={styles.spinner} />
-            <p style={{ marginTop: 14 }}>Preparando tu carta digital...</p>
-          </div>
-        ) : filteredProducts.length === 0 ? (
-          <div style={styles.statusMsg}>No se encontraron platos que coincidan con la búsqueda.</div>
-        ) : (
-          <div style={styles.productGrid}>
-            {filteredProducts.map(product => (
-              <motion.div 
-                whileTap={{ scale: 0.98 }}
-                key={product.id} 
-                style={styles.productCard} 
-                onClick={() => addToCart(product)}
-              >
-                <div style={styles.cardImage}>
-                  {product.image_url ? (
-                    <img src={product.image_url} alt={product.name} style={styles.productImg} />
-                  ) : (
-                    <div style={styles.productPlaceholder}>
-                      {getCategoryIcon(product.category)}
-                    </div>
-                  )}
-                  <div style={styles.addOverlay}>
-                    <span style={styles.addIcon}>+</span>
-                  </div>
-                </div>
-                <div style={styles.cardBody}>
-                  <h3 style={styles.productTitle}>{product.name}</h3>
-                  <p style={styles.productDescription}>{product.description || "Ingredientes frescos seleccionados del día."}</p>
-                  <div style={styles.priceRow}>
-                    <span style={styles.priceTag}>{formatCurrency(product.price)}</span>
-                    <button style={styles.addBtnSmall}>Añadir</button>
-                  </div>
-                </div>
-              </motion.div>
-            ))}
+      {/* Main Container */}
+      <div style={styles.mainContainer}>
+        {/* Closed Banner */}
+        {restaurant && !restaurant.is_open && !activeInvoice && (
+          <div style={styles.closedBanner}>
+            <h3 style={styles.closedBannerTitle}>Restaurante Cerrado 🌙</h3>
+            <p style={styles.closedBannerText}>
+              En este momento no estamos recibiendo pedidos. ¡Te esperamos en nuestro próximo turno de atención!
+            </p>
           </div>
         )}
-      </main>
+
+        {/* Search */}
+        {!activeInvoice && (
+          <div style={styles.searchContainer}>
+            <div style={styles.searchBox}>
+              <input 
+                type="text" 
+                placeholder="¿Qué se te antoja?" 
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                style={styles.searchInput}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Section Title */}
+        {!activeInvoice && !loading && filteredProducts.length > 0 && (
+          <h2 style={styles.sectionTitle}>Recomendados</h2>
+        )}
+
+        {/* Products list */}
+        <main style={styles.main}>
+          {activeInvoice ? (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '40vh', textAlign: 'center', padding: '20px 0' }}>
+              <h2 style={{ fontSize: 24, fontWeight: '800', color: 'var(--text)', marginBottom: 12 }}>Tienes un pedido en curso</h2>
+              <p style={{ color: 'var(--text-muted)', marginBottom: 40, fontSize: 15 }}>No puedes realizar nuevos pedidos hasta que este se complete o sea entregado.</p>
+              <OrderTracker 
+                invoiceNumber={activeInvoice} 
+                onClose={() => {
+                  setActiveInvoice(null);
+                  localStorage.removeItem("active_order_invoice");
+                }}
+                inline={true}
+              />
+            </div>
+          ) : loading ? (
+            <div style={styles.loadingWrapper}>
+              <span style={styles.spinner} />
+              <p style={{ marginTop: 14 }}>Preparando tu carta digital...</p>
+            </div>
+          ) : filteredProducts.length === 0 ? (
+            <div style={styles.statusMsg}>No se encontraron platos que coincidan con la búsqueda.</div>
+          ) : (
+            <motion.div 
+              initial="hidden"
+              animate="visible"
+              variants={{
+                hidden: { opacity: 0 },
+                visible: {
+                  opacity: 1,
+                  transition: { staggerChildren: 0.05 }
+                }
+              }}
+              style={styles.productGrid}
+            >
+              {filteredProducts.map(product => (
+                <motion.div 
+                  variants={{
+                    hidden: { opacity: 0, y: 20 },
+                    visible: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 300, damping: 24 } }
+                  }}
+                  whileHover={{ scale: 1.02, y: -2 }}
+                  whileTap={{ scale: 0.95 }}
+                  key={product.id} 
+                  style={styles.productCard} 
+                  onClick={() => addToCart(product)}
+                >
+                  <div style={styles.cardImage}>
+                    {product.image_url ? (
+                      <img src={product.image_url} alt={product.name} style={styles.productImg} />
+                    ) : (
+                      <div style={styles.productPlaceholder}>
+                        {getCategoryIcon(product.category)}
+                      </div>
+                    )}
+                  </div>
+                  <div style={styles.cardBody}>
+                    <h3 style={styles.productTitle}>{product.name}</h3>
+                    <p style={styles.productDescription}>{product.description || "Ingredientes frescos y seleccionados del día."}</p>
+                    <div style={styles.priceRow}>
+                      <span style={styles.priceTag}>{formatCurrency(product.price)}</span>
+                      <button style={styles.addBtnSmall}>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              ))}
+            </motion.div>
+          )}
+        </main>
+      </div>
 
       {/* Floating cart bar */}
       <AnimatePresence>
-        {cart.length > 0 && !isCartOpen && !isCheckoutOpen && (
+        {restaurant?.is_open && cart.length > 0 && !isCartOpen && !isCheckoutOpen && !activeInvoice && (
           <div style={styles.cartBarWrapper}>
             <motion.button 
               initial={{ y: 80, opacity: 0 }}
@@ -562,7 +606,7 @@ const PublicMenu = () => {
                 <motion.button 
                   whileHover={{ scale: 1.01 }}
                   whileTap={{ scale: 0.99 }}
-                  style={{...styles.primaryActionBtn, background: '#10b981', opacity: orderLoading ? 0.7 : 1}} 
+                  style={{...styles.primaryActionBtn, background: '#0D9488', opacity: orderLoading ? 0.7 : 1}} 
                   onClick={handleSendOrder}
                   disabled={orderLoading}
                 >
@@ -581,80 +625,64 @@ const PublicMenu = () => {
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const styles = {
-  page: { 
-    minHeight: '100vh', 
-    backgroundColor: '#0F172A', 
-    color: '#fff', 
-    fontFamily: 'inherit',
+  page: {
+    minHeight: '100vh',
+    backgroundColor: '#0B132B',
+    color: 'var(--text)',
+    fontFamily: 'var(--font-body)',
     overflowX: 'hidden'
   },
   
   // Hero Section
-  hero: { 
-    position: 'relative', 
-    padding: '48px 20px 32px',
-    backgroundColor: '#0F172A',
+  hero: {
+    position: 'relative',
+    height: '350px',
+    backgroundColor: '#0B132B',
     textAlign: 'center',
-    color: '#fff',
-    overflow: 'hidden',
-    borderBottom: '1px solid var(--border)',
+    color: '#FFFFFF',
+    display: 'flex',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    paddingBottom: '60px'
   },
   heroBackground: {
     position: 'absolute',
     top: 0, left: 0, right: 0, bottom: 0,
-    background: 'radial-gradient(circle at top right, #1e293b, #0f172a)',
-    opacity: 0.8
+    backgroundImage: 'url("https://images.unsplash.com/photo-1554118811-1e0d58224f24?q=80&w=1447&auto=format&fit=crop")',
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+    opacity: 0.85
   },
-  heroContent: { position: 'relative', zIndex: 1 },
-  logoContainer: {
-    width: '90px',
-    height: '90px',
-    margin: '0 auto 16px',
-    borderRadius: '20px',
-    background: 'var(--surface)',
-    border: '1px solid var(--border)',
-    padding: '4px',
-    boxShadow: 'var(--shadow-md)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden'
+  heroOverlay: {
+    position: 'absolute',
+    inset: 0,
+    background: 'linear-gradient(to top, rgba(11, 19, 43, 0.95) 0%, rgba(11, 19, 43, 0.2) 100%)',
   },
-  logoImg: { width: '100%', height: '100%', objectFit: 'cover' },
-  logoPlaceholder: { fontSize: '36px', fontWeight: 'bold', color: 'var(--primary)' },
-  restaurantName: { fontSize: '24px', fontWeight: '800', margin: '0 0 6px 0', letterSpacing: '-0.02em', color: 'var(--text)' },
-  restaurantMeta: { fontSize: '13px', color: 'var(--text-muted)', marginBottom: '14px' },
-  statusBadge: {
-    display: 'inline-block',
-    padding: '4px 12px',
-    backgroundColor: 'rgba(34,197,94,0.12)',
-    color: '#4ade80',
-    borderRadius: '99px',
-    fontSize: '11px',
-    fontWeight: '700',
-    border: '1px solid rgba(34,197,94,0.2)'
+  heroContent: { position: 'relative', zIndex: 1, padding: '0 20px', width: '100%', textAlign: 'left' },
+  restaurantName: { fontSize: '42px', fontWeight: '900', margin: '0 0 5px 0', letterSpacing: '-0.03em', color: '#FFFFFF' },
+  restaurantMeta: { fontSize: '15px', fontWeight: '500', color: 'rgba(255,255,255,0.9)', margin: 0 },
+  
+  mainContainer: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: '32px 32px 0 0',
+    marginTop: '-40px',
+    position: 'relative',
+    zIndex: 10,
+    minHeight: 'calc(100vh - 310px)',
+    padding: '32px 20px',
+    boxShadow: '0 -10px 40px rgba(0,0,0,0.1)'
   },
 
-  // Search & Filters
-  stickyHeader: {
-    position: 'sticky',
-    top: 0,
-    backgroundColor: 'rgba(15,23,42,0.8)',
-    backdropFilter: 'blur(16px)',
-    zIndex: 100,
-    padding: '12px 0',
-    borderBottom: '1px solid var(--border)'
-  },
-  searchContainer: { padding: '0 16px', marginBottom: '12px' },
+  searchContainer: { marginBottom: '32px' },
   searchBox: {
     display: 'flex',
     alignItems: 'center',
-    backgroundColor: 'var(--bg-soft)',
-    borderRadius: '12px',
-    padding: '0 14px',
-    border: '1px solid var(--border)'
+    backgroundColor: '#FFFFFF',
+    borderRadius: '50px',
+    padding: '4px 24px',
+    border: '1px solid #E2E8F0',
+    boxShadow: '0 4px 12px rgba(0,0,0,0.02)'
   },
-  searchIcon: { display: 'flex', color: 'var(--text-muted)', marginRight: '10px' },
   searchInput: {
     flex: 1,
     padding: '12px 0',
@@ -662,100 +690,76 @@ const styles = {
     backgroundColor: 'transparent',
     fontSize: '15px',
     outline: 'none',
-    color: 'var(--text)'
+    color: '#334155',
+    fontWeight: '500'
   },
-  categoryNav: {
-    display: 'flex',
-    overflowX: 'auto',
-    gap: '8px',
-    padding: '0 16px',
-    scrollbarWidth: 'none',
-    msOverflowStyle: 'none'
-  },
-  catChip: {
-    padding: '8px 18px',
-    borderRadius: '12px',
-    border: '1px solid var(--border)',
-    backgroundColor: 'var(--surface)',
-    color: 'var(--text-muted)',
-    fontSize: '13px',
-    fontWeight: '700',
-    whiteSpace: 'nowrap',
-    cursor: 'pointer',
-    transition: 'all 0.2s ease',
-    display: 'flex',
-    alignItems: 'center',
-  },
-  catChipActive: {
-    backgroundColor: 'var(--primary-soft)',
-    color: 'var(--primary)',
-    borderColor: 'var(--primary)',
+  
+  sectionTitle: {
+    fontSize: '24px',
+    fontWeight: '800',
+    color: '#0B132B',
+    margin: '0 0 20px 0',
+    letterSpacing: '-0.02em'
   },
 
   // Product Grid
-  main: { maxWidth: '800px', margin: '0 auto', padding: '16px 16px 100px' },
+  main: { margin: '0 auto', paddingBottom: '100px' },
   productGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))',
+    display: 'flex',
+    flexDirection: 'column',
     gap: '16px'
   },
   productCard: {
-    backgroundColor: 'var(--surface)',
-    borderRadius: '20px',
-    overflow: 'hidden',
-    border: '1px solid var(--border)',
+    backgroundColor: '#FFFFFF',
+    borderRadius: '24px',
+    border: '1px solid #F1F5F9',
     cursor: 'pointer',
     display: 'flex',
-    flexDirection: 'column',
-    boxShadow: 'var(--shadow-sm)'
+    flexDirection: 'row',
+    padding: '16px',
+    boxShadow: '0 4px 20px rgba(0,0,0,0.03)',
+    transition: 'transform 0.2s ease, box-shadow 0.2s ease'
   },
   cardImage: {
-    position: 'relative',
-    height: '110px',
-    backgroundColor: 'rgba(255,255,255,0.01)',
+    width: '100px',
+    height: '100px',
+    backgroundColor: 'var(--surface-muted)',
+    borderRadius: '16px',
     overflow: 'hidden',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderBottom: '1px solid var(--border)'
+    flexShrink: 0
   },
   productImg: { width: '100%', height: '100%', objectFit: 'cover' },
   productPlaceholder: {
-    fontSize: '44px'
+    fontSize: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%'
   },
-  addOverlay: {
-    position: 'absolute',
-    bottom: '10px', right: '10px',
-    width: '24px', height: '24px',
-    backgroundColor: 'var(--primary)',
-    borderRadius: '6px',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    color: '#fff',
-  },
-  addIcon: { fontSize: '16px', fontWeight: 'bold' },
-  cardBody: { padding: '12px', flex: 1, display: "flex", flexDirection: "column" },
-  productTitle: { fontSize: '14px', fontWeight: '800', margin: '0 0 4px 0', color: 'var(--text)' },
+  cardBody: { padding: '0 0 0 16px', flex: 1, display: "flex", flexDirection: "column", position: 'relative' },
+  productTitle: { fontSize: '18px', fontWeight: '800', margin: '0 0 6px 0', color: '#0B132B', letterSpacing: '-0.01em' },
   productDescription: { 
-    fontSize: '12px', 
-    color: 'var(--text-muted)', 
+    fontSize: '13px', 
+    color: '#64748B', 
     margin: '0 0 12px 0', 
     lineHeight: '1.4',
-    height: '32px',
-    overflow: 'hidden',
     display: '-webkit-box',
     WebkitLineClamp: 2,
-    WebkitBoxOrient: 'vertical'
+    WebkitBoxOrient: 'vertical',
+    overflow: 'hidden'
   },
   priceRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: "auto" },
-  priceTag: { fontSize: '15px', fontWeight: '900', color: 'var(--success)' },
+  priceTag: { fontSize: '18px', fontWeight: '800', color: '#0D9488' },
   addBtnSmall: {
-    padding: '4px 8px',
-    backgroundColor: 'rgba(255,255,255,0.02)',
-    border: '1px solid var(--border)',
-    borderRadius: '6px',
-    fontSize: '10px',
-    fontWeight: '700',
-    color: 'var(--text-muted)'
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: '36px',
+    height: '36px',
+    backgroundColor: '#0B132B',
+    color: '#FFFFFF',
+    border: 'none',
+    borderRadius: '12px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    cursor: 'pointer'
   },
 
   // Floating Cart Bar
@@ -776,7 +780,7 @@ const styles = {
     justifyContent: 'space-between',
     border: 'none',
     color: '#fff',
-    boxShadow: '0 12px 30px rgba(34,197,94,0.3)',
+    boxShadow: '0 12px 30px rgba(13,148,136,0.3)',
     cursor: 'pointer'
   },
   cartInfo: { display: 'flex', alignItems: 'center', gap: '12px' },
@@ -823,10 +827,10 @@ const styles = {
     boxShadow: '0 -15px 40px rgba(0,0,0,0.4)',
     backdropFilter: 'blur(20px)',
   },
-  sheetHandle: { width: '36px', height: '4px', backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: '10px', margin: '0 auto 16px' },
+  sheetHandle: { width: '36px', height: '4px', backgroundColor: 'var(--border-strong)', borderRadius: '10px', margin: '0 auto 16px' },
   sheetHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' },
   sheetTitle: { margin: 0, fontSize: 18, fontWeight: '800', color: 'var(--text)' },
-  closeBtn: { border: 'none', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid var(--border)', width: '34px', height: '34px', borderRadius: '10px', cursor: 'pointer', display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)" },
+  closeBtn: { backgroundColor: 'var(--surface-muted)', border: '1px solid var(--border)', width: '34px', height: '34px', borderRadius: '10px', cursor: 'pointer', display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)" },
   
   cartItemsScroll: { flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px', paddingBottom: '16px' },
   cartItem: { 
@@ -835,7 +839,7 @@ const styles = {
   },
   cartItemImg: { 
     width: '48px', height: '48px', borderRadius: '10px', 
-    backgroundColor: 'rgba(255,255,255,0.02)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'var(--surface-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center',
     overflow: 'hidden', border: '1px solid var(--border)',
     fontSize: 20
   },
@@ -845,7 +849,7 @@ const styles = {
   itemPrice: { color: 'var(--text-muted)', fontSize: '12px', fontWeight: '700' },
   qtyControl: { 
     display: 'flex', alignItems: 'center', gap: '10px', 
-    backgroundColor: 'rgba(0,0,0,0.15)', padding: '6px 12px', borderRadius: '10px', border: '1px solid var(--border)' 
+    backgroundColor: 'var(--surface-muted)', padding: '6px 12px', borderRadius: '10px', border: '1px solid var(--border)'
   },
   qtyBtn: { border: 'none', background: 'none', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', color: 'var(--text)', padding: "0 4px" },
   qtyVal: { fontWeight: '900', fontSize: '14px', minWidth: '20px', textAlign: 'center', color: "var(--text)" },
@@ -857,7 +861,7 @@ const styles = {
     width: '100%', padding: '14px', borderRadius: '12px', 
     border: 'none', backgroundColor: 'var(--primary)', color: '#fff', 
     fontSize: '15px', fontWeight: '800', cursor: 'pointer', 
-    boxShadow: '0 4px 12px rgba(34,197,94,0.2)' 
+    boxShadow: '0 4px 12px rgba(13,148,136,0.2)' 
   },
 
   // Checkout Form
@@ -868,7 +872,7 @@ const styles = {
   typeChip: { 
     flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px',
     padding: '12px 8px', borderRadius: '14px', border: '1px solid var(--border)', 
-    backgroundColor: 'rgba(255,255,255,0.01)', fontSize: '12px', fontWeight: '700', cursor: 'pointer', transition: 'all 0.2s ease', color: "var(--text-muted)" 
+    backgroundColor: 'var(--surface-muted)', fontSize: '12px', fontWeight: '700', cursor: 'pointer', transition: 'all 0.2s ease', color: "var(--text-muted)" 
   },
   typeIcon: { fontSize: '20px' },
   typeChipActive: { backgroundColor: 'var(--primary-soft)', color: 'var(--primary)', borderColor: 'var(--primary)' },
@@ -882,13 +886,13 @@ const styles = {
   textarea: { padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--border)', fontSize: '14px', minHeight: '60px', backgroundColor: 'var(--bg-soft)', color: "var(--text)", resize: 'vertical', boxSizing: "border-box", width: "100%", fontFamily: "inherit" },
 
   // Success Screen
-  successContainer: { minHeight: '100vh', backgroundColor: '#0F172A', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' },
+  successContainer: { minHeight: '100vh', backgroundColor: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' },
   successCard: { backgroundColor: 'var(--surface)', borderRadius: '32px', padding: '36px 24px', width: '100%', maxWidth: '440px', textAlign: 'center', border: "1px solid var(--border)", boxShadow: "var(--shadow-lg)", backdropFilter: "blur(20px)" },
-  successIconWrapper: { width: '70px', height: '70px', backgroundColor: 'rgba(34,197,94,0.12)', borderRadius: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' },
+  successIconWrapper: { width: '70px', height: '70px', backgroundColor: 'rgba(13,148,136,0.12)', borderRadius: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' },
   successIcon: { fontSize: '32px' },
   successTitle: { fontSize: '24px', fontWeight: '800', margin: '0 0 8px 0', color: 'var(--text)' },
   successText: { color: 'var(--text-muted)', fontSize: '14px', marginBottom: '24px', lineHeight: 1.5 },
-  orderTicket: { backgroundColor: 'rgba(255,255,255,0.01)', borderRadius: '16px', padding: '20px', marginBottom: '24px', border: '1px dashed var(--border)' },
+  orderTicket: { backgroundColor: 'var(--surface-muted)', borderRadius: '16px', padding: '20px', marginBottom: '24px', border: '1px dashed var(--border)' },
   ticketLabel: { fontSize: '10px', fontWeight: '900', color: 'var(--text-muted)', letterSpacing: '2px', marginBottom: '6px' },
   ticketValue: { fontSize: '32px', fontWeight: '900', color: 'var(--primary)', fontFamily: "monospace" },
   orderSummary: { backgroundColor: 'var(--bg-soft)', borderRadius: '16px', border: "1px solid var(--border)", padding: '18px', marginBottom: '24px', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '10px' },

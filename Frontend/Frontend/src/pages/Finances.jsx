@@ -15,6 +15,7 @@ const formatCOP = (val) => {
     style: "currency",
     currency: "COP",
     minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
   }).format(val ?? 0);
 };
 
@@ -176,8 +177,8 @@ const Finances = ({ isComponent = false }) => {
 
   const paymentBreakdownRows = useMemo(() => {
     return [
-      { label: "Efectivo", value: financialSummary.paymentSummary.cash, color: "#10b981" },
-      { label: "Tarjeta", value: financialSummary.paymentSummary.card, color: "#3b82f6" },
+      { label: "Efectivo", value: financialSummary.paymentSummary.cash, color: "#0D9488" },
+      { label: "Tarjeta", value: financialSummary.paymentSummary.card, color: "#2563EB" },
       { label: "Transferencia", value: financialSummary.paymentSummary.transfer, color: "#8b5cf6" },
       { label: "Nequi", value: financialSummary.paymentSummary.nequi, color: "#a855f7" },
       { label: "Daviplata", value: financialSummary.paymentSummary.daviplata, color: "#ec4899" },
@@ -389,7 +390,7 @@ const Finances = ({ isComponent = false }) => {
                 </div>
                 <div style={styles.metaItem}>
                   <span style={styles.metaLabel}>Estado</span>
-                  <span style={{ ...styles.statusPillVal, color: "#4ade80", background: "rgba(34,197,94,0.1)" }}>{cashSession.status}</span>
+                  <span style={{ ...styles.statusPillVal, color: "#0F766E", background: "rgba(13,148,136,0.1)" }}>{cashSession.status}</span>
                 </div>
                 <div style={styles.metaItem}>
                   <span style={styles.metaLabel}>Monto Base</span>
@@ -630,9 +631,9 @@ const Finances = ({ isComponent = false }) => {
                         <span
                           style={{
                             ...styles.statusBadge,
-                            background: sale.status === "entregada" ? "rgba(34,197,94,0.12)" : sale.status === "cancelada" ? "rgba(239,68,68,0.12)" : "rgba(234,179,8,0.12)",
-                            color: sale.status === "entregada" ? "#4ade80" : sale.status === "cancelada" ? "#f87171" : "#facc15",
-                            border: sale.status === "entregada" ? "1px solid rgba(34,197,94,0.2)" : sale.status === "cancelada" ? "1px solid rgba(239,68,68,0.2)" : "1px solid rgba(234,179,8,0.2)",
+                            background: sale.status === "entregada" ? "rgba(13,148,136,0.12)" : sale.status === "cancelada" ? "rgba(220,38,38,0.12)" : "rgba(217,119,6,0.12)",
+                            color: sale.status === "entregada" ? "#0F766E" : sale.status === "cancelada" ? "#DC2626" : "#B45309",
+                            border: sale.status === "entregada" ? "1px solid rgba(13,148,136,0.2)" : sale.status === "cancelada" ? "1px solid rgba(220,38,38,0.2)" : "1px solid rgba(217,119,6,0.2)",
                           }}
                         >
                           {sale.status}
@@ -704,18 +705,18 @@ const styles = {
     cursor: "pointer",
   },
   errorBox: {
-    background: "rgba(239,68,68,0.12)",
-    color: "#ef4444",
-    border: "1px solid rgba(239,68,68,0.2)",
+    background: "rgba(220,38,38,0.12)",
+    color: "#DC2626",
+    border: "1px solid rgba(220,38,38,0.2)",
     padding: "12px 16px",
     borderRadius: 12,
     marginBottom: 10,
     fontSize: 14,
   },
   successBox: {
-    background: "rgba(34,197,94,0.12)",
-    color: "#4ade80",
-    border: "1px solid rgba(34,197,94,0.2)",
+    background: "rgba(13,148,136,0.12)",
+    color: "#0F766E",
+    border: "1px solid rgba(13,148,136,0.2)",
     padding: "12px 16px",
     borderRadius: 12,
     marginBottom: 10,
@@ -883,7 +884,7 @@ const styles = {
     fontWeight: "700",
     cursor: "pointer",
     fontSize: 14,
-    boxShadow: "0 4px 12px rgba(34,197,94,0.2)",
+    boxShadow: "0 4px 12px rgba(13,148,136,0.2)",
   },
   dangerButton: {
     background: "linear-gradient(135deg, var(--danger) 0%, #b91c1c 100%)",
@@ -894,7 +895,7 @@ const styles = {
     fontWeight: "700",
     cursor: "pointer",
     fontSize: 14,
-    boxShadow: "0 4px 12px rgba(239,68,68,0.2)",
+    boxShadow: "0 4px 12px rgba(220,38,38,0.2)",
   },
   summaryList: { display: "flex", flexDirection: "column", gap: 10 },
   summaryRow: {

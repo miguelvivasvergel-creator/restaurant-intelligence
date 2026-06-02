@@ -144,5 +144,13 @@ def get_restaurant_public(
     if not restaurant:
         print(f"DEBUG: Restaurante {restaurant_id} NO ENCONTRADO")
         raise HTTPException(status_code=404, detail="Restaurant not found")
-    print(f"DEBUG: Restaurante {restaurant_id} encontrado exitosamente")
+        
+    from app.models.sale_model import CashSession
+    cash_session = db.query(CashSession).filter(
+        CashSession.restaurant_id == restaurant_id,
+        CashSession.status == "open"
+    ).first()
+    
+    restaurant.is_open = cash_session is not None
+    print(f"DEBUG: Restaurante {restaurant_id} encontrado exitosamente (is_open={restaurant.is_open})")
     return restaurant

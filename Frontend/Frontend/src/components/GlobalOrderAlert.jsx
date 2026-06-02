@@ -76,9 +76,9 @@ const GlobalOrderAlert = ({ restaurantId: propId = null }) => {
         alertType: "NEW_ORDER"
       });
     } else if (message.type === "SALE_UPDATED" && message.status === "lista") {
-      const token = localStorage.getItem("token");
+      const token = sessionStorage.getItem("staff_token") || localStorage.getItem("token");
       const decoded = decodeToken(token);
-      const localStaff = JSON.parse(localStorage.getItem("current_staff") || "null");
+      const localStaff = JSON.parse(sessionStorage.getItem("current_staff") || "null");
       
       const currentStaffId = decoded?.staff_id || localStaff?.id;
       
@@ -115,9 +115,9 @@ const GlobalOrderAlert = ({ restaurantId: propId = null }) => {
       <div style={{ 
         ...styles.card,
         border: isSupport 
-          ? '1px solid rgba(239, 68, 68, 0.3)' 
+          ? '1px solid rgba(220, 38, 38, 0.3)' 
           : isReady 
-          ? '1px solid rgba(16, 185, 129, 0.3)' 
+          ? '1px solid rgba(13, 148, 136, 0.3)' 
           : styles.card.border,
         background: isSupport 
           ? 'rgba(67, 20, 20, 0.95)' 
@@ -128,14 +128,14 @@ const GlobalOrderAlert = ({ restaurantId: propId = null }) => {
         <div style={{ 
           ...styles.iconWrapper, 
           background: isSupport
-            ? 'linear-gradient(135deg, #ef4444, #b91c1c)'
+            ? 'linear-gradient(135deg, #DC2626, #b91c1c)'
             : isReady 
-            ? 'linear-gradient(135deg, #10b981, #059669)' 
+            ? 'linear-gradient(135deg, #0D9488, #059669)' 
             : styles.iconWrapper.background 
         }}>
           <div style={{ 
             ...styles.pulse, 
-            borderColor: isSupport ? '#ef4444' : isReady ? '#10b981' : styles.pulse.borderColor 
+            borderColor: isSupport ? '#DC2626' : isReady ? '#0D9488' : styles.pulse.borderColor 
           }} />
           <span style={styles.icon}>{isSupport ? "🙋‍♂️" : isReady ? "🍕" : "✨"}</span>
         </div>
@@ -143,7 +143,7 @@ const GlobalOrderAlert = ({ restaurantId: propId = null }) => {
         <div style={styles.content}>
           <div style={{ 
             ...styles.badge, 
-            color: isSupport ? '#f87171' : isReady ? '#34d399' : styles.badge.color 
+            color: isSupport ? '#DC2626' : isReady ? '#2DD4BF' : styles.badge.color 
           }}>
             {isSupport ? "SOPORTE REQUERIDO" : isReady ? "¡PEDIDO LISTO!" : "NUEVO PEDIDO PÚBLICO"}
           </div>
@@ -160,7 +160,9 @@ const GlobalOrderAlert = ({ restaurantId: propId = null }) => {
               ? `El cliente (${activeAlert.customer_phone}) solicita soporte humano en la caja.`
               : isReady 
               ? `El pedido #${activeAlert.invoice_number?.split('-').pop()} ya salió de cocina.` 
-              : "Acaban de realizar un pedido desde el menú digital."
+              : activeAlert.payment_method === 'transfer' 
+                ? "🔴 ¡Verificar comprobante de transferencia! Nuevo pedido digital."
+                : "Acaban de realizar un pedido desde el menú digital."
             }
           </p>
         </div>

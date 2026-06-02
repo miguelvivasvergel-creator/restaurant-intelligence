@@ -103,6 +103,7 @@ def get_sales(
     status: Optional[str] = None,
     cash_session_id: Optional[int] = None,
     customer_phone: Optional[str] = None,
+    staff_id: Optional[int] = None,
     db: Session = Depends(get_db),
     current_user = Depends(require_employee)
 ):
@@ -116,7 +117,8 @@ def get_sales(
         payment_method=payment_method,
         status=status,
         cash_session_id=cash_session_id,
-        customer_phone=customer_phone
+        customer_phone=customer_phone,
+        staff_id=staff_id
     )
 
     return [
@@ -212,6 +214,21 @@ async def create_public_sale(
 
     # 3. Crear la venta saltando el tenant check (ya validamos el restaurante arriba)
     return await create_sale_service(db, sale, proxy_user, skip_tenant_check=True)
+
+
+@router.get("/public/status/{invoice_number}")
+def get_public_order_status(
+    invoice_number: str,
+    db: Session = Depends(get_db)
+):
+    sale = db.query(Sale).filter(Sale.invoice_number == invoice_number).first()
+    if not sale:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return {
+        "status": sale.status, 
+        "invoice_number": sale.invoice_number,
+        "sale_type": sale.sale_type
+    }
 
 
 # =========================

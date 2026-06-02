@@ -18,6 +18,7 @@ const formatCurrency = (val) => {
     style: 'currency',
     currency: 'COP',
     minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
     maximumFractionDigits: 0
   }).format(val || 0);
 };
@@ -415,9 +416,9 @@ const WaiterPOS = ({ isComponent = false }) => {
                 <label style={styles.inputLabel}>Método de Pago inicial</label>
                 <div style={styles.paymentGrid}>
                   {[
-                    { id: "pending", label: "Pendiente (Cobrar luego) 🕒", color: "#f59e0b" },
-                    { id: "cash", label: "Efectivo 💵", color: "#10b981" },
-                    { id: "card", label: "Tarjetas 💳", color: "#3b82f6" },
+                    { id: "pending", label: "Pendiente (Cobrar luego) 🕒", color: "#D97706" },
+                    { id: "cash", label: "Efectivo 💵", color: "#0D9488" },
+                    { id: "card", label: "Tarjetas 💳", color: "#2563EB" },
                     { id: "transfer", label: "Transferencia 📱", color: "#8b5cf6" }
                   ].map(method => (
                     <motion.button 
@@ -636,7 +637,7 @@ const styles = {
     alignItems: "center",
     border: "none",
     color: "#fff",
-    boxShadow: "0 12px 30px rgba(34,197,94,0.3)",
+    boxShadow: "0 12px 30px rgba(13,148,136,0.3)",
     cursor: "pointer",
     zIndex: 100,
   },
@@ -730,7 +731,7 @@ const styles = {
     background: "rgba(255,255,255,0.01)", color: "var(--text-muted)", fontWeight: "700", fontSize: 14,
     cursor: "pointer", transition: "all 0.15s", display: "flex", alignItems: "center", justifyContent: "center"
   },
-  tableCircleActive: { background: "var(--primary)", borderColor: "var(--primary)", color: "#fff", boxShadow: "0 2px 8px rgba(34,197,94,0.2)" },
+  tableCircleActive: { background: "var(--primary)", borderColor: "var(--primary)", color: "#fff", boxShadow: "0 2px 8px rgba(13,148,136,0.2)" },
   textInput: { width: "100%", padding: "12px 14px", borderRadius: 12, background: "var(--bg-soft)", border: "1px solid var(--border)", color: "var(--text)", outline: "none", fontSize: 14, transition: "border-color 0.2s", boxSizing: "border-box" },
   paymentGrid: { display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 8 },
   paymentBtn: { background: "rgba(255,255,255,0.01)", border: "1px solid var(--border)", color: "var(--text-muted)", padding: "10px", borderRadius: 12, fontWeight: "600", fontSize: 12, cursor: "pointer", transition: "all 0.2s" },
@@ -738,7 +739,7 @@ const styles = {
   areaInput: { width: "100%", padding: "12px 14px", borderRadius: 12, background: "var(--bg-soft)", border: "1px solid var(--border)", color: "var(--text)", minHeight: 60, outline: "none", resize: "vertical", fontSize: 14, transition: "border-color 0.2s", boxSizing: "border-box", fontFamily: "inherit" },
   modalButtons: { display: "flex", gap: 10, marginTop: 20 },
   cancelBtn: { flex: 1, padding: "12px", borderRadius: 12, border: "1px solid var(--border)", background: "transparent", color: "var(--text-muted)", fontWeight: "600", fontSize: 14, cursor: "pointer" },
-  sendBtn: { flex: 2, padding: "12px", borderRadius: 12, border: "none", background: "var(--primary)", color: "#fff", fontWeight: "800", fontSize: 14, cursor: "pointer", boxShadow: "0 2px 8px rgba(34,197,94,0.2)" },
+  sendBtn: { flex: 2, padding: "12px", borderRadius: 12, border: "none", background: "var(--primary)", color: "#fff", fontWeight: "800", fontSize: 14, cursor: "pointer", boxShadow: "0 2px 8px rgba(13,148,136,0.2)" },
 };
 
 export default WaiterPOS;

@@ -92,93 +92,61 @@ const IconZap = () => (
 );
 
 /* ═══════════════════════════════════════════════════════════════════
-   PARTICLE CANVAS BACKGROUND — animated dots with connecting lines
+   MESH GRADIENT ANIMATED BACKGROUND
    ═══════════════════════════════════════════════════════════════════ */
-const ParticleBackground = () => {
-  const canvasRef = useRef(null);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    let animId;
-    let particles = [];
-
-    const resize = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-    };
-    resize();
-    window.addEventListener("resize", resize);
-
-    // Create particles
-    const NUM = 60;
-    for (let i = 0; i < NUM; i++) {
-      particles.push({
-        x: Math.random() * canvas.width,
-        y: Math.random() * canvas.height,
-        vx: (Math.random() - 0.5) * 0.4,
-        vy: (Math.random() - 0.5) * 0.4,
-        r: Math.random() * 2 + 0.5,
-        o: Math.random() * 0.35 + 0.05,
-      });
-    }
-
-    const draw = () => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      // Draw connecting lines
-      for (let i = 0; i < particles.length; i++) {
-        for (let j = i + 1; j < particles.length; j++) {
-          const dx = particles[i].x - particles[j].x;
-          const dy = particles[i].y - particles[j].y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist < 150) {
-            ctx.beginPath();
-            ctx.moveTo(particles[i].x, particles[i].y);
-            ctx.lineTo(particles[j].x, particles[j].y);
-            ctx.strokeStyle = `rgba(34,197,94,${0.06 * (1 - dist / 150)})`;
-            ctx.lineWidth = 0.5;
-            ctx.stroke();
-          }
-        }
-      }
-
-      // Draw and update particles
-      for (const p of particles) {
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(34,197,94,${p.o})`;
-        ctx.fill();
-
-        p.x += p.vx;
-        p.y += p.vy;
-        if (p.x < 0 || p.x > canvas.width) p.vx *= -1;
-        if (p.y < 0 || p.y > canvas.height) p.vy *= -1;
-      }
-
-      animId = requestAnimationFrame(draw);
-    };
-    draw();
-
-    return () => {
-      cancelAnimationFrame(animId);
-      window.removeEventListener("resize", resize);
-    };
-  }, []);
-
-  return (
-    <canvas
-      ref={canvasRef}
+const MeshGradientBackground = () => (
+  <div style={{
+    position: "fixed", inset: 0, zIndex: 0,
+    backgroundColor: "#F8FAFC",
+    overflow: "hidden"
+  }}>
+    <motion.div
+      animate={{
+        x: [0, 100, -50, 0],
+        y: [0, -100, 50, 0],
+        scale: [1, 1.2, 0.9, 1]
+      }}
+      transition={{ duration: 20, repeat: Infinity, ease: "linear" }}
       style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 0,
-        pointerEvents: "none",
+        position: "absolute",
+        top: "-10%", left: "-10%",
+        width: "50%", height: "50%",
+        background: "radial-gradient(circle, rgba(45,212,191,0.6) 0%, rgba(45,212,191,0) 70%)",
+        filter: "blur(80px)"
       }}
     />
-  );
-};
+    <motion.div
+      animate={{
+        x: [0, -150, 50, 0],
+        y: [0, 100, -80, 0],
+        scale: [1, 1.4, 0.8, 1]
+      }}
+      transition={{ duration: 25, repeat: Infinity, ease: "linear" }}
+      style={{
+        position: "absolute",
+        bottom: "-10%", right: "-10%",
+        width: "60%", height: "60%",
+        background: "radial-gradient(circle, rgba(14,165,233,0.5) 0%, rgba(14,165,233,0) 70%)",
+        filter: "blur(90px)"
+      }}
+    />
+    <motion.div
+      animate={{
+        x: [0, 50, -100, 0],
+        y: [0, 150, -50, 0],
+        scale: [1, 0.8, 1.3, 1]
+      }}
+      transition={{ duration: 18, repeat: Infinity, ease: "linear" }}
+      style={{
+        position: "absolute",
+        top: "20%", right: "10%",
+        width: "40%", height: "40%",
+        background: "radial-gradient(circle, rgba(168,85,247,0.4) 0%, rgba(168,85,247,0) 70%)",
+        filter: "blur(100px)"
+      }}
+    />
+  </div>
+);
 
 /* ═══════════════════════════════════════════════════════════════════
    ANIMATED TYPING TEXT
@@ -235,13 +203,13 @@ const features = [
     icon: <IconChartBar />,
     title: "Analíticas en tiempo real",
     desc: "Métricas de ventas, ingresos y rendimiento al instante.",
-    gradient: "linear-gradient(135deg, rgba(34,197,94,0.15), rgba(16,185,129,0.05))",
+    gradient: "linear-gradient(135deg, rgba(13,148,136,0.15), rgba(45,212,191,0.05))",
   },
   {
     icon: <IconUtensilsCrossed />,
     title: "Gestión inteligente de menú",
     desc: "Productos, recetas e inventario perfectamente sincronizados.",
-    gradient: "linear-gradient(135deg, rgba(59,130,246,0.15), rgba(99,102,241,0.05))",
+    gradient: "linear-gradient(135deg, rgba(37,99,235,0.15), rgba(99,102,241,0.05))",
   },
   {
     icon: <IconUsers />,
@@ -253,7 +221,7 @@ const features = [
     icon: <IconZap />,
     title: "Operación instantánea",
     desc: "Punto de venta, cocina y caja conectados en tiempo real.",
-    gradient: "linear-gradient(135deg, rgba(245,158,11,0.15), rgba(234,179,8,0.05))",
+    gradient: "linear-gradient(135deg, rgba(217,119,6,0.15), rgba(217,119,6,0.05))",
   },
 ];
 
@@ -298,10 +266,10 @@ const FormInput = ({ id, icon, label, required, type = "text", ...props }) => {
           style={{
             ...styles.input,
             paddingLeft: 44,
-            borderColor: focused ? "var(--primary)" : "rgba(255,255,255,0.1)",
+            borderColor: focused ? "var(--primary)" : "var(--border)",
             boxShadow: focused
-              ? "0 0 0 3px rgba(34,197,94,0.12), 0 4px 16px rgba(0,0,0,0.1)"
-              : "0 2px 8px rgba(0,0,0,0.06)",
+              ? "0 0 0 3px rgba(13,148,136,0.12)"
+              : "none",
             ...(props.style || {}),
           }}
           aria-required={required ? "true" : undefined}
@@ -408,7 +376,7 @@ const Login = () => {
           transition={{ duration: 0.5 }}
           style={styles.welcomeOverlay}
         >
-          <ParticleBackground />
+          <MeshGradientBackground />
 
           {/* Morphing gradient blob */}
           <div style={{
@@ -416,7 +384,7 @@ const Login = () => {
             width: 600,
             height: 600,
             borderRadius: "50%",
-            background: "radial-gradient(circle, rgba(34,197,94,0.2) 0%, transparent 70%)",
+            background: "radial-gradient(circle, rgba(13,148,136,0.22) 0%, transparent 70%)",
             filter: "blur(60px)",
             animation: "float 8s ease-in-out infinite",
           }} />
@@ -485,13 +453,12 @@ const Login = () => {
   /* ───────────────── MAIN LOGIN SCREEN ───────────────── */
   return (
     <div style={styles.page}>
-      {/* Particle animated background */}
-      <ParticleBackground />
+      <MeshGradientBackground />
 
       {/* Gradient orbs */}
-      <div style={{ ...styles.orb, width: 700, height: 700, background: "radial-gradient(circle, rgba(34,197,94,0.12) 0%, transparent 70%)", top: "-20%", left: "-15%", animationDuration: "14s" }} />
-      <div style={{ ...styles.orb, width: 550, height: 550, background: "radial-gradient(circle, rgba(59,130,246,0.10) 0%, transparent 70%)", bottom: "-15%", right: "-10%", animationDuration: "18s", animationDirection: "reverse" }} />
-      <div style={{ ...styles.orb, width: 400, height: 400, background: "radial-gradient(circle, rgba(168,85,247,0.08) 0%, transparent 70%)", top: "50%", left: "50%", transform: "translate(-50%, -50%)", animationDuration: "22s" }} />
+      <div style={{ ...styles.orb, width: 700, height: 700, background: "radial-gradient(circle, rgba(13,148,136,0.10) 0%, transparent 70%)", top: "-20%", left: "-15%", animationDuration: "14s" }} />
+      <div style={{ ...styles.orb, width: 550, height: 550, background: "radial-gradient(circle, rgba(37,99,235,0.10) 0%, transparent 70%)", bottom: "-15%", right: "-10%", animationDuration: "18s", animationDirection: "reverse" }} />
+      <div style={{ ...styles.orb, width: 400, height: 400, background: "radial-gradient(circle, rgba(37,99,235,0.06) 0%, transparent 70%)", top: "50%", left: "50%", transform: "translate(-50%, -50%)", animationDuration: "22s" }} />
 
       <motion.div
         initial={{ opacity: 0, y: 30 }}
@@ -565,7 +532,7 @@ const Login = () => {
                   width: 28,
                   height: 28,
                   borderRadius: "50%",
-                  border: "2px solid rgba(34,197,94,0.3)",
+                  border: "2px solid rgba(13,148,136,0.3)",
                   background: `linear-gradient(135deg, hsl(${140 + i * 20}, 70%, ${35 + i * 8}%), hsl(${140 + i * 20}, 60%, ${25 + i * 8}%))`,
                   marginLeft: i > 0 ? -8 : 0,
                   display: "flex",
@@ -630,7 +597,7 @@ const Login = () => {
               />
               <button
                 id="btn-login-tab"
-                style={{ ...styles.toggleBtn, color: isLogin ? "#fff" : "var(--text-muted)" }}
+                style={{ ...styles.toggleBtn, color: isLogin ? "var(--primary-strong)" : "var(--text-muted)" }}
                 onClick={() => { setIsLogin(true); setError(""); }}
                 aria-pressed={isLogin}
               >
@@ -638,7 +605,7 @@ const Login = () => {
               </button>
               <button
                 id="btn-register-tab"
-                style={{ ...styles.toggleBtn, color: !isLogin ? "#fff" : "var(--text-muted)" }}
+                style={{ ...styles.toggleBtn, color: !isLogin ? "var(--primary-strong)" : "var(--text-muted)" }}
                 onClick={() => { setIsLogin(false); setError(""); }}
                 aria-pressed={!isLogin}
               >
@@ -786,7 +753,7 @@ const Login = () => {
                   disabled={loading}
                   whileHover={!loading ? {
                     scale: 1.02,
-                    boxShadow: "0 20px 50px rgba(34,197,94,0.35), 0 0 0 1px rgba(34,197,94,0.2)",
+                    boxShadow: "0 16px 40px -12px rgba(13,148,136,0.5)",
                   } : {}}
                   whileTap={!loading ? { scale: 0.98 } : {}}
                   style={{ ...styles.ctaBtn, ...(loading ? styles.ctaBtnDisabled : {}) }}
@@ -859,7 +826,7 @@ const styles = {
     justifyContent: "center",
     padding: "20px",
     boxSizing: "border-box",
-    background: "linear-gradient(145deg, #070d1a 0%, #0c1528 40%, #0a1222 100%)",
+    background: "linear-gradient(145deg, #F2F5F8 0%, #E9EEF3 100%)",
     position: "relative",
     overflow: "hidden",
   },
@@ -877,21 +844,21 @@ const styles = {
     position: "relative",
     zIndex: 1,
     width: "100%",
-    maxWidth: 1160,
+    maxWidth: 1040,
     display: "grid",
     gridTemplateColumns: "1.1fr 0.9fr",
-    background: "rgba(14,23,42,0.65)",
-    backdropFilter: "blur(30px) saturate(180%)",
-    WebkitBackdropFilter: "blur(30px) saturate(180%)",
-    border: "1px solid rgba(255,255,255,0.07)",
-    borderRadius: 24,
+    background: "rgba(255, 255, 255, 0.7)",
+    backdropFilter: "blur(24px)",
+    WebkitBackdropFilter: "blur(24px)",
+    border: "1px solid rgba(255, 255, 255, 0.4)",
+    borderRadius: 32,
     overflow: "hidden",
-    boxShadow: "0 40px 100px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.03) inset, 0 0 80px rgba(34,197,94,0.04)",
+    boxShadow: "0 24px 60px rgba(0,0,0,0.08), 0 0 0 1px rgba(255,255,255,0.8) inset",
   },
 
   /* ─── Left Panel ─── */
   leftPanel: {
-    background: "linear-gradient(160deg, #060e1e 0%, #0b1a30 50%, #081425 100%)",
+    background: "linear-gradient(160deg, #07101A 0%, #0B1A30 55%, #07101A 100%)",
     padding: "44px 40px",
     display: "flex",
     flexDirection: "column",
@@ -906,7 +873,7 @@ const styles = {
     position: "absolute",
     inset: 0,
     backgroundImage:
-      "linear-gradient(rgba(34,197,94,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(34,197,94,0.03) 1px, transparent 1px)",
+      "linear-gradient(rgba(13,148,136,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(13,148,136,0.04) 1px, transparent 1px)",
     backgroundSize: "48px 48px",
     pointerEvents: "none",
   },
@@ -920,7 +887,7 @@ const styles = {
     maxWidth: 180,
     height: "auto",
     objectFit: "contain",
-    filter: "drop-shadow(0 0 24px rgba(34,197,94,0.2))",
+    filter: "drop-shadow(0 0 24px rgba(13,148,136,0.2))",
   },
   heroText: {
     marginTop: 16,
@@ -1009,7 +976,8 @@ const styles = {
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    background: "rgba(15,23,42,0.5)",
+    background: "rgba(255, 255, 255, 0.2)",
+    backdropFilter: "blur(12px)",
   },
   formCard: {
     width: "100%",
@@ -1027,8 +995,8 @@ const styles = {
     width: 50,
     height: 50,
     borderRadius: 14,
-    background: "linear-gradient(135deg, rgba(34,197,94,0.15), rgba(34,197,94,0.05))",
-    border: "1px solid rgba(34,197,94,0.2)",
+    background: "var(--primary-soft)",
+    border: "1px solid rgba(13,148,136,0.20)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -1037,10 +1005,11 @@ const styles = {
   },
   formTitle: {
     margin: "0 0 6px",
-    fontSize: 24,
-    fontWeight: 800,
-    color: "#fff",
-    letterSpacing: "-0.025em",
+    fontFamily: "var(--font-display)",
+    fontSize: 26,
+    fontWeight: 700,
+    color: "var(--text)",
+    letterSpacing: "-0.02em",
   },
   formSubtitle: {
     margin: 0,
@@ -1053,11 +1022,11 @@ const styles = {
   toggleWrap: {
     display: "flex",
     position: "relative",
-    background: "rgba(255,255,255,0.04)",
+    background: "var(--surface-muted)",
     padding: 4,
     borderRadius: 14,
     marginBottom: 24,
-    border: "1px solid rgba(255,255,255,0.08)",
+    border: "1px solid var(--border)",
   },
   toggleSlider: {
     position: "absolute",
@@ -1065,8 +1034,9 @@ const styles = {
     width: "calc(50% - 4px)",
     height: "calc(100% - 8px)",
     borderRadius: 10,
-    background: "linear-gradient(135deg, rgba(34,197,94,0.2), rgba(34,197,94,0.1))",
-    border: "1px solid rgba(34,197,94,0.25)",
+    background: "#FFFFFF",
+    border: "1px solid var(--border)",
+    boxShadow: "var(--shadow-sm)",
     zIndex: 0,
   },
   toggleBtn: {
@@ -1087,8 +1057,8 @@ const styles = {
   /* Error */
   errorBox: {
     color: "var(--danger)",
-    background: "rgba(239,68,68,0.08)",
-    border: "1px solid rgba(239,68,68,0.2)",
+    background: "var(--danger-soft)",
+    border: "1px solid rgba(220,38,38,0.20)",
     padding: "12px 14px",
     borderRadius: 12,
     fontSize: 13,
@@ -1103,19 +1073,19 @@ const styles = {
   label: {
     display: "block",
     marginBottom: 7,
-    color: "rgba(255,255,255,0.7)",
-    fontSize: 12.5,
+    color: "var(--text-muted)",
+    fontSize: 11,
     fontWeight: 600,
-    letterSpacing: "0.02em",
+    letterSpacing: "0.08em",
     textTransform: "uppercase",
   },
   input: {
     width: "100%",
     padding: "14px 14px",
     borderRadius: 12,
-    border: "1.5px solid rgba(255,255,255,0.1)",
-    background: "rgba(255,255,255,0.03)",
-    color: "#fff",
+    border: "1.5px solid var(--border)",
+    background: "#FFFFFF",
+    color: "var(--text)",
     boxSizing: "border-box",
     fontSize: 14,
     outline: "none",
@@ -1128,8 +1098,8 @@ const styles = {
     right: 10,
     top: "50%",
     transform: "translateY(-50%)",
-    background: "rgba(255,255,255,0.04)",
-    border: "1px solid rgba(255,255,255,0.06)",
+    background: "var(--surface-muted)",
+    border: "1px solid var(--border)",
     color: "var(--text-muted)",
     cursor: "pointer",
     display: "flex",
@@ -1148,10 +1118,10 @@ const styles = {
     padding: "15px",
     border: "none",
     borderRadius: 14,
-    background: "linear-gradient(135deg, #22c55e 0%, #16a34a 50%, #15803d 100%)",
+    background: "linear-gradient(135deg, #0D9488 0%, #0B7D72 100%)",
     color: "#fff",
     cursor: "pointer",
-    fontWeight: 800,
+    fontWeight: 700,
     fontSize: 15,
     marginTop: 6,
     marginBottom: 18,
@@ -1188,8 +1158,8 @@ const styles = {
     gap: 8,
     color: "var(--text-muted)",
     fontSize: 11.5,
-    background: "rgba(255,255,255,0.03)",
-    border: "1px solid rgba(255,255,255,0.06)",
+    background: "var(--surface-muted)",
+    border: "1px solid var(--border)",
     borderRadius: 10,
     padding: "10px 14px",
     marginBottom: 18,
@@ -1264,33 +1234,33 @@ const styles = {
     borderRadius: 28,
     border: "2px solid transparent",
     borderTopColor: "var(--primary)",
-    borderRightColor: "rgba(34,197,94,0.3)",
+    borderRightColor: "rgba(13,148,136,0.3)",
   },
   welcomeIconInner: {
     width: 72,
     height: 72,
     borderRadius: 22,
-    background: "linear-gradient(135deg, rgba(34,197,94,0.15), rgba(34,197,94,0.05))",
-    border: "1px solid rgba(34,197,94,0.2)",
+    background: "linear-gradient(135deg, rgba(13,148,136,0.18), rgba(13,148,136,0.06))",
+    border: "1px solid rgba(13,148,136,0.25)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    color: "#22c55e",
-    boxShadow: "0 0 50px rgba(34,197,94,0.15)",
+    color: "#2DD4BF",
+    boxShadow: "0 0 50px rgba(13,148,136,0.18)",
   },
   welcomeTitle: {
     fontSize: 38,
     fontWeight: 800,
     margin: 0,
-    background: "linear-gradient(135deg, #22c55e 0%, #34d399 50%, #6ee7b7 100%)",
-    WebkitBackgroundClip: "text",
-    WebkitTextFillColor: "transparent",
+    color: "#0F172A", // Clean dark text instead of gradient + border
     letterSpacing: "-0.03em",
   },
   welcomeSubtitle: {
-    fontSize: 16,
-    color: "var(--text-muted)",
+    fontSize: 15.5,
+    color: "#475569",
+    fontWeight: 500,
     margin: 0,
+    marginTop: -4,
   },
   progressBarOuter: {
     width: 200,
@@ -1303,8 +1273,8 @@ const styles = {
   progressBarInner: {
     height: "100%",
     borderRadius: 4,
-    background: "linear-gradient(90deg, #22c55e, #34d399)",
-    boxShadow: "0 0 12px rgba(34,197,94,0.4)",
+    background: "linear-gradient(90deg, #0D9488, #2DD4BF)",
+    boxShadow: "0 0 12px rgba(13,148,136,0.4)",
   },
 };
 

@@ -146,11 +146,10 @@ def _descontar_stock_ingredientes(db: Session, product_id: int, quantity: int, s
         db.add(movement)
 
 
-def _devolver_stock_ingredientes(db: Session, product_id: int, quantity: int, sale_id: int):
+def _devolver_stock_ingredientes(db: Session, product_id: int, quantity: int, sale_id: int, is_merma: bool = False):
     """
-    Devuelve ingredientes al inventario cuando se cancela una venta.
-    Intenta usar PRC_DEVOLVER_INGREDIENTES (Oracle).
-    Si no está disponible, realiza la devolución via SQLAlchemy.
+    Devuelve ingredientes al inventario cuando se cancela una venta, 
+    o los marca como MERMA si la orden ya estaba preparada.
     """
     from app.models.ingredient_model import RecipeItem, Ingredient, IngredientMovement
 
@@ -162,15 +161,16 @@ def _devolver_stock_ingredientes(db: Session, product_id: int, quantity: int, sa
     if not has_recipe or int(has_recipe) == 0:
         return  # Sin receta, nada que devolver
 
-    # Intentar con Oracle
-    try:
-        db.execute(
-            text("BEGIN PKG_INVENTARIO.PRC_DEVOLVER_INGREDIENTES(:pid, :qty, :sid); END;"),
-            {"pid": product_id, "qty": quantity, "sid": sale_id}
-        )
-        return
-    except Exception as e:
-        print(f"[INFO] Oracle proc no disponible, usando fallback Python: {e}")
+    # Intentar con Oracle solo si NO es merma (Oracle asume devolución física)
+    if not is_merma:
+        try:
+            db.execute(
+                text("BEGIN PKG_INVENTARIO.PRC_DEVOLVER_INGREDIENTES(:pid, :qty, :sid); END;"),
+                {"pid": product_id, "qty": quantity, "sid": sale_id}
+            )
+            return
+        except Exception as e:
+            print(f"[INFO] Oracle proc no disponible, usando fallback Python: {e}")
 
     # Fallback Python: devolución directa via SQLAlchemy
     recipe_items = db.query(RecipeItem).filter(
@@ -195,20 +195,31 @@ def _devolver_stock_ingredientes(db: Session, product_id: int, quantity: int, sa
 
         qty_to_return = float(ri.quantity_needed) * quantity
         qty_before = float(ingredient.stock_qty)
-        qty_after = qty_before + qty_to_return
-
-        ingredient.stock_qty = qty_after
+        
+        if is_merma:
+            # Si es merma, el stock físico NO se devuelve (ya se perdió)
+            qty_after = qty_before
+            movement_type = 'MERMA'
+            delta = 0
+            notes = f"Merma por cancelación en cocina. Plato ID: {product_id}"
+        else:
+            # Devolución normal
+            qty_after = qty_before + qty_to_return
+            movement_type = 'DEVOLUCION'
+            delta = qty_to_return
+            notes = f"Devolución por cancelación. Plato ID: {product_id}"
+            ingredient.stock_qty = qty_after
 
         movement = IngredientMovement(
             restaurant_id=rest_id,
             ingredient_id=ingredient.id,
             sale_id=sale_id,
-            movement_type='DEVOLUCION',
-            quantity_delta=qty_to_return,
+            movement_type=movement_type,
+            quantity_delta=delta,
             qty_before=qty_before,
             qty_after=qty_after,
             unit_cost=ingredient.cost_per_unit,
-            notes=f"Devolución por cancelación. Plato ID: {product_id}"
+            notes=notes
         )
         db.add(movement)
 
@@ -231,6 +242,12 @@ async def create_sale_service(
         CashSession.restaurant_id == sale_data.restaurant_id,
         CashSession.status == "open"
     ).first()
+
+    if not cash_session:
+        raise HTTPException(
+            status_code=400,
+            detail="El restaurante está cerrado en este momento (no hay turno de caja activo)."
+        )
 
     if sale_data.sale_type == "Dine-in" and sale_data.table_number:
         occupied = db.query(Sale).filter(
@@ -448,7 +465,11 @@ async def create_sale_service(
     db.commit()
     db.refresh(new_sale)
 
-    await _broadcast_safe(sale_data.restaurant_id, {"type": "SALE_CREATED", "sale_id": new_sale.id})
+    await _broadcast_safe(sale_data.restaurant_id, {
+        "type": "SALE_CREATED", 
+        "sale_id": new_sale.id,
+        "payment_method": new_sale.payment_method
+    })
 
     return new_sale
 
@@ -517,13 +538,22 @@ def close_cash_session_service(db: Session, cash_session_id: int, data: CashClos
             detail=f"No se puede cerrar la caja. Hay órdenes sin cobrar en su totalidad: {', '.join(unpaid_invoices)}"
         )
 
-    db.execute(
-        text("BEGIN PKG_CAJA.PRC_CERRAR_CAJA(:p_session_id, :p_closing_amount); END;"),
-        {
-            "p_session_id": cash_session_id,
-            "p_closing_amount": data.closing_amount,
-        },
-    )
+    try:
+        db.execute(
+            text("BEGIN PKG_CAJA.PRC_CERRAR_CAJA(:p_session_id, :p_closing_amount); END;"),
+            {
+                "p_session_id": cash_session_id,
+                "p_closing_amount": data.closing_amount,
+            },
+        )
+    except Exception as e:
+        print(f"[INFO] Oracle proc no disponible para cerrar caja, usando fallback Python: {e}")
+        from datetime import datetime
+        session.closed_at = datetime.utcnow()
+        session.status = "closed"
+        session.closing_amount = data.closing_amount
+        db.commit()
+
     db.refresh(session)
     return session
 
@@ -548,7 +578,8 @@ def get_sales_service(
     payment_method=None,
     status=None,
     cash_session_id=None,
-    customer_phone=None
+    customer_phone=None,
+    staff_id=None
 ):
     # ── AUTORIZACIÓN TENANT ──────────────────────────────────────────────────
     assert_restaurant_access(db, restaurant_id, current_user, "listar ventas")
@@ -567,15 +598,21 @@ def get_sales_service(
     if payment_method:
         query = query.filter(Sale.payment_method == payment_method)
     if status:
-        query = query.filter(Sale.status == status)
+        if "," in status:
+            statuses = [s.strip() for s in status.split(",")]
+            query = query.filter(Sale.status.in_(statuses))
+        else:
+            query = query.filter(Sale.status == status)
     if cash_session_id:
         query = query.filter(Sale.cash_session_id == cash_session_id)
     if customer_phone:
         query = query.filter(Sale.customer_phone == customer_phone)
+    if staff_id:
+        query = query.filter(Sale.staff_id == staff_id)
     return query.order_by(Sale.created_at.desc()).all()
 
 
-async def update_sale_status_service(db: Session, sale_id: int, status: str, current_user, background_tasks=None):
+async def update_sale_status_service(db: Session, sale_id: int, status: str, current_user, background_tasks=None, skip_tenant_check: bool = False):
     # ── PESSIMISTIC LOCKING EN SALE ──────────────────────────────────────────
     _sales = db.query(Sale).filter(Sale.id == sale_id).with_for_update().all()
     sale = _sales[0] if _sales else None
@@ -583,14 +620,16 @@ async def update_sale_status_service(db: Session, sale_id: int, status: str, cur
         raise HTTPException(status_code=404, detail="Venta no encontrada")
 
     # ── AUTORIZACIÓN OBJECT-LEVEL ────────────────────────────────────────────
-    assert_object_belongs_to_tenant(sale, current_user, db, "venta")
+    if not skip_tenant_check:
+        assert_object_belongs_to_tenant(sale, current_user, db, "venta")
 
     # ── STATE MACHINE ────────────────────────────────────────────────────────
     valid_transitions = {
         "creada": ["confirmada", "cancelada"],
         "confirmada": ["preparando", "lista", "cancelada"],
         "preparando": ["lista", "cancelada"],
-        "lista": ["entregada", "cancelada"],
+        "lista": ["entregada", "cancelada", "despachada"],
+        "despachada": ["entregada", "cancelada"],
         "entregada": [],
         "cancelada": []
     }
@@ -601,14 +640,27 @@ async def update_sale_status_service(db: Session, sale_id: int, status: str, cur
             detail=f"Transición inválida: no se puede pasar de '{sale.status}' a '{status}'."
         )
 
-    # ── CANCELACIÓN: devolver ingredientes al inventario ────────────────────────
-    if status == "cancelada" and sale.stock_discounted:
-        sorted_details = sorted(sale.details, key=lambda d: d.product_id)
-        for detail in sorted_details:
-            _devolver_stock_ingredientes(
-                db, detail.product_id, detail.quantity, sale.id
-            )
-        sale.stock_discounted = False
+    # ── CANCELACIÓN: devolver ingredientes al inventario o registrar merma ──────────
+    if status == "cancelada":
+        # Bloquear si la orden ya avanzó y el usuario no es admin/owner
+        if sale.status in ["preparando", "lista"]:
+            user_role = getattr(current_user, "role", "").lower() if current_user else ""
+            if user_role not in ["admin", "administrador", "owner"]:
+                raise HTTPException(
+                    status_code=403, 
+                    detail="Solo un administrador puede cancelar una orden que ya está en cocina o terminada."
+                )
+            
+        if sale.stock_discounted:
+            is_merma = sale.status in ["preparando", "lista"]
+            sorted_details = sorted(sale.details, key=lambda d: d.product_id)
+            for detail in sorted_details:
+                _devolver_stock_ingredientes(
+                    db, detail.product_id, detail.quantity, sale.id, is_merma=is_merma
+                )
+            # Si fue merma, los ingredientes NO regresaron al stock físico, 
+            # pero contablemente ya está resuelto el movimiento
+            sale.stock_discounted = False
 
     elif status == "confirmada" and not sale.stock_discounted:
         # Descontar ingredientes según receta de cada producto
@@ -619,8 +671,27 @@ async def update_sale_status_service(db: Session, sale_id: int, status: str, cur
             )
         sale.stock_discounted = True
 
+    old_status = sale.status
     sale.status = status
     db.commit()
+
+    # Si pasa a confirmada, avisar por WhatsApp al cliente que ya está en cocina
+    if old_status == "creada" and status == "confirmada" and sale.customer_phone and background_tasks:
+        from app.core.config import settings
+        from app.services.whatsapp_service import send_whatsapp_message
+        msg = (
+            f"✅ *¡Pago Confirmado!*\n\n"
+            f"Hemos validado exitosamente el pago de tu pedido *{sale.invoice_number}*.\n"
+            f"Tu comida acaba de pasar a cocina 🧑‍🍳 y se empezará a preparar en este instante. "
+            f"¡Te avisaremos apenas vaya en camino! 🛵💨"
+        )
+        background_tasks.add_task(
+            send_whatsapp_message, 
+            sale.customer_phone, 
+            msg, 
+            settings.WHATSAPP_ACCESS_TOKEN, 
+            settings.WHATSAPP_PHONE_NUMBER_ID
+        )
 
     # Si la orden cambia a 'lista' y es 'delivery', notificar al domiciliario
     if status == "lista" and sale.sale_type == "delivery" and background_tasks:
@@ -792,6 +863,7 @@ async def dispatch_sale_service(
             
         sale.staff_id = staff_id
         sale.delivery_service_id = None
+        sale.status = "despachada"
         sale.notes = f"{sale.notes or ''}\n[Despachado con domiciliario interno: {staff.name}]"
         
     else:
@@ -806,6 +878,7 @@ async def dispatch_sale_service(
             
         sale.delivery_service_id = delivery_service_id
         sale.staff_id = None
+        sale.status = "despachada"
         sale.notes = f"{sale.notes or ''}\n[Enviado a mensajería externa: {service.name}]"
         
     # 2. Registrar el cobro inmediato si el método de pago es cash (efectivo) y hay saldo pendiente

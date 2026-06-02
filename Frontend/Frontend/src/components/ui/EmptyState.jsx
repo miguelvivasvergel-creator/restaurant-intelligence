@@ -22,22 +22,21 @@ const EmptyState = ({ title = "Sin datos", description = "No hay información di
 
 const styles = {
   box: {
-    background: "rgba(30, 41, 59, 0.4)",
+    background: "var(--surface-muted)",
     border: "1px dashed var(--border-strong)",
-    borderRadius: 20,
+    borderRadius: 12,
     color: "var(--text-muted)",
     textAlign: "center",
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
-    backdropFilter: "blur(8px)",
   },
   iconContainer: {
     width: 64,
     height: 64,
     borderRadius: "50%",
-    background: "rgba(255, 255, 255, 0.03)",
+    background: "var(--surface)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",

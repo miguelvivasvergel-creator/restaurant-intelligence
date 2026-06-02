@@ -22,7 +22,11 @@ const emptyForm = {
   track_inventory: true,
 };
 
-const formatCurrency = (value) => `$${Number(value || 0).toFixed(2)}`;
+const formatCurrency = (val) => {
+  return new Intl.NumberFormat('es-CO', {
+    style: 'currency', currency: 'COP', minimumFractionDigits: 0, maximumFractionDigits: 0
+  }).format(val || 0);
+};
 
 const statusColors = {
   OK: "var(--success)",
@@ -673,8 +677,8 @@ const styles = {
     padding: "10px 16px", 
     borderRadius: "12px", 
     background: "var(--danger-soft)", 
-    border: "1px solid rgba(239, 68, 68, 0.2)", 
-    color: "#f87171", 
+    border: "1px solid rgba(220, 38, 38, 0.2)", 
+    color: "#DC2626", 
     cursor: "pointer", 
     fontSize: "13px", 
     fontWeight: "700",
