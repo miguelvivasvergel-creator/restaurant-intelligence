@@ -190,6 +190,8 @@ const Layout = ({ children }) => {
     }
     localStorage.removeItem("token");
     localStorage.removeItem("refresh_token");
+    sessionStorage.removeItem("staff_token");
+    sessionStorage.removeItem("current_staff");
     sessionStorage.removeItem("staff_unlocked");
     navigate("/login", { replace: true });
   };

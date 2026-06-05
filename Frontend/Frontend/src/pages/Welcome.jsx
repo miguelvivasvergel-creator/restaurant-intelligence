@@ -4,13 +4,8 @@ import { motion, AnimatePresence } from "framer-motion";
 
 const Welcome = () => {
   const navigate = useNavigate();
-  const [showStaffInput, setShowStaffInput] = useState(false);
-  const [restaurantId, setRestaurantId] = useState("1");
-
   const handleStaffEntry = () => {
-    if (restaurantId.trim()) {
-      navigate(`/portal/${restaurantId}`);
-    }
+    navigate(`/portal/1`);
   };
 
   return (
@@ -35,7 +30,14 @@ const Welcome = () => {
             whileHover={{ scale: 1.02, y: -2 }}
             whileTap={{ scale: 0.98 }}
             style={styles.primaryBtn}
-            onClick={() => navigate("/login")}
+            onClick={() => {
+              localStorage.removeItem("token");
+              localStorage.removeItem("refresh_token");
+              sessionStorage.removeItem("staff_token");
+              sessionStorage.removeItem("current_staff");
+              sessionStorage.removeItem("staff_unlocked");
+              navigate("/login");
+            }}
           >
             <div style={styles.btnIcon}>👑</div>
             <div style={styles.btnText}>
@@ -44,53 +46,18 @@ const Welcome = () => {
             </div>
           </motion.button>
 
-          <AnimatePresence mode="wait">
-            {!showStaffInput ? (
-              <motion.button
-                key="staff-btn"
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                whileHover={{ scale: 1.02, y: -2 }}
-                whileTap={{ scale: 0.98 }}
-                style={styles.secondaryBtn}
-                onClick={() => setShowStaffInput(true)}
-              >
-                <div style={styles.btnIcon}>👨‍🍳</div>
-                <div style={styles.btnText}>
-                  <span style={styles.btnTitle}>Portal de Personal</span>
-                  <span style={styles.btnDesc}>Meseros, Cocina y Domicilios</span>
-                </div>
-              </motion.button>
-            ) : (
-              <motion.div
-                key="staff-input"
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                style={styles.inputContainer}
-              >
-                <label style={styles.inputLabel}>ID del Restaurante</label>
-                <div style={styles.inputWrapper}>
-                  <input
-                    type="number"
-                    style={styles.input}
-                    value={restaurantId}
-                    onChange={(e) => setRestaurantId(e.target.value)}
-                    placeholder="Ej: 1"
-                    autoFocus
-                    onKeyDown={(e) => e.key === "Enter" && handleStaffEntry()}
-                  />
-                  <button style={styles.goBtn} onClick={handleStaffEntry}>
-                    Entrar
-                  </button>
-                </div>
-                <button style={styles.cancelBtn} onClick={() => setShowStaffInput(false)}>
-                  Volver
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          <motion.button
+            whileHover={{ scale: 1.02, y: -2 }}
+            whileTap={{ scale: 0.98 }}
+            style={styles.secondaryBtn}
+            onClick={handleStaffEntry}
+          >
+            <div style={styles.btnIcon}>👨‍🍳</div>
+            <div style={styles.btnText}>
+              <span style={styles.btnTitle}>Portal de Personal</span>
+              <span style={styles.btnDesc}>Meseros, Cocina y Domicilios</span>
+            </div>
+          </motion.button>
         </div>
       </motion.div>
     </div>
@@ -228,56 +195,6 @@ const styles = {
   btnDesc: {
     fontSize: "13px",
     color: "rgba(255, 255, 255, 0.7)",
-  },
-  inputContainer: {
-    background: "rgba(255, 255, 255, 0.03)",
-    border: "1px solid rgba(255, 255, 255, 0.1)",
-    borderRadius: "20px",
-    padding: "24px",
-    textAlign: "left",
-  },
-  inputLabel: {
-    display: "block",
-    fontSize: "13px",
-    fontWeight: "700",
-    color: "#94a3b8",
-    marginBottom: "12px",
-    textTransform: "uppercase",
-    letterSpacing: "0.05em",
-  },
-  inputWrapper: {
-    display: "flex",
-    gap: "10px",
-    marginBottom: "16px",
-  },
-  input: {
-    flex: 1,
-    background: "rgba(0, 0, 0, 0.2)",
-    border: "1px solid rgba(255, 255, 255, 0.1)",
-    borderRadius: "12px",
-    padding: "14px 16px",
-    color: "#fff",
-    fontSize: "16px",
-    outline: "none",
-  },
-  goBtn: {
-    background: "#0d9488",
-    color: "#fff",
-    border: "none",
-    borderRadius: "12px",
-    padding: "0 24px",
-    fontWeight: "700",
-    cursor: "pointer",
-  },
-  cancelBtn: {
-    background: "transparent",
-    border: "none",
-    color: "#94a3b8",
-    fontSize: "14px",
-    fontWeight: "600",
-    cursor: "pointer",
-    width: "100%",
-    padding: "8px",
   },
 };
 
