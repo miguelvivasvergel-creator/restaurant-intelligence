@@ -360,13 +360,15 @@ def add_payment_to_sale(
 # =========================
 # ANALÍTICA
 # =========================
+# M1: los reportes financieros se restringen a gerente/admin/cajero.
+# Meseros y cocina NO deben ver la facturación del negocio.
 @router.get("/summary")
 def sales_summary(
     restaurant_id: int,
     start_date: Optional[datetime] = None,
     end_date: Optional[datetime] = None,
     db: Session = Depends(get_db),
-    current_user = Depends(require_employee)
+    current_user = Depends(require_cashier)
 ):
     return sales_summary_service(db, restaurant_id, current_user, start_date, end_date)
 
@@ -376,7 +378,7 @@ def top_products(
     restaurant_id: int,
     limit: int = 5,
     db: Session = Depends(get_db),
-    current_user = Depends(require_employee)
+    current_user = Depends(require_cashier)
 ):
     return top_products_service(db, restaurant_id, current_user, limit)
 
@@ -387,7 +389,7 @@ def daily_sales(
     start_date: Optional[datetime] = None,
     end_date: Optional[datetime] = None,
     db: Session = Depends(get_db),
-    current_user = Depends(require_employee)
+    current_user = Depends(require_cashier)
 ):
     return daily_sales_service(db, restaurant_id, current_user, start_date, end_date)
 
@@ -399,7 +401,7 @@ def dashboard(
     end_date: Optional[datetime] = None,
     limit: int = 5,
     db: Session = Depends(get_db),
-    current_user = Depends(require_employee)
+    current_user = Depends(require_cashier)
 ):
     return dashboard_service(
         db,

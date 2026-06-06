@@ -139,18 +139,15 @@ def get_restaurant_public(
     restaurant_id: int,
     db: Session = Depends(get_db)
 ):
-    print(f"DEBUG: Buscando restaurante público ID {restaurant_id}")
     restaurant = db.query(Restaurant).filter(Restaurant.id == restaurant_id).first()
     if not restaurant:
-        print(f"DEBUG: Restaurante {restaurant_id} NO ENCONTRADO")
         raise HTTPException(status_code=404, detail="Restaurant not found")
-        
+
     from app.models.sale_model import CashSession
     cash_session = db.query(CashSession).filter(
         CashSession.restaurant_id == restaurant_id,
         CashSession.status == "open"
     ).first()
-    
+
     restaurant.is_open = cash_session is not None
-    print(f"DEBUG: Restaurante {restaurant_id} encontrado exitosamente (is_open={restaurant.is_open})")
     return restaurant

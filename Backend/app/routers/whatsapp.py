@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.core.config import settings
+from app.core.security import require_employee
 from app.services.whatsapp_service import process_whatsapp_message
 
 logger = logging.getLogger("app.routers.whatsapp")
@@ -180,9 +181,14 @@ async def receive_webhook(request: Request, background_tasks: BackgroundTasks):
 
 
 @router.post("/session/{phone}/reset")
-async def reset_whatsapp_session(phone: str, db: Session = Depends(get_db)):
+async def reset_whatsapp_session(
+    phone: str,
+    db: Session = Depends(get_db),
+    current_user = Depends(require_employee)
+):
     """
     Elimina la sesión de WhatsApp de un cliente para reactivar el bot automático.
+    Requiere autenticación de empleado (C2).
     """
     from app.services.whatsapp_service import session_manager
     clean_phone = "".join(filter(str.isdigit, phone))
@@ -192,9 +198,10 @@ async def reset_whatsapp_session(phone: str, db: Session = Depends(get_db)):
 
 
 @router.get("/sessions/paused")
-async def get_paused_sessions():
+async def get_paused_sessions(current_user = Depends(require_employee)):
     """
     Retorna la lista de teléfonos que tienen el bot pausado (step == "HUMAN_ASSISTANCE").
+    Requiere autenticación de empleado (C2): expone números de clientes.
     """
     from app.services.whatsapp_service import session_manager
     paused_phones = await session_manager.get_paused_phones()

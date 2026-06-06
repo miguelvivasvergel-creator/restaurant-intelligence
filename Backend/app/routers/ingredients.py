@@ -5,11 +5,14 @@ Router para el sistema de inventario por ingredientes (Módulo 3).
 Cubre: CRUD de ingredientes, recetas de platos, restock, movimientos y alertas.
 Todos los endpoints llaman los procedimientos/funciones Oracle del script 002.
 """
+import logging
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from typing import List, Optional
 from datetime import date
+
+logger = logging.getLogger("app.routers.ingredients")
 
 from app.db.session import get_db
 from app.models.ingredient_model import (
@@ -131,7 +134,7 @@ def get_ingredients(
             for r in rows
         ]
     except Exception as e:
-        print(f"Error accessing VW_INVENTARIO_ESTADO: {e}")
+        logger.warning(f"Error accediendo a VW_INVENTARIO_ESTADO, usando fallback: {e}")
         # Fallback: consulta directa sin la vista
         ingredients = db.query(Ingredient).filter(
             Ingredient.restaurant_id == restaurant_id,
