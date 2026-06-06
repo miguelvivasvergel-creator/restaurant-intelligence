@@ -7,6 +7,7 @@ import { salesService } from "../services/salesService";
 import { restaurantService } from "../services/restaurantService";
 import { toast } from "../store/useToastStore";
 import { useWebSocket } from "../hooks/useWebSocket";
+import { IconPizza } from "../components/ui/Icons";
 
 /* ═══════════════════════════════════════════════════════════════════
    SVG ICONS
@@ -209,25 +210,61 @@ const Kitchen = ({ isComponent = false }) => {
                   <div style={styles.itemsList}>
                     {order.details.map((item) => {
                       const isChecked = checkedItems[`${order.id}-${item.id}`];
+                      let pizzaFlavors = item.options_summary || null;
+                      if (!pizzaFlavors && item.selected_options) {
+                        try {
+                          const opts = JSON.parse(item.selected_options);
+                          if (opts.flavors && opts.flavors.length > 0) {
+                            if (opts.flavors.length === 1) pizzaFlavors = `Sabor: ${opts.flavors[0]}`;
+                            else if (opts.flavors.length === 2) pizzaFlavors = `Mitad y Mitad (${opts.flavors.join(", ")})`;
+                            else pizzaFlavors = `Combinada (${opts.flavors.join(", ")})`;
+                            
+                            if (opts.extras && opts.extras.length > 0) {
+                              pizzaFlavors += ` | Extras: ${opts.extras.join(", ")}`;
+                            }
+                          }
+                        } catch {}
+                      }
                       return (
                         <div
                           key={item.id}
-                          style={{ ...styles.item, opacity: isChecked ? 0.35 : 1 }}
+                          style={{ ...styles.item, flexDirection: "column", alignItems: "flex-start", opacity: isChecked ? 0.35 : 1 }}
                           onClick={() => toggleItem(order.id, item.id)}
                         >
-                          <div
-                            style={{
-                              ...styles.checkbox,
-                              background: isChecked ? urgency.color : 'transparent',
-                              borderColor: isChecked ? urgency.color : 'var(--border)',
-                            }}
-                          >
-                            {isChecked && <IconCheck />}
+                          <div style={{ display: "flex", alignItems: "center", gap: 12, width: "100%" }}>
+                            <div
+                              style={{
+                                ...styles.checkbox,
+                                background: isChecked ? urgency.color : 'transparent',
+                                borderColor: isChecked ? urgency.color : 'var(--border)',
+                                flexShrink: 0,
+                              }}
+                            >
+                              {isChecked && <IconCheck />}
+                            </div>
+                            <span style={styles.itemQty}>{item.quantity}x</span>
+                            <span style={{ ...styles.itemName, textDecoration: isChecked ? 'line-through' : 'none' }}>
+                              {item.product_name}
+                            </span>
                           </div>
-                          <span style={styles.itemQty}>{item.quantity}x</span>
-                          <span style={{ ...styles.itemName, textDecoration: isChecked ? 'line-through' : 'none' }}>
-                            {item.product_name}
-                          </span>
+                          {pizzaFlavors && (
+                            <div style={{
+                              marginTop: 6,
+                              fontSize: 12,
+                              fontWeight: 700,
+                              color: "#0D9488",
+                              background: "rgba(13,148,136,0.08)",
+                              border: "1px solid rgba(13,148,136,0.2)",
+                              borderRadius: 8,
+                              padding: "3px 8px",
+                              lineHeight: 1.4,
+                              display: "flex",
+                              alignItems: "center"
+                            }}>
+                              <IconPizza size={14} color="#f59e0b" style={{ marginRight: 6 }} />
+                              {pizzaFlavors}
+                            </div>
+                          )}
                         </div>
                       );
                     })}

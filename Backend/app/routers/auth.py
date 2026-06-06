@@ -123,7 +123,7 @@ async def staff_login(
         )
         if response:
             response.set_cookie(
-                key="refresh_token",
+                key="staff_refresh_token",
                 value=result["refresh_token"],
                 httponly=True,
                 secure=True,
@@ -157,7 +157,8 @@ async def refresh_token(
     if forwarded_for:
         ip_address = forwarded_for.split(",")[0].strip()
 
-    token_to_refresh = data.refresh_token or request.cookies.get("refresh_token")
+    cookie_name = "staff_refresh_token" if data.is_staff else "refresh_token"
+    token_to_refresh = data.refresh_token or request.cookies.get(cookie_name)
     if not token_to_refresh:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -174,7 +175,7 @@ async def refresh_token(
         )
         if response:
             response.set_cookie(
-                key="refresh_token",
+                key=cookie_name,
                 value=result["refresh_token"],
                 httponly=True,
                 secure=True,
@@ -220,6 +221,7 @@ async def logout(
         
     if response:
         response.delete_cookie("refresh_token")
+        response.delete_cookie("staff_refresh_token")
         
     return {"message": "Sesión finalizada y revocada con éxito."}
 

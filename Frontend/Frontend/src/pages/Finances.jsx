@@ -143,21 +143,23 @@ const Finances = ({ isComponent = false }) => {
     };
 
     sales.forEach((sale) => {
-      totalOrders += 1;
-      totalRevenue += Number(sale.total || 0);
+      if (sale.status !== 'cancelada') {
+        totalOrders += 1;
+        totalRevenue += Number(sale.total || 0);
 
-      (sale.payments || []).forEach((payment) => {
-        const amount = Number(payment.amount || 0);
-        const method = payment.payment_method || "other";
+        (sale.payments || []).forEach((payment) => {
+          const amount = Number(payment.amount || 0);
+          const method = payment.payment_method || "other";
 
-        totalCollected += amount;
+          totalCollected += amount;
 
-        if (Object.prototype.hasOwnProperty.call(paymentSummary, method)) {
-          paymentSummary[method] += amount;
-        } else {
-          paymentSummary.other += amount;
-        }
-      });
+          if (Object.prototype.hasOwnProperty.call(paymentSummary, method)) {
+            paymentSummary[method] += amount;
+          } else {
+            paymentSummary.other += amount;
+          }
+        });
+      }
     });
 
     const pendingBalance = totalRevenue - totalCollected;

@@ -164,7 +164,9 @@ def get_sales(
                     "product_name": detail.product_name,
                     "quantity": detail.quantity,
                     "unit_price": float(detail.unit_price),
-                    "line_total": float(detail.line_total)
+                    "line_total": float(detail.line_total),
+                    "selected_options": detail.selected_options,
+                    "options_summary": detail.options_summary
                 }
                 for detail in sale.details
             ]

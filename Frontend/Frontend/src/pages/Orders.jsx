@@ -14,6 +14,7 @@ import { staffService } from "../services/staffService";
 import { deliveryService } from "../services/deliveryService";
 import { toast } from "../store/useToastStore";
 import { useWebSocket } from "../hooks/useWebSocket";
+import { IconPizza } from "../components/ui/Icons";
 import { decodeToken } from "../utils/authUtils";
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -227,19 +228,19 @@ const Orders = ({ isComponent = false }) => {
     }
     if (message.type === "DELIVERY_ACCEPTED") {
       toast.success(
-        `✅ ¡${message.service_name} aceptó el pedido ${message.invoice_number}! Conductor: ${message.driver_name || "asignado"}.`
+        `¡${message.service_name} aceptó el pedido ${message.invoice_number}! Conductor: ${message.driver_name || "asignado"}.`
       );
       loadOrders(restaurantId, selectedDate);
     }
     if (message.type === "DELIVERY_REJECTED") {
       toast.error(
-        `❌ ${message.service_name} rechazó el pedido ${message.invoice_number}. Asigna otro servicio.`
+        `${message.service_name} rechazó el pedido ${message.invoice_number}. Asigna otro servicio.`
       );
       loadOrders(restaurantId, selectedDate);
     }
     if (message.type === "SUPPORT_REQUESTED") {
       toast.warning(
-        `🙋‍♂️ El cliente ${message.customer_name} (${message.customer_phone}) solicita soporte humano en la caja. El bot ha sido pausado.`,
+        `El cliente ${message.customer_name} (${message.customer_phone}) solicita soporte humano en la caja. El bot ha sido pausado.`,
         { autoClose: false, closeOnClick: true }
       );
       loadPausedSessions();
@@ -311,10 +312,12 @@ const Orders = ({ isComponent = false }) => {
     let totalCollected = 0;
 
     filteredOrders.forEach((order) => {
-      totalRevenue += Number(order.total || 0);
-      (order.payments || []).forEach((payment) => {
-        totalCollected += Number(payment.amount || 0);
-      });
+      if (order.status !== 'cancelada') {
+        totalRevenue += Number(order.total || 0);
+        (order.payments || []).forEach((payment) => {
+          totalCollected += Number(payment.amount || 0);
+        });
+      }
     });
 
     return {
@@ -347,23 +350,26 @@ const Orders = ({ isComponent = false }) => {
     const status = order.status;
     const { balance } = getPaymentInfo(order);
 
+    const isManagerOrAdmin = ["admin", "administrador", "owner"].includes(userRole);
+    const canCancel = isManagerOrAdmin || status === "creada";
+
     if (status === "creada") {
       if (order.payment_method === "transfer" && order.payment_proof) {
         return [
           { label: "Aprobar Pago", status: "confirmada", variant: "success" },
-          { label: "Rechazar Pago", status: "cancelada", variant: "danger" },
+          ...(canCancel ? [{ label: "Rechazar Pago", status: "cancelada", variant: "danger" }] : []),
         ];
       }
       return [
         { label: "Confirmar", status: "confirmada", variant: "primary" },
-        { label: "Cancelar", status: "cancelada", variant: "danger" },
+        ...(canCancel ? [{ label: "Cancelar", status: "cancelada", variant: "danger" }] : []),
       ];
     }
 
     if (status === "confirmada") {
       return [
         { label: "Pasar a preparación", status: "preparando", variant: "primary" },
-        { label: "Cancelar", status: "cancelada", variant: "danger" },
+        ...(canCancel ? [{ label: "Cancelar", status: "cancelada", variant: "danger" }] : []),
       ];
     }
 
@@ -657,7 +663,7 @@ const Orders = ({ isComponent = false }) => {
                       }}
                       style={styles.reactivateBotBtn}
                     >
-                      🤖 Reactivar Bot
+                      Reactivar Bot
                     </button>
                   </div>
                 </div>
@@ -915,7 +921,7 @@ const Orders = ({ isComponent = false }) => {
                                       }}
                                       style={styles.cardReactivateBotBtn}
                                     >
-                                      🤖 Reactivar Bot
+                                      Reactivar Bot
                                     </button>
                                   )}
                                 </>
@@ -1059,20 +1065,43 @@ const Orders = ({ isComponent = false }) => {
                                     </div>
                                   ) : (
                                     <div style={styles.detailsList}>
-                                      {order.details.map((detail) => (
-                                        <div key={detail.id} style={styles.detailRow}>
-                                          <div>
-                                            <strong>{detail.product_name}</strong>
-                                            <p style={styles.detailMeta}>
-                                              {detail.quantity} x{" "}
-                                              {formatCOP(detail.unit_price)}
-                                            </p>
+                                      {order.details.map((detail) => {
+                                        let summary = detail.options_summary;
+                                        if (!summary && detail.selected_options) {
+                                          try {
+                                            const parsed = JSON.parse(detail.selected_options);
+                                            if (parsed.flavors && parsed.flavors.length > 0) {
+                                              if (parsed.flavors.length === 1) summary = `Sabor: ${parsed.flavors[0]}`;
+                                              else if (parsed.flavors.length === 2) summary = `Mitad y Mitad (${parsed.flavors.join(", ")})`;
+                                              else summary = `Combinada (${parsed.flavors.join(", ")})`;
+                                              
+                                              if (parsed.extras && parsed.extras.length > 0) {
+                                                summary += ` | Extras: ${parsed.extras.join(", ")}`;
+                                              }
+                                            }
+                                          } catch(e) {}
+                                        }
+                                        return (
+                                          <div key={detail.id} style={styles.detailRow}>
+                                            <div>
+                                              <strong>{detail.product_name}</strong>
+                                              <p style={styles.detailMeta}>
+                                                {detail.quantity} x{" "}
+                                                {formatCOP(detail.unit_price)}
+                                              </p>
+                                              {summary && (
+                                                <div style={{ fontSize: 12, color: "#0D9488", fontWeight: 600, marginTop: 4, background: "rgba(13,148,136,0.1)", padding: "4px 8px", borderRadius: 6, display: "inline-flex", alignItems: "center" }}>
+                                                  <IconPizza size={14} color="#0D9488" style={{ marginRight: 6 }} />
+                                                  {summary}
+                                                </div>
+                                              )}
+                                            </div>
+                                            <strong style={{ color: "var(--text)" }}>
+                                              {formatCOP(detail.line_total)}
+                                            </strong>
                                           </div>
-                                          <strong style={{ color: "var(--text)" }}>
-                                            {formatCOP(detail.line_total)}
-                                          </strong>
-                                        </div>
-                                      ))}
+                                        );
+                                      })}
                                     </div>
                                   )}
 

@@ -100,6 +100,8 @@ def _enrich_product_response(db: Session, product) -> dict:
         "category": product.category,
         "image_url": product.image_url,
         "restaurant_id": product.restaurant_id,
+        # Constructor de Pizzas — debe llegar al frontend para activar el modal
+        "modifiers_config": product.modifiers_config,
     }
 
 

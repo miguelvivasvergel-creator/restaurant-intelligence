@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, Numeric, ForeignKey, DateTime, Boolean, Identity, CheckConstraint
+from sqlalchemy import Column, Integer, String, Float, Numeric, ForeignKey, DateTime, Boolean, Identity, CheckConstraint, Text
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.db.session import Base
@@ -30,6 +30,12 @@ class Product(Base):
     #   porciones posibles = MIN(ingrediente.stock_qty / receta.quantity_needed)
     active = Column(Boolean, nullable=False, default=True)
     last_updated = Column(DateTime, default=datetime.utcnow)
+    # Constructor de Pizzas — JSON config almacenado como CLOB en Oracle
+    # Si es None, el producto se comporta como siempre (hamburguesas, bebidas, etc.)
+    modifiers_config = Column(Text, nullable=True)
+
+    # Factor de escala geométrica para ingredientes (Ej. Mediana=1.0, Mega=2.04)
+    scale_factor = Column(Numeric(12, 4), nullable=False, default=1.0)
 
     restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=False)
 

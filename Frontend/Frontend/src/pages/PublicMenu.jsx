@@ -7,6 +7,8 @@ import { restaurantService } from "../services/restaurantService";
 import { toast } from "../store/useToastStore";
 import ToastContainer from "../components/ui/ToastContainer";
 import OrderTracker from "../components/OrderTracker";
+import BurgerAnimation from "../components/ui/BurgerAnimation";
+import PizzaBuilderModal from "../components/ui/PizzaBuilderModal";
 
 /**
  * PublicMenu.jsx - Carta digital pública QR
@@ -24,18 +26,91 @@ const formatCurrency = (val) => {
   }).format(val || 0);
 };
 
+const CategoryIcons = {
+  bebida: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M8 22h8"/><path d="M7 10h10l-1.5 9H8.5L7 10z"/><path d="M5 6h14M7 10L5 6M17 10l2-4"/>
+    </svg>
+  ),
+  pizza: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 2C6.5 2 2 6.5 2 12l10 10L22 12C22 6.5 17.5 2 12 2z"/>
+      <path d="M12 2v10M2 12h10"/>
+      <circle cx="15" cy="9" r="1.5" fill="currentColor"/>
+      <circle cx="9" cy="15" r="1.5" fill="currentColor"/>
+    </svg>
+  ),
+  hamburguesa: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 11h18M3 13h18"/>
+      <path d="M5 19h14a2 2 0 0 0 2-2v-1H3v1a2 2 0 0 0 2 2z"/>
+      <path d="M3 11V9a9 9 0 0 1 18 0v2"/>
+    </svg>
+  ),
+  postre: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 2a5 5 0 0 1 5 5c0 2.76-5 11-5 11S7 9.76 7 7a5 5 0 0 1 5-5z"/>
+      <circle cx="12" cy="7" r="2"/>
+    </svg>
+  ),
+  entrada: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 6h18M3 12h18M3 18h12"/>
+    </svg>
+  ),
+  carne: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 12c0 3 2 5 5 5s5-2 5-5-2-5-5-5"/>
+      <path d="M9 12H3l2-4h6M14 7l2-4 3 1-1 4"/>
+    </svg>
+  ),
+  pasta: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 15a9 9 0 0 0 18 0H3z"/>
+      <path d="M12 6v9M8 9v6M16 9v6"/>
+    </svg>
+  ),
+  licor: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M8 22h8M12 11v11"/>
+      <path d="M6 2l1.5 9h9L18 2H6z"/>
+    </svg>
+  ),
+  calzon: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 6 C4 6 5 20 12 20 C19 20 20 6 20 6 Z"/>
+      <path d="M4 6 Q12 10 20 6"/>
+    </svg>
+  ),
+  default: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 12h18M3 6h18M3 18h12"/>
+    </svg>
+  ),
+  todos: (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="3" width="7" height="7" rx="1"/>
+      <rect x="14" y="3" width="7" height="7" rx="1"/>
+      <rect x="3" y="14" width="7" height="7" rx="1"/>
+      <rect x="14" y="14" width="7" height="7" rx="1"/>
+    </svg>
+  ),
+};
+
 const getCategoryIcon = (cat) => {
   const c = (cat || "").toLowerCase();
-  if (c.includes('bebida') || c.includes('jugo')) return '🥤';
-  if (c.includes('pizza')) return '🍕';
-  if (c.includes('hamburguesa') || c.includes('burger')) return '🍔';
-  if (c.includes('postre') || c.includes('dulce')) return '🍰';
-  if (c.includes('entrada')) return '🥗';
-  if (c.includes('carne') || c.includes('asado')) return '🥩';
-  if (c.includes('pasta')) return '🍝';
-  if (c.includes('licor') || c.includes('trago')) return '🍸';
-  return '🍽️';
+  if (c.includes('bebida') || c.includes('jugo') || c.includes('gaseosa')) return CategoryIcons.bebida;
+  if (c.includes('pizza')) return CategoryIcons.pizza;
+  if (c.includes('hamburguesa') || c.includes('burger')) return CategoryIcons.hamburguesa;
+  if (c.includes('postre') || c.includes('dulce')) return CategoryIcons.postre;
+  if (c.includes('entrada') || c.includes('ensalada')) return CategoryIcons.entrada;
+  if (c.includes('carne') || c.includes('asado')) return CategoryIcons.carne;
+  if (c.includes('pasta')) return CategoryIcons.pasta;
+  if (c.includes('licor') || c.includes('trago')) return CategoryIcons.licor;
+  if (c.includes('calzon')) return CategoryIcons.calzon;
+  return CategoryIcons.default;
 };
+
 
 /* ═══════════════════════════════════════════════════════════════════
    SVG ICONS
@@ -70,9 +145,15 @@ const PublicMenu = () => {
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("Todos");
   
+  // Accesibilidad
+  const [highContrast, setHighContrast] = useState(false);
+  const [colorBlind, setColorBlind] = useState(false);
+  
   const [cart, setCart] = useState([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  // Pizza builder
+  const [pizzaBuilderProduct, setPizzaBuilderProduct] = useState(null);
   
   const [successOrder, setSuccessOrder] = useState(null);
   
@@ -93,8 +174,12 @@ const PublicMenu = () => {
         restaurantService.getByIdPublic(restaurantId),
         productsService.getAllPublic(restaurantId)
       ]);
+      
+      // Ocultar los sabores del menú público (solo se ven dentro del constructor de pizzas)
+      const visibleProducts = prodList.filter(p => p.category !== "Sabores Pizza");
+      
       setRestaurant(rest);
-      setProducts(prodList);
+      setProducts(visibleProducts);
     } catch (err) {
       toast.error("No se pudo cargar el menú.");
     } finally {
@@ -125,17 +210,38 @@ const PublicMenu = () => {
       toast.error("El restaurante está cerrado en este momento.");
       return;
     }
+    // If this product has a pizza builder config, open the modal instead
+    if (product.modifiers_config) {
+      setPizzaBuilderProduct(product);
+      return;
+    }
     setCart(prev => {
       const existing = prev.find(item => item.id === product.id);
       if (existing) {
-        return prev.map(item => item.id === product.id 
-          ? { ...item, quantity: item.quantity + 1 } 
+        return prev.map(item => item.id === product.id
+          ? { ...item, quantity: item.quantity + 1 }
           : item
         );
       }
       return [...prev, { ...product, quantity: 1 }];
     });
     toast.success(`${product.name} añadido`);
+  };
+
+  const addPizzaToCart = ({ product, selectedFlavors, extras, finalPrice, optionsSummary, selectedOptions }) => {
+    const cartItem = {
+      ...product,
+      price: finalPrice,
+      quantity: 1,
+      _optionsSummary: optionsSummary,
+      _selectedOptions: selectedOptions,   // for backend inventory deduction
+      _customUnitPrice: finalPrice,         // final price calculated by modal
+      // Unique key per configuration so the same pizza with diff flavors stacks separately
+      id: `${product.id}_${Date.now()}`,
+      _originalProductId: product.id,       // real product_id for the API call
+    };
+    setCart(prev => [...prev, cartItem]);
+    toast.success(`${product.name} añadida al carrito`);
   };
 
   const updateQuantity = (productId, delta) => {
@@ -172,8 +278,11 @@ const PublicMenu = () => {
         delivery_address: orderInfo.sale_type === "delivery" ? orderInfo.delivery_address : null,
         notes: orderInfo.notes,
         items: cart.map(item => ({
-          product_id: item.id,
-          quantity: item.quantity
+          product_id: item._originalProductId || item.id,
+          quantity: item.quantity,
+          selected_options: item._selectedOptions || null,
+          options_summary: item._optionsSummary || null,
+          custom_unit_price: item._customUnitPrice || null,
         })),
         payment_method: orderInfo.payment_method,
         payments: []
@@ -199,6 +308,36 @@ const PublicMenu = () => {
     }
   };
 
+  const primaryColor = restaurant?.primary_color || "#0D9488";
+
+  // Estilos dinámicos para accesibilidad y tema
+  const pageThemeStyles = {
+    "--primary": primaryColor,
+    "--primary-hover": primaryColor, // Idealmente oscurecer un poco
+    filter: colorBlind ? "sepia(100%) hue-rotate(-50deg) saturate(150%)" : (highContrast ? "contrast(150%) saturate(0%)" : "none"),
+    transition: "filter 0.3s ease",
+  };
+
+  const parsedGallery = useMemo(() => {
+    if (!restaurant?.gallery_urls) return [];
+    try {
+      return JSON.parse(restaurant.gallery_urls);
+    } catch {
+      return restaurant.gallery_urls.split(",").map(s => s.trim()).filter(Boolean);
+    }
+  }, [restaurant]);
+
+  const [currentImageIdx, setCurrentImageIdx] = useState(0);
+  
+  useEffect(() => {
+    if (parsedGallery.length > 1) {
+      const interval = setInterval(() => {
+        setCurrentImageIdx(prev => (prev + 1) % parsedGallery.length);
+      }, 3500);
+      return () => clearInterval(interval);
+    }
+  }, [parsedGallery]);
+
   if (successOrder) {
     const isTransfer = orderInfo.payment_method === "transfer";
     const restaurantPhone = restaurant?.phone ? restaurant.phone.replace(/\D/g, '') : null;
@@ -208,7 +347,7 @@ const PublicMenu = () => {
     const whatsappUrl = restaurantPhone ? `https://wa.me/${restaurantPhone}?text=${orderSummaryText}` : null;
 
     return (
-      <div style={styles.successContainer}>
+      <div style={{ ...styles.successContainer, ...pageThemeStyles }}>
         <motion.div 
           initial={{ scale: 0.95, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
@@ -294,16 +433,43 @@ const PublicMenu = () => {
   }
 
   return (
-    <div style={styles.page}>
+    <div style={{ ...styles.page, ...pageThemeStyles }}>
       {/* Hero header */}
       <header style={styles.hero}>
-        <div style={styles.heroBackground} />
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={currentImageIdx}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 0.85 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 1 }}
+            style={{
+              ...styles.heroBackground,
+              backgroundImage: `url("${parsedGallery.length > 0 ? parsedGallery[currentImageIdx] : 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?q=80&w=1447&auto=format&fit=crop'}")`
+            }}
+          />
+        </AnimatePresence>
         <div style={styles.heroOverlay} />
-        <div style={styles.heroContent}>
-          <h1 style={styles.restaurantName}>{restaurant?.name || "Rivelis"}</h1>
-          <p style={styles.restaurantMeta}>
-            {restaurant?.address ? `📍 ${restaurant.address}` : "Café & Brunch • Abierto hasta 10pm"}
-          </p>
+        <div style={{...styles.heroContent, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end'}}>
+          <div>
+            <h1 style={styles.restaurantName}>{restaurant?.name || "Rivelis"}</h1>
+            <p style={styles.restaurantMeta}>
+              {restaurant?.address ? `📍 ${restaurant.address}` : "Café & Brunch • Abierto hasta 10pm"}
+            </p>
+          </div>
+          
+          <div style={{display: 'flex', gap: '8px', marginBottom: '8px'}}>
+            <button 
+              onClick={() => setColorBlind(!colorBlind)}
+              style={{...styles.accBtn, background: colorBlind ? "var(--primary)" : "rgba(255,255,255,0.2)"}}
+              title="Modo Daltonismo"
+            >👁️</button>
+            <button 
+              onClick={() => setHighContrast(!highContrast)}
+              style={{...styles.accBtn, background: highContrast ? "var(--primary)" : "rgba(255,255,255,0.2)"}}
+              title="Alto Contraste"
+            >🌓</button>
+          </div>
         </div>
       </header>
 
@@ -334,9 +500,36 @@ const PublicMenu = () => {
           </div>
         )}
 
+        {/* Category Filter Chips */}
+        {!activeInvoice && !loading && categories.length > 1 && (
+          <div style={styles.categoryFiltersWrapper}>
+            <div style={styles.categoryFiltersScroll}>
+              {categories.map(cat => (
+                  <motion.button
+                  key={cat}
+                  onClick={() => setSelectedCategory(cat)}
+                  whileHover={{ scale: 1.04 }}
+                  whileTap={{ scale: 0.96 }}
+                  style={{
+                    ...styles.categoryChip,
+                    ...(selectedCategory === cat ? styles.categoryChipActive : {})
+                  }}
+                >
+                  <span style={styles.categoryChipIcon}>
+                    {cat === 'Todos' ? CategoryIcons.todos : getCategoryIcon(cat)}
+                  </span>
+                  <span>{cat}</span>
+                </motion.button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Section Title */}
         {!activeInvoice && !loading && filteredProducts.length > 0 && (
-          <h2 style={styles.sectionTitle}>Recomendados</h2>
+          <h2 style={styles.sectionTitle}>
+            {selectedCategory === 'Todos' ? 'Todo el Menú' : selectedCategory}
+          </h2>
         )}
 
         {/* Products list */}
@@ -355,10 +548,7 @@ const PublicMenu = () => {
               />
             </div>
           ) : loading ? (
-            <div style={styles.loadingWrapper}>
-              <span style={styles.spinner} />
-              <p style={{ marginTop: 14 }}>Preparando tu carta digital...</p>
-            </div>
+            <BurgerAnimation />
           ) : filteredProducts.length === 0 ? (
             <div style={styles.statusMsg}>No se encontraron platos que coincidan con la búsqueda.</div>
           ) : (
@@ -460,8 +650,11 @@ const PublicMenu = () => {
                       {item.image_url ? <img src={item.image_url} alt={item.name} style={styles.itemImg} /> : <span>🍴</span>}
                     </div>
                     <div style={styles.cartItemText}>
-                      <span style={styles.itemName}>{item.name}</span>
-                      <span style={styles.itemPrice}>{formatCurrency(item.price)}</span>
+                       <span style={styles.itemName}>{item.name}</span>
+                       {item._optionsSummary && (
+                         <span style={{ fontSize: "11px", color: "#94a3b8", fontWeight: 500, lineHeight: 1.3 }}>{item._optionsSummary}</span>
+                       )}
+                       <span style={styles.itemPrice}>{formatCurrency(item.price)}</span>
                     </div>
                     <div style={styles.qtyControl}>
                       <button style={styles.qtyBtn} onClick={() => updateQuantity(item.id, -1)}>−</button>
@@ -619,6 +812,14 @@ const PublicMenu = () => {
       </AnimatePresence>
 
       <ToastContainer />
+
+      {/* Pizza Builder Modal */}
+      <PizzaBuilderModal
+        product={pizzaBuilderProduct}
+        isOpen={!!pizzaBuilderProduct}
+        onClose={() => setPizzaBuilderProduct(null)}
+        onAddToCart={addPizzaToCart}
+      />
     </div>
   );
 };
@@ -661,6 +862,19 @@ const styles = {
   heroContent: { position: 'relative', zIndex: 1, padding: '0 20px', width: '100%', textAlign: 'left' },
   restaurantName: { fontSize: '42px', fontWeight: '900', margin: '0 0 5px 0', letterSpacing: '-0.03em', color: '#FFFFFF' },
   restaurantMeta: { fontSize: '15px', fontWeight: '500', color: 'rgba(255,255,255,0.9)', margin: 0 },
+  accBtn: {
+    border: 'none',
+    borderRadius: '50%',
+    width: '40px',
+    height: '40px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    fontSize: '20px',
+    cursor: 'pointer',
+    transition: 'all 0.2s',
+    boxShadow: '0 4px 10px rgba(0,0,0,0.2)',
+  },
   
   mainContainer: {
     backgroundColor: '#FFFFFF',
@@ -673,7 +887,7 @@ const styles = {
     boxShadow: '0 -10px 40px rgba(0,0,0,0.1)'
   },
 
-  searchContainer: { marginBottom: '32px' },
+  searchContainer: { marginBottom: '16px' },
   searchBox: {
     display: 'flex',
     alignItems: 'center',
@@ -694,6 +908,50 @@ const styles = {
     fontWeight: '500'
   },
   
+  // Category Filters
+  categoryFiltersWrapper: {
+    marginBottom: '24px',
+    marginLeft: '-20px',
+    marginRight: '-20px',
+  },
+  categoryFiltersScroll: {
+    display: 'flex',
+    gap: '8px',
+    overflowX: 'auto',
+    paddingLeft: '20px',
+    paddingRight: '20px',
+    paddingBottom: '8px',
+    scrollbarWidth: 'none',
+    msOverflowStyle: 'none',
+    WebkitOverflowScrolling: 'touch',
+  },
+  categoryChip: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '6px',
+    padding: '9px 16px',
+    borderRadius: '50px',
+    border: '1.5px solid #E2E8F0',
+    backgroundColor: '#F8FAFC',
+    color: '#475569',
+    fontSize: '13px',
+    fontWeight: '700',
+    cursor: 'pointer',
+    whiteSpace: 'nowrap',
+    flexShrink: 0,
+    transition: 'all 0.2s ease',
+    fontFamily: 'inherit',
+  },
+  categoryChipActive: {
+    backgroundColor: '#0B132B',
+    borderColor: '#0B132B',
+    color: '#FFFFFF',
+    boxShadow: '0 4px 12px rgba(11,19,43,0.2)',
+  },
+  categoryChipIcon: {
+    fontSize: '15px',
+  },
+
   sectionTitle: {
     fontSize: '24px',
     fontWeight: '800',

@@ -6,6 +6,8 @@ import { productsService } from "../services/productsService";
 import { salesService } from "../services/salesService";
 import { restaurantService } from "../services/restaurantService";
 import { toast } from "../store/useToastStore";
+import PizzaBuilderModal from "../components/ui/PizzaBuilderModal";
+import { IconPizza, IconBurger, IconDrink, IconDish } from "../components/ui/Icons";
 
 /**
  * WaiterPOS - Comandero Premium para Meseros
@@ -25,15 +27,11 @@ const formatCurrency = (val) => {
 
 const getCategoryIcon = (cat) => {
   const c = (cat || "").toLowerCase();
-  if (c.includes('bebida') || c.includes('jugo')) return '🥤';
-  if (c.includes('pizza')) return '🍕';
-  if (c.includes('hamburguesa') || c.includes('burger')) return '🍔';
-  if (c.includes('postre') || c.includes('dulce')) return '🍰';
-  if (c.includes('entrada')) return '🥗';
-  if (c.includes('carne') || c.includes('asado')) return '🥩';
-  if (c.includes('pasta')) return '🍝';
-  if (c.includes('licor') || c.includes('trago')) return '🍸';
-  return '🍽️';
+  if (c.includes('bebida') || c.includes('jugo')) return <IconDrink size={18} />;
+  if (c.includes('pizza')) return <IconPizza size={18} />;
+  if (c.includes('hamburguesa') || c.includes('burger')) return <IconBurger size={18} />;
+  if (c.includes('postre') || c.includes('dulce') || c.includes('entrada') || c.includes('carne') || c.includes('asado') || c.includes('pasta') || c.includes('licor') || c.includes('trago')) return <IconDish size={18} />;
+  return <IconDish size={18} />;
 };
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -76,6 +74,8 @@ const WaiterPOS = ({ isComponent = false }) => {
   const [cart, setCart] = useState([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  // Pizza builder
+  const [pizzaBuilderProduct, setPizzaBuilderProduct] = useState(null);
   
   const [orderInfo, setOrderInfo] = useState({
     table_number: "",
@@ -91,8 +91,10 @@ const WaiterPOS = ({ isComponent = false }) => {
         restaurantService.getFirst(),
         productsService.getAll()
       ]);
+      
+      const visibleProducts = prodList.filter(p => p.category !== "Sabores Pizza");
       setRestaurant(rest);
-      setProducts(prodList);
+      setProducts(visibleProducts);
     } catch (err) {
       toast.error("Error al cargar el menú");
     } finally {
@@ -118,6 +120,11 @@ const WaiterPOS = ({ isComponent = false }) => {
   }, [products, search, selectedCategory]);
 
   const addToCart = (product) => {
+    // Si la pizza tiene configuración de constructor, abrir el modal
+    if (product.modifiers_config) {
+      setPizzaBuilderProduct(product);
+      return;
+    }
     setCart(prev => {
       const existing = prev.find(item => item.id === product.id);
       if (existing) {
@@ -129,6 +136,21 @@ const WaiterPOS = ({ isComponent = false }) => {
       return [...prev, { ...product, quantity: 1 }];
     });
     toast.success(`${product.name} agregado al pedido`, { duration: 1000 });
+  };
+
+  const addPizzaToCart = ({ product, selectedFlavors, extras, finalPrice, optionsSummary, selectedOptions }) => {
+    const cartItem = {
+      ...product,
+      price: finalPrice,
+      quantity: 1,
+      _optionsSummary: optionsSummary,
+      _selectedOptions: selectedOptions,
+      _customUnitPrice: finalPrice,
+      id: `${product.id}_${Date.now()}`,
+      _originalProductId: product.id,
+    };
+    setCart(prev => [...prev, cartItem]);
+    toast.success(`${product.name} añadida al pedido`);
   };
 
   const removeFromCart = (productId) => {
@@ -162,9 +184,11 @@ const WaiterPOS = ({ isComponent = false }) => {
         customer_name: orderInfo.customer_name,
         notes: orderInfo.notes,
         items: cart.map(item => ({
-          product_id: item.id,
+          product_id: item._originalProductId || item.id,
           quantity: item.quantity,
-          unit_price: item.price
+          selected_options: item._selectedOptions || null,
+          options_summary: item._optionsSummary || null,
+          custom_unit_price: item._customUnitPrice || null,
         })),
         payments: orderInfo.payment_method !== "pending" ? [
           { payment_method: orderInfo.payment_method, amount: total }
@@ -327,6 +351,12 @@ const WaiterPOS = ({ isComponent = false }) => {
                       </div>
                       <div style={styles.itemText}>
                         <div style={styles.itemNameText}>{item.name}</div>
+                          {item._optionsSummary && (
+                            <div style={{ fontSize: 12, color: "#0D9488", fontWeight: 600, marginTop: 4, background: "rgba(13,148,136,0.1)", padding: "4px 8px", borderRadius: 6, display: "inline-flex", alignItems: "center" }}>
+                              <IconPizza size={14} color="#0D9488" style={{ marginRight: 6 }} />
+                              {item._optionsSummary}
+                            </div>
+                          )}
                         <div style={styles.itemPriceText}>{formatCurrency(item.price)}</div>
                       </div>
                     </div>
@@ -473,11 +503,22 @@ const WaiterPOS = ({ isComponent = false }) => {
     </div>
   );
 
-  if (isComponent) return content;
+  // ── Pizza Builder Modal (mesero) ──────────────────────────────────────────
+  const pizzaModal = (
+    <PizzaBuilderModal
+      product={pizzaBuilderProduct}
+      isOpen={!!pizzaBuilderProduct}
+      onClose={() => setPizzaBuilderProduct(null)}
+      onAddToCart={addPizzaToCart}
+    />
+  );
+
+  if (isComponent) return <>{content}{pizzaModal}</>;
 
   return (
     <Layout>
       {content}
+      {pizzaModal}
     </Layout>
   );
 };

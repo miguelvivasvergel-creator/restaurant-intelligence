@@ -128,6 +128,9 @@ class SaleDetail(Base):
         comment="Margen % al momento de la venta (inmutable)"
     )
 
+    selected_options = Column(Text, nullable=True, comment="JSON de la configuración de la pizza armable")
+    options_summary = Column(String(500), nullable=True, comment="Resumen de texto para mostrar en el ticket")
+
     sale = relationship("Sale", back_populates="details")
     product = relationship("Product", back_populates="sale_details")
 

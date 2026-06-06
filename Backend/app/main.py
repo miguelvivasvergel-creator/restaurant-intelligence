@@ -175,68 +175,18 @@ async def startup_event():
     from app.services.cleanup_service import TokenCleanupService
 
     # --- INICIO DE MIGRACIONES ---
+    from app.db.migrations import run_manual_migrations
+    
     max_retries = 10
     retry_delay = 5
     for attempt in range(max_retries):
         try:
-            with engine.connect() as conn:
-                try:
-                    result = conn.execute(text(
-                        "SELECT COUNT(*) FROM ALL_TAB_COLUMNS "
-                        "WHERE TABLE_NAME = 'RESTAURANTS' AND COLUMN_NAME = 'LOGO_URL'"
-                    ))
-                    if result.scalar() == 0:
-                        conn.execute(text("ALTER TABLE restaurants ADD logo_url VARCHAR2(500)"))
-                        conn.commit()
-                except Exception:
-                    pass
-
-                try:
-                    result = conn.execute(text(
-                        "SELECT COUNT(*) FROM ALL_TAB_COLUMNS "
-                        "WHERE TABLE_NAME = 'PRODUCTS' AND COLUMN_NAME = 'CATEGORY'"
-                    ))
-                    if result.scalar() == 0:
-                        conn.execute(text("ALTER TABLE products ADD category VARCHAR2(100)"))
-                        conn.commit()
-                except Exception:
-                    pass
-
-                try:
-                    result = conn.execute(text(
-                        "SELECT COUNT(*) FROM ALL_TAB_COLUMNS "
-                        "WHERE TABLE_NAME = 'PRODUCTS' AND COLUMN_NAME = 'IMAGE_URL'"
-                    ))
-                    if result.scalar() == 0:
-                        conn.execute(text("ALTER TABLE products ADD image_url VARCHAR2(500)"))
-                        conn.commit()
-                except Exception:
-                    pass
-
-                try:
-                    result = conn.execute(text(
-                        "SELECT COUNT(*) FROM ALL_TAB_COLUMNS "
-                        "WHERE TABLE_NAME = 'RESTAURANTS' AND COLUMN_NAME = 'TRANSFER_INSTRUCTIONS'"
-                    ))
-                    if result.scalar() == 0:
-                        conn.execute(text("ALTER TABLE restaurants ADD transfer_instructions VARCHAR2(1000) NULL"))
-                        conn.commit()
-                except Exception:
-                    pass
-
-                try:
-                    result = conn.execute(text(
-                        "SELECT COUNT(*) FROM ALL_TAB_COLUMNS "
-                        "WHERE TABLE_NAME = 'SALES' AND COLUMN_NAME = 'DELIVERY_SERVICE_ID'"
-                    ))
-                    if result.scalar() == 0:
-                        conn.execute(text("ALTER TABLE sales ADD delivery_service_id NUMBER NULL"))
-                        conn.commit()
-                except Exception:
-                    pass
-
+            # 1. Ejecutar migraciones manuales (añadir columnas)
+            run_manual_migrations(engine)
+            
+            # 2. Crear tablas nuevas si no existen (como staff_shifts)
             Base.metadata.create_all(bind=engine)
-            logger.info("Database connection and migrations completed successfully.")
+            logger.info("Database connection and schema init completed successfully.")
             break
         except Exception as e:
             if attempt < max_retries - 1:

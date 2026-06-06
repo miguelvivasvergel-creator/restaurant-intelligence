@@ -3,7 +3,7 @@ import { publicApi } from "../api/api";
 
 export const productsService = {
   /** Lista todos los productos del restaurante */
-  getAll: () => api.get("/products/").then((r) => r.data.items ?? r.data),
+  getAll: () => api.get("/products/?limit=1000").then((r) => r.data.items ?? r.data),
 
   /** Productos con bajo stock */
   getLowStock: () =>

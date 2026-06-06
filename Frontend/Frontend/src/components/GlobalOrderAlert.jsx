@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useWebSocket } from "../hooks/useWebSocket";
 import { restaurantService } from "../services/restaurantService";
 import { decodeToken } from "../utils/authUtils";
+import { IconPizza, IconUserOutline, IconSparkles } from "./ui/Icons";
 
 /**
  * GlobalOrderAlert - Un componente "WOW" que muestra una notificación
@@ -137,7 +138,9 @@ const GlobalOrderAlert = ({ restaurantId: propId = null }) => {
             ...styles.pulse, 
             borderColor: isSupport ? '#DC2626' : isReady ? '#0D9488' : styles.pulse.borderColor 
           }} />
-          <span style={styles.icon}>{isSupport ? "🙋‍♂️" : isReady ? "🍕" : "✨"}</span>
+          <div style={{ color: "#fff", display: "flex" }}>
+            {isSupport ? <IconUserOutline size={28} /> : isReady ? <IconPizza size={28} /> : <IconSparkles size={28} />}
+          </div>
         </div>
         
         <div style={styles.content}>

@@ -11,7 +11,8 @@ class RestaurantBase(BaseModel):
     logo_url: Optional[str] = None
     transfer_instructions: Optional[str] = None
     whatsapp_phone_number_id: Optional[str] = None
-
+    primary_color: Optional[str] = "#FF5733"
+    gallery_urls: Optional[str] = None
 
 class RestaurantCreate(RestaurantBase):
     waiter_pin: Optional[str] = "1234"
@@ -29,6 +30,8 @@ class RestaurantUpdate(BaseModel):
     active: Optional[bool] = None
     whatsapp_phone_number_id: Optional[str] = None
     whatsapp_access_token: Optional[str] = None
+    primary_color: Optional[str] = None
+    gallery_urls: Optional[str] = None
 
 
 class RestaurantResponse(RestaurantBase):
@@ -47,6 +50,8 @@ class RestaurantPublic(BaseModel):
     address: Optional[str] = None
     logo_url: Optional[str] = None
     transfer_instructions: Optional[str] = None
+    primary_color: Optional[str] = "#FF5733"
+    gallery_urls: Optional[str] = None
     is_open: bool = False
 
     class Config:

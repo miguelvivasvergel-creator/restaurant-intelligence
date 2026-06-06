@@ -25,7 +25,7 @@ const IconPay = () => (
   </svg>
 );
 
-const Staff = () => {
+const Staff = ({ isComponent = false }) => {
   const [staff, setStaff] = useState([]);
   const [restaurant, setRestaurant] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -123,7 +123,7 @@ const Staff = () => {
     setShowModal(true);
   };
 
-  if (loading) return <Layout><div>Cargando equipo...</div></Layout>;
+  if (loading) return isComponent ? <div>Cargando equipo...</div> : <Layout><div>Cargando equipo...</div></Layout>;
 
   const containerVariants = {
     hidden: { opacity: 0 },
@@ -135,11 +135,10 @@ const Staff = () => {
     show: { opacity: 1, y: 0 }
   };
 
-  return (
-    <Layout>
+  const content = (
       <motion.div initial="hidden" animate="show" variants={containerVariants} style={styles.container}>
         <PageHeader
-          title="Gestión de Personal"
+          title="Nómina y Personal"
           description="Administra tu equipo, roles, PINs de seguridad y pagos de nómina desde un solo panel."
           actions={
             <motion.button 
@@ -293,8 +292,9 @@ const Staff = () => {
           )}
         </AnimatePresence>
       </motion.div>
-    </Layout>
   );
+
+  return isComponent ? content : <Layout>{content}</Layout>;
 };
 
 const getRoleColors = (role) => {

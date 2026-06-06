@@ -251,33 +251,40 @@ def format_cop(value: float) -> str:
 def get_active_menu(db: Session, restaurant_id: int) -> List[Dict[str, Any]]:
     """
     Retorna la lista de productos activos del restaurante con stock disponible > 0.
-    Calcula el stock disponible llamando a PKG_INVENTARIO.FN_CALCULAR_STOCK_DISPONIBLE.
+    Optimizado: Ejecuta una sola consulta N+1 evitando llamar a PKG_INVENTARIO en bucle.
     """
-    products = db.query(Product).filter(
-        Product.restaurant_id == restaurant_id,
-        Product.active == True
-    ).all()
-    
     menu = []
-    for p in products:
-        try:
-            # Invocar función en Oracle
-            stock = db.execute(
-                text("SELECT PKG_INVENTARIO.FN_CALCULAR_STOCK_DISPONIBLE(:pid) FROM DUAL"),
-                {"pid": p.id}
-            ).scalar()
-            stock_dispon = int(stock) if stock is not None else (p.stock or 0)
-        except Exception:
-            # Fallback a stock local si falla
-            stock_dispon = p.stock or 0
-
-        if stock_dispon > 0:
-            menu.append({
-                "id": p.id,
-                "name": p.name,
-                "price": float(p.price),
-                "stock": stock_dispon
-            })
+    try:
+        query = text(
+            "SELECT id, name, price, stock, "
+            "PKG_INVENTARIO.FN_CALCULAR_STOCK_DISPONIBLE(id) as stock_dispon, modifiers_config "
+            "FROM products "
+            "WHERE restaurant_id = :rid AND active = 1"
+        )
+        res = db.execute(query, {"rid": restaurant_id}).fetchall()
+        for row in res:
+            p_id, p_name, p_price, p_stock, p_stock_dispon, p_modifiers_config = row
+            stock_final = int(p_stock_dispon) if p_stock_dispon is not None else (p_stock or 0)
+            if stock_final > 0:
+                menu.append({
+                    "id": p_id,
+                    "name": p_name,
+                    "price": float(p_price),
+                    "stock": stock_final,
+                    "modifiers_config": p_modifiers_config
+                })
+    except Exception as e:
+        logger.error(f"Error consultando menú optimizado en Oracle: {e}")
+        # Fallback a SQLAlchemy puro si el paquete PL/SQL falla
+        products = db.query(Product).filter(
+            Product.restaurant_id == restaurant_id,
+            Product.active == True
+        ).all()
+        for p in products:
+            if (p.stock or 0) > 0:
+                menu.append({
+                    "id": p.id, "name": p.name, "price": float(p.price), "stock": p.stock or 0, "modifiers_config": p.modifiers_config
+                })
     return menu
 
 
@@ -393,6 +400,45 @@ async def send_whatsapp_message(to_phone: str, text_message: str, access_token: 
     Envía un mensaje de texto a WhatsApp de forma asíncrona.
     """
     return await asyncio.to_thread(_sync_send_whatsapp_message, to_phone, text_message, access_token, phone_id)
+
+
+def _sync_send_typing_indicator(to_phone: str, access_token: str, phone_id: str) -> bool:
+    """
+    Envía el indicador de 'Escribiendo...' (Typing Indicator) a WhatsApp.
+    """
+    if not phone_id or not access_token:
+        return False
+        
+    url = f"https://graph.facebook.com/v18.0/{phone_id}/messages"
+    clean_to = "".join(filter(str.isdigit, to_phone))
+    
+    payload = {
+        "messaging_product": "whatsapp",
+        "recipient_type": "individual",
+        "to": clean_to,
+        "type": "typing_indicator",
+        "typing_indicator": {
+            "type": "text"
+        }
+    }
+    
+    try:
+        req = urllib.request.Request(url, method="POST")
+        req.add_header("Authorization", f"Bearer {access_token}")
+        req.add_header("Content-Type", "application/json")
+        data = json.dumps(payload).encode("utf-8")
+        
+        with urllib.request.urlopen(req, data, timeout=5.0) as response:
+            return response.status in [200, 201]
+    except Exception as e:
+        logger.warning(f"No se pudo enviar typing_indicator a {to_phone}: {e}")
+    return False
+
+async def send_typing_indicator(to_phone: str, access_token: str, phone_id: str) -> bool:
+    """
+    Envía indicador de 'Escribiendo...' asíncronamente.
+    """
+    return await asyncio.to_thread(_sync_send_typing_indicator, to_phone, access_token, phone_id)
 
 
 def _sync_download_whatsapp_media(media_id: str, access_token: str) -> Optional[str]:
@@ -726,7 +772,12 @@ async def process_whatsapp_message(
                 delivery_fee=session["delivery_fee"],
                 notes="Pedido creado por WhatsApp AI. Esperando validación de transferencia.",
                 items=[
-                    SaleItemCreate(product_id=item["product_id"], quantity=item["quantity"])
+                    SaleItemCreate(
+                        product_id=item["product_id"], 
+                        quantity=item["quantity"],
+                        selected_options=item.get("selected_options"),
+                        options_summary=item.get("options_summary")
+                    )
                     for item in session["cart"]
                 ]
             )
@@ -760,7 +811,20 @@ async def process_whatsapp_message(
 
     # 5. Obtener menú para dárselo a Gemini o para Matching
     menu = get_active_menu(db, restaurant_id)
-    menu_desc = "\n".join([f"- {p['name']}: ${format_cop(p['price'])} COP (ID: {p['id']})" for p in menu])
+    menu_lines = []
+    for p in menu:
+        line = f"- {p['name']}: ${format_cop(p['price'])} COP"
+        if p.get("modifiers_config"):
+            try:
+                cfg = json.loads(p["modifiers_config"])
+                if cfg.get("type") == "pizza_builder":
+                    slices = cfg.get("slice_count", 8)
+                    free = cfg.get("free_flavors_count", 2)
+                    line += f" [PIZZA: Armable por mitades/porciones. Slices: {slices}, Sabores gratis: {free}]"
+            except:
+                pass
+        menu_lines.append(line)
+    menu_desc = "\n".join(menu_lines)
 
     # 6. Procesar texto con Gemini
     system_instruction = f"""
@@ -788,7 +852,8 @@ async def process_whatsapp_message(
       "items": [
         {{
           "product_name": "nombre del producto solicitado (DEJA VACÍO [] SI EL CLIENTE NO ESTÁ AGREGANDO PRODUCTOS NUEVOS)",
-          "quantity": 1
+          "quantity": 1,
+          "selected_options": {{"slice_assignments": {{"Nombre Sabor 1": {{"slice_count": 4}}, "Nombre Sabor 2": {{"slice_count": 4}}}}}} // SOLO si el producto es una PIZZA. Si no, omite el campo o pon null.
         }}
       ],
       "address": "dirección física de entrega completa si la menciona",
@@ -813,6 +878,7 @@ async def process_whatsapp_message(
     - Si el usuario saluda o pregunta cosas fuera de contexto, clasifica intent="other" y redirige al menú.
     - Si el usuario dice "sí", "confirmar", "dale", "hágale", pon confirmation=true.
     - Si cancela o limpia carrito, pon intent="cancel".
+    - Si el producto dice [PIZZA: Armable...], PREGÚNTALE al cliente qué sabores desea (y en qué proporciones) ANTES de confirmar. Una vez lo diga, calcula los slices según los Slices totales (ej. si son 8 y pide mitad/mitad, son 4 y 4) y guárdalo en selected_options. NUNCA inventes los sabores.
     - ESTÁ ESTRICTAMENTE PROHIBIDO aceptar cantidades decimales o fraccionadas.
     """
 
@@ -978,12 +1044,23 @@ async def process_whatsapp_message(
                 except (ValueError, TypeError):
                     qty = 1
                 
+                selected_opts = item.get("selected_options")
+                selected_opts_str = json.dumps(selected_opts) if isinstance(selected_opts, dict) else None
+
                 matched = match_product(p_name, menu)
                 if matched:
+                    # Validar si tiene options para armar un summary
+                    summary = None
+                    if selected_opts and isinstance(selected_opts, dict):
+                        sa = selected_opts.get("slice_assignments", {})
+                        if sa:
+                            flavors = [f"{v.get('slice_count')}x {k}" for k, v in sa.items()]
+                            summary = f"Sabores: {', '.join(flavors)}"
+
                     # Validar si ya está en el carrito para sumar cantidad
                     found = False
                     for c_item in session["cart"]:
-                        if c_item["product_id"] == matched["id"]:
+                        if c_item["product_id"] == matched["id"] and c_item.get("selected_options") == selected_opts_str:
                             c_item["quantity"] += qty
                             found = True
                             break
@@ -992,9 +1069,15 @@ async def process_whatsapp_message(
                             "product_id": matched["id"],
                             "name": matched["name"],
                             "quantity": qty,
-                            "price": matched["price"]
+                            "price": matched["price"],
+                            "selected_options": selected_opts_str,
+                            "options_summary": summary
                         })
-                    added_text.append(f"- {qty}x {matched['name']} (${matched['price']} c/u)")
+                    
+                    line_text = f"- {qty}x {matched['name']} (${matched['price']} c/u)"
+                    if summary:
+                        line_text += f" [{summary}]"
+                    added_text.append(line_text)
                 else:
                     not_found_text.append(p_name)
             
@@ -1125,7 +1208,12 @@ async def process_whatsapp_message(
                 delivery_fee=session["delivery_fee"],
                 notes="Pedido creado por WhatsApp AI. Pago en efectivo al recibir.",
                 items=[
-                    SaleItemCreate(product_id=item["product_id"], quantity=item["quantity"])
+                    SaleItemCreate(
+                        product_id=item["product_id"], 
+                        quantity=item["quantity"],
+                        selected_options=item.get("selected_options"),
+                        options_summary=item.get("options_summary")
+                    )
                     for item in session["cart"]
                 ]
             )

@@ -58,7 +58,22 @@ async def background_process_whatsapp(
         import asyncio
         
         tick = await message_debouncer.add_message(from_phone, msg_body)
-        await asyncio.sleep(3.5)
+        
+        # Enviar typing_on para mejorar UX y reducir percepción de latencia
+        try:
+            from app.services.whatsapp_service import send_typing_indicator
+            from app.core.config import settings
+            
+            # Obtener access token global o usar uno vacío por ahora (se validará en el manager si el restaurante tiene propio)
+            # Para enviar el typing de inmediato, intentaremos con los tokens globales
+            wa_token = settings.WHATSAPP_ACCESS_TOKEN
+            wa_phone_id = phone_number_id or settings.WHATSAPP_PHONE_NUMBER_ID
+            if wa_token and wa_phone_id:
+                await send_typing_indicator(from_phone, wa_token, wa_phone_id)
+        except Exception as e:
+            logger.warning(f"No se pudo enviar typing_indicator inmediato: {e}")
+            
+        await asyncio.sleep(1.5)
         
         current_tick = await message_debouncer.get_tick(from_phone)
         if current_tick != tick:

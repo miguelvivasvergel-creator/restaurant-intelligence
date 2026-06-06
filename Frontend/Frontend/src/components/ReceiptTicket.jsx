@@ -1,4 +1,5 @@
 import React from "react";
+import { IconPizza } from "./ui/Icons";
 
 const formatCurrency = (val) => {
   return new Intl.NumberFormat('es-CO', {
@@ -155,20 +156,43 @@ const ReceiptTicket = ({ sale, onClose }) => {
               <span>Total</span>
             </div>
 
-            {(sale.details || []).map((detail) => (
+            {(sale.details || []).map((detail) => {
+              let summary = detail.options_summary;
+              if (!summary && detail.selected_options) {
+                try {
+                  const parsed = JSON.parse(detail.selected_options);
+                  if (parsed.flavors && parsed.flavors.length > 0) {
+                    if (parsed.flavors.length === 1) summary = `Sabor: ${parsed.flavors[0]}`;
+                    else if (parsed.flavors.length === 2) summary = `Mitad y Mitad (${parsed.flavors.join(", ")})`;
+                    else summary = `Combinada (${parsed.flavors.join(", ")})`;
+                    
+                    if (parsed.extras && parsed.extras.length > 0) {
+                      summary += ` | Extras: ${parsed.extras.join(", ")}`;
+                    }
+                  }
+                } catch(e) {}
+              }
+              return (
               <div key={detail.id} style={styles.itemBlock}>
                 <div style={styles.itemLeft}>
                   <p style={styles.itemName}>{detail.product_name}</p>
                   <p style={styles.itemMeta}>
                     {detail.quantity} x {formatCurrency(detail.unit_price)}
                   </p>
+                  {summary && (
+                    <div style={{ margin: "4px 0 0 0", fontSize: 12, color: "#111827", fontWeight: 600, display: "flex", alignItems: "center" }}>
+                      <IconPizza size={14} color="#111827" style={{ marginRight: 4 }} />
+                      {summary}
+                    </div>
+                  )}
                 </div>
 
                 <strong style={styles.itemTotal}>
                   {formatCurrency(detail.line_total)}
                 </strong>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           <div style={styles.separator} />

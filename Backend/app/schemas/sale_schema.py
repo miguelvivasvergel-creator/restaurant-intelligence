@@ -21,6 +21,10 @@ class RestaurantBasicResponse(BaseModel):
 class SaleItemCreate(BaseModel):
     product_id: int
     quantity: int = Field(gt=0)
+    # Pizza builder: sabores seleccionados + ajuste de precio del cliente
+    selected_options: Optional[str] = None  # JSON: {flavors, extras, slices}
+    options_summary: Optional[str] = None  # Resumen de las opciones para el ticket
+    custom_unit_price: Optional[float] = None  # Precio ya calculado por el modal
 
 
 # =========================
@@ -119,6 +123,9 @@ class SaleDetailResponse(BaseModel):
     # Módulo 1 — Snapshots de costo y margen al momento de la venta
     cost_price_snapshot: Optional[float] = None
     margin_pct_snapshot: Optional[float] = None
+    # Pizza builder — opciones elegidas por el cliente
+    selected_options: Optional[str] = None
+    options_summary: Optional[str] = None
 
     class Config:
         from_attributes = True

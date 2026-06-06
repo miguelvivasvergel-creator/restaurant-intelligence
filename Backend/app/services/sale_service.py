@@ -146,6 +146,252 @@ def _descontar_stock_ingredientes(db: Session, product_id: int, quantity: int, s
         db.add(movement)
 
 
+def _descontar_pizza_ingredientes(
+    db: Session,
+    config: dict,
+    slice_assignments: dict,
+    total_slices: int,
+    sale_id: int,
+    restaurant_id: int,
+    scale_factor: float = 1.0
+):
+    """
+    Descuenta ingredientes de manera fraccional para pizzas construidas por porciones.
+    Por ejemplo: si el cliente pidió 3 de 8 porciones del 'Sabor Hawaiana' (product_id=101),
+    se descuenta 3/8 = 0.375 de la receta del producto Hawaiana, multiplicado por el scale_factor.
+
+    slice_assignments: dict de {flavorName: {product_id, slice_count}}
+    """
+    import json
+
+    if not slice_assignments or total_slices <= 0:
+        return
+
+    for flavor_name, info in slice_assignments.items():
+        flavor_product_id = info.get("product_id")
+        slice_count = info.get("slice_count", 0)
+        if not flavor_product_id or slice_count <= 0:
+            continue
+
+        fraction = slice_count / total_slices  # Ej: 3/8 = 0.375
+
+        recipe_items = db.query(RecipeItem).filter(
+            RecipeItem.product_id == flavor_product_id
+        ).all()
+
+        if not recipe_items:
+            # Si el sabor no tiene receta configurada, simplemente se omite
+            continue
+
+        flavor_product = db.query(Product).filter(Product.id == flavor_product_id).first()
+
+        for ri in recipe_items:
+            ingredient = db.query(Ingredient).filter(
+                Ingredient.id == ri.ingredient_id,
+                Ingredient.active == True
+            ).with_for_update().first()
+
+            if not ingredient or not ingredient.track_inventory:
+                continue
+
+            qty_needed = float(ri.quantity_needed) * fraction * scale_factor
+            qty_before = float(ingredient.stock_qty)
+            qty_after = qty_before - qty_needed
+
+            if qty_after < 0:
+                # Descuento parcial aunque sea negativo — el log lo evidencia
+                qty_after = 0
+
+            ingredient.stock_qty = qty_after
+
+            movement = IngredientMovement(
+                restaurant_id=restaurant_id,
+                ingredient_id=ingredient.id,
+                sale_id=sale_id,
+                movement_type='VENTA',
+                quantity_delta=-qty_needed,
+                qty_before=qty_before,
+                qty_after=qty_after,
+                unit_cost=ingredient.cost_per_unit,
+                notes=(
+                    f"Pizza fracción {slice_count}/{total_slices} del sabor '{flavor_name}' "
+                    f"(producto #{flavor_product_id})"
+                )
+            )
+            db.add(movement)
+
+        # 3. Descontar inventario de los EXTRAS (Borde de Queso, etc)
+        extras_assignments = config.get("extras_assignments", {})
+        if extras_assignments:
+            for extra_name, data in extras_assignments.items():
+                extra_product_id = data.get("product_id")
+                if not extra_product_id:
+                    continue
+
+                recipe_items = db.query(RecipeItem).filter(
+                    RecipeItem.product_id == extra_product_id
+                ).all()
+
+                if not recipe_items:
+                    continue
+
+                for ri in recipe_items:
+                    ingredient = db.query(Ingredient).filter(
+                        Ingredient.id == ri.ingredient_id,
+                        Ingredient.active == True
+                    ).with_for_update().first()
+
+                    if not ingredient or not ingredient.track_inventory:
+                        continue
+
+                    # Un extra se aplica 1 sola vez por la pizza entera (fraction = 1.0)
+                    qty_needed = float(ri.quantity_needed)
+                    qty_before = float(ingredient.stock_qty)
+                    qty_after = qty_before - qty_needed
+
+                    if qty_after < 0:
+                        qty_after = 0
+
+                    ingredient.stock_qty = qty_after
+
+                    movement = IngredientMovement(
+                        restaurant_id=restaurant_id,
+                        ingredient_id=ingredient.id,
+                        sale_id=sale_id,
+                        movement_type='VENTA',
+                        quantity_delta=-qty_needed,
+                        qty_before=qty_before,
+                        qty_after=qty_after,
+                        unit_cost=ingredient.cost_per_unit,
+                        notes=(
+                            f"Adicional '{extra_name}' (producto #{extra_product_id}) "
+                            f"en Pizza"
+                        )
+                    )
+                    db.add(movement)
+
+
+def _devolver_pizza_ingredientes(
+    db: Session,
+    config: dict,
+    slice_assignments: dict,
+    total_slices: int,
+    sale_id: int,
+    restaurant_id: int,
+    is_merma: bool = False,
+    scale_factor: float = 1.0
+):
+    import json
+    from app.models.ingredient_model import RecipeItem, Ingredient, IngredientMovement
+    from app.models.product_model import Product
+
+    if not slice_assignments or total_slices <= 0:
+        return
+
+    for flavor_name, info in slice_assignments.items():
+        flavor_product_id = info.get("product_id")
+        slice_count = info.get("slice_count", 0)
+        if not flavor_product_id or slice_count <= 0:
+            continue
+
+        fraction = slice_count / total_slices
+
+        recipe_items = db.query(RecipeItem).filter(
+            RecipeItem.product_id == flavor_product_id
+        ).all()
+
+        if not recipe_items:
+            continue
+
+        for ri in recipe_items:
+            ingredient = db.query(Ingredient).filter(
+                Ingredient.id == ri.ingredient_id,
+                Ingredient.active == True
+            ).with_for_update().first()
+
+            if not ingredient or not ingredient.track_inventory:
+                continue
+
+            qty_to_return = float(ri.quantity_needed) * fraction * scale_factor
+            qty_before = float(ingredient.stock_qty)
+
+            if is_merma:
+                qty_after = qty_before
+                movement_type = 'MERMA'
+                delta = 0
+                notes = f"Merma por cancelación. Fracción {slice_count}/{total_slices} de '{flavor_name}'"
+            else:
+                qty_after = qty_before + qty_to_return
+                movement_type = 'DEVOLUCION'
+                delta = qty_to_return
+                notes = f"Devolución fracción {slice_count}/{total_slices} de '{flavor_name}'"
+                ingredient.stock_qty = qty_after
+
+            movement = IngredientMovement(
+                restaurant_id=restaurant_id,
+                ingredient_id=ingredient.id,
+                sale_id=sale_id,
+                movement_type=movement_type,
+                quantity_delta=delta,
+                qty_before=qty_before,
+                qty_after=qty_after,
+                unit_cost=ingredient.cost_per_unit,
+                notes=notes
+            )
+            db.add(movement)
+
+    extras_assignments = config.get("extras_assignments", {})
+    if extras_assignments:
+        for extra_name, data in extras_assignments.items():
+            extra_product_id = data.get("product_id")
+            if not extra_product_id:
+                continue
+
+            recipe_items = db.query(RecipeItem).filter(
+                RecipeItem.product_id == extra_product_id
+            ).all()
+
+            if not recipe_items:
+                continue
+
+            for ri in recipe_items:
+                ingredient = db.query(Ingredient).filter(
+                    Ingredient.id == ri.ingredient_id,
+                    Ingredient.active == True
+                ).with_for_update().first()
+
+                if not ingredient or not ingredient.track_inventory:
+                    continue
+
+                qty_to_return = float(ri.quantity_needed)
+                qty_before = float(ingredient.stock_qty)
+
+                if is_merma:
+                    qty_after = qty_before
+                    movement_type = 'MERMA'
+                    delta = 0
+                    notes = f"Merma por cancelación. Extra '{extra_name}'"
+                else:
+                    qty_after = qty_before + qty_to_return
+                    movement_type = 'DEVOLUCION'
+                    delta = qty_to_return
+                    notes = f"Devolución Extra '{extra_name}'"
+                    ingredient.stock_qty = qty_after
+
+                movement = IngredientMovement(
+                    restaurant_id=restaurant_id,
+                    ingredient_id=ingredient.id,
+                    sale_id=sale_id,
+                    movement_type=movement_type,
+                    quantity_delta=delta,
+                    qty_before=qty_before,
+                    qty_after=qty_after,
+                    unit_cost=ingredient.cost_per_unit,
+                    notes=notes
+                )
+                db.add(movement)
+
+
 def _devolver_stock_ingredientes(db: Session, product_id: int, quantity: int, sale_id: int, is_merma: bool = False):
     """
     Devuelve ingredientes al inventario cuando se cancela una venta, 
@@ -301,16 +547,21 @@ async def create_sale_service(
 
         margin_pct_snap = _compute_margin_pct(product.price, effective_cost)
 
-        line_total = product.price * item.quantity
+        # Precio unitario: usar el calculado por el modal de pizza si viene
+        unit_price = float(item.custom_unit_price) if item.custom_unit_price else product.price
+
+        line_total = unit_price * item.quantity
         subtotal += line_total
         detail_rows.append({
             "product_id": product.id,
             "product_name": product.name,
             "quantity": item.quantity,
-            "unit_price": product.price,
+            "unit_price": unit_price,
             "line_total": line_total,
             "cost_price_snapshot": effective_cost,
             "margin_pct_snapshot": margin_pct_snap,
+            "selected_options": item.selected_options,
+            "options_summary": item.options_summary,
             # Bandera interna: ¿usamos ingredientes para este item?
             "_use_ingredients": False,   # se determina después del flush
         })
@@ -427,15 +678,51 @@ async def create_sale_service(
             line_total=row["line_total"],
             cost_price_snapshot=row["cost_price_snapshot"],
             margin_pct_snapshot=row["margin_pct_snapshot"],
+            selected_options=row.get("selected_options"),
+            options_summary=row.get("options_summary"),
         )
         db.add(detail)
 
-        # ── Descuento de ingredientes según receta ──
-        # Todo producto debe tener receta. Si no la tiene, se lanza error.
         if discount_stock_now:
-            _descontar_stock_ingredientes(
-                db, row["product_id"], row["quantity"], new_sale.id
-            )
+            # Verificar si es una pizza con configuración de porciones
+            pizza_options = row.get("selected_options")
+            product_obj = db.query(Product).filter(Product.id == row["product_id"]).first()
+            modifiers_cfg = getattr(product_obj, "modifiers_config", None)
+
+            if pizza_options and modifiers_cfg:
+                # ── Pizza Builder: descuento fraccional por sabor ──
+                import json
+                try:
+                    opts = json.loads(pizza_options)
+                    cfg = json.loads(modifiers_cfg)
+                    slice_assignments = opts.get("slice_assignments", {})
+                    total_slices = cfg.get("slice_count", 8)
+                    if slice_assignments:
+                        _descontar_pizza_ingredientes(
+                            db=db,
+                            config=cfg,
+                            slice_assignments=slice_assignments,
+                            total_slices=total_slices,
+                            sale_id=new_sale.id,
+                            restaurant_id=new_sale.restaurant_id,
+                            scale_factor=float(getattr(product_obj, "scale_factor", 1.0) or 1.0)
+                        )
+                    else:
+                        # Fallback: descuento normal de la pizza base
+                        _descontar_stock_ingredientes(
+                            db, row["product_id"], row["quantity"], new_sale.id
+                        )
+                except Exception as pizza_err:
+                    print(f"[WARN] Error en descuento pizza fraccional: {pizza_err}")
+                    # Fallback seguro: descuento normal
+                    _descontar_stock_ingredientes(
+                        db, row["product_id"], row["quantity"], new_sale.id
+                    )
+            else:
+                # ── Producto normal: descuento completo de ingredientes ──
+                _descontar_stock_ingredientes(
+                    db, row["product_id"], row["quantity"], new_sale.id
+                )
 
     # ── CREAR PAGOS con detalle completo (Módulo 4) ───────────────────────────
     for p in sale_data.payments:
@@ -655,9 +942,30 @@ async def update_sale_status_service(db: Session, sale_id: int, status: str, cur
             is_merma = sale.status in ["preparando", "lista"]
             sorted_details = sorted(sale.details, key=lambda d: d.product_id)
             for detail in sorted_details:
-                _devolver_stock_ingredientes(
-                    db, detail.product_id, detail.quantity, sale.id, is_merma=is_merma
-                )
+                pizza_options = detail.selected_options
+                product_obj = db.query(Product).filter(Product.id == detail.product_id).first()
+                modifiers_cfg = getattr(product_obj, "modifiers_config", None)
+                
+                if pizza_options and modifiers_cfg:
+                    import json
+                    try:
+                        opts = json.loads(pizza_options)
+                        cfg = json.loads(modifiers_cfg)
+                        slice_assignments = opts.get("slice_assignments", {})
+                        total_slices = cfg.get("slice_count", 8)
+                        if slice_assignments:
+                            _devolver_pizza_ingredientes(
+                                db, cfg, slice_assignments, total_slices, sale.id, sale.restaurant_id, is_merma,
+                                scale_factor=float(getattr(product_obj, "scale_factor", 1.0) or 1.0)
+                            )
+                        else:
+                            _devolver_stock_ingredientes(db, detail.product_id, detail.quantity, sale.id, is_merma=is_merma)
+                    except Exception as pizza_err:
+                        _devolver_stock_ingredientes(db, detail.product_id, detail.quantity, sale.id, is_merma=is_merma)
+                else:
+                    _devolver_stock_ingredientes(
+                        db, detail.product_id, detail.quantity, sale.id, is_merma=is_merma
+                    )
             # Si fue merma, los ingredientes NO regresaron al stock físico, 
             # pero contablemente ya está resuelto el movimiento
             sale.stock_discounted = False

@@ -11,6 +11,7 @@ import { productsService } from "../services/productsService";
 import { ingredientsService } from "../services/ingredientsService";
 import { imageService } from "../services/imageService";
 import { toast } from "../store/useToastStore";
+import { IconPizza, IconWarningOutline } from "../components/ui/Icons";
 
 const emptyForm = {
   name: "",
@@ -19,6 +20,9 @@ const emptyForm = {
   cost_price: "",
   image_url: "",
   category: "",
+  // Pizza builder — stored as JSON string
+  modifiers_config: "",
+  scale_factor: 1.0,
 };
 
 const formatCurrency = (val) => {
@@ -26,6 +30,257 @@ const formatCurrency = (val) => {
     style: 'currency', currency: 'COP', minimumFractionDigits: 0, maximumFractionDigits: 0
   }).format(val || 0);
 };
+
+/* ═══════════════════════════════════════════════════════════════════
+   PIZZA CONFIGURATOR TAB — Configurador Visual sin JSON manual
+   ═══════════════════════════════════════════════════════════════════ */
+function PizzaConfiguratorTab({ value, onChange, onSave, saving, availableFlavors = [] }) {
+  const defaultConfig = {
+    type: "pizza_builder",
+    slice_count: 8,
+    free_flavors_count: 2,
+    extra_flavor_price: 5000,
+    mix_logic: "special_to_additional_promotion",
+    flavor_groups: [
+      { name: "Tradicionales", price_impact: 0, flavors: ["Hawaiana", "Pepperoni", "Napolitana"] },
+      { name: "Especiales", price_impact: 5000, flavors: ["Pollo Champiñones", "Carnes"] },
+      { name: "Adicionales", price_impact: 10000, flavors: ["Borde de Queso", "Bocadillo"] }
+    ]
+  };
+
+  const [cfg, setCfg] = useState(() => {
+    try { return value ? JSON.parse(value) : defaultConfig; }
+    catch { return defaultConfig; }
+  });
+  const [newFlavors, setNewFlavors] = useState({});
+  const [showRaw, setShowRaw] = useState(false);
+
+  // Re-sincronizar cuando el usuario cambia a otro producto en edición
+  const prevValueRef = { current: value };
+
+  // Sync cuando value cambia desde fuera (editar otro producto)
+  useEffect(() => {
+    try {
+      if (value) {
+        const parsed = JSON.parse(value);
+        if (JSON.stringify(parsed) !== JSON.stringify(cfg)) {
+          setCfg(parsed);
+        }
+      }
+    } catch {}
+  }, [value]); // eslint-disable-line
+
+  // Cada vez que cfg cambia, serializar y llamar onChange
+  const commit = (updated) => {
+    setCfg(updated);
+    onChange(JSON.stringify(updated));
+  };
+
+  const updateField = (field, val) => commit({ ...cfg, [field]: val });
+
+  const updateGroup = (gi, field, val) => {
+    const groups = cfg.flavor_groups.map((g, i) => i === gi ? { ...g, [field]: val } : g);
+    commit({ ...cfg, flavor_groups: groups });
+  };
+
+  const addFlavor = (gi) => {
+    const name = (newFlavors[gi] || "").trim();
+    if (!name) return;
+    const groups = cfg.flavor_groups.map((g, i) => {
+      if (i !== gi) return g;
+      const existing = g.flavors || [];
+      if (existing.includes(name)) return g;
+      return { ...g, flavors: [...existing, name] };
+    });
+    commit({ ...cfg, flavor_groups: groups });
+    setNewFlavors(prev => ({ ...prev, [gi]: "" }));
+  };
+
+  const removeFlavor = (gi, fi) => {
+    const groups = cfg.flavor_groups.map((g, i) => {
+      if (i !== gi) return g;
+      return { ...g, flavors: g.flavors.filter((_, idx) => idx !== fi) };
+    });
+    commit({ ...cfg, flavor_groups: groups });
+  };
+
+  const addGroup = () => {
+    const groups = [...cfg.flavor_groups, { name: "Nuevo Grupo", price_impact: 0, flavors: [] }];
+    commit({ ...cfg, flavor_groups: groups });
+  };
+
+  const removeGroup = (gi) => {
+    if (cfg.flavor_groups.length <= 1) return;
+    commit({ ...cfg, flavor_groups: cfg.flavor_groups.filter((_, i) => i !== gi) });
+  };
+
+  const applyTemplate = () => commit(defaultConfig);
+
+  const isEnabled = !!value;
+  const toggleEnabled = () => {
+    if (isEnabled) onChange("");
+    else commit(defaultConfig);
+  };
+
+  const pStyle = { margin: "0 0 6px", fontSize: "12px", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em" };
+  const inputS = { width: "100%", padding: "10px 12px", borderRadius: "10px", border: "1px solid var(--border)", background: "var(--bg-soft)", color: "var(--text)", outline: "none", fontSize: "14px", boxSizing: "border-box" };
+  const chipS = { display: "inline-flex", alignItems: "center", gap: 5, padding: "5px 10px", borderRadius: 20, background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12, fontWeight: 600, color: "var(--text)" };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      {/* Toggle */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 16px", background: isEnabled ? "rgba(13,148,136,0.07)" : "var(--bg-soft)", borderRadius: 12, border: `1px solid ${isEnabled ? "rgba(13,148,136,0.25)" : "var(--border)"}`, transition: "all 0.25s" }}>
+        <div>
+          <p style={{ margin: 0, fontWeight: 800, fontSize: 14, color: isEnabled ? "var(--primary)" : "var(--text)", display: "flex", alignItems: "center", gap: "6px" }}>
+            <IconPizza size={16} /> Constructor de Pizzas
+          </p>
+          <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-muted)" }}>
+            {isEnabled ? "Activo — el cliente podrá armar esta pizza por porciones" : "Inactivo — el producto se comporta como cualquier otro"}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={toggleEnabled}
+          style={{ padding: "8px 16px", borderRadius: 10, border: "none", background: isEnabled ? "var(--primary)" : "var(--border)", color: isEnabled ? "#fff" : "var(--text-muted)", fontWeight: 700, fontSize: 13, cursor: "pointer", transition: "all 0.2s" }}
+        >
+          {isEnabled ? "✓ Activado" : "Activar"}
+        </button>
+      </div>
+
+      {isEnabled && (
+        <>
+          {/* Opciones básicas */}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div>
+              <p style={pStyle}>Número de porciones</p>
+              <input style={inputS} type="number" min={2} max={16} value={cfg.slice_count}
+                onChange={e => updateField("slice_count", parseInt(e.target.value) || 8)} />
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>Ej: 8 para una pizza normal</span>
+            </div>
+            <div>
+              <p style={pStyle}>Sabores incluidos gratis</p>
+              <input style={inputS} type="number" min={1} max={4} value={cfg.free_flavors_count}
+                onChange={e => updateField("free_flavors_count", parseInt(e.target.value) || 2)} />
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>Sabores sin costo adicional</span>
+            </div>
+            <div>
+              <p style={pStyle}>Precio sabor extra</p>
+              <input style={inputS} type="number" min={0} value={cfg.extra_flavor_price}
+                onChange={e => updateField("extra_flavor_price", parseFloat(e.target.value) || 0)} />
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>Si el cliente se pasa del límite gratis</span>
+            </div>
+            <div>
+              <p style={pStyle}>Lógica de precio</p>
+              <select style={inputS} value={cfg.mix_logic}
+                onChange={e => updateField("mix_logic", e.target.value)}>
+                <option value="special_to_additional_promotion">Promo: 2 especiales = adicional</option>
+                <option value="highest_tier">Cobrar el nivel más alto</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Grupos de sabores */}
+          <div>
+            <p style={{ ...pStyle, marginBottom: 10 }}>Grupos de Sabores</p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {cfg.flavor_groups.map((group, gi) => (
+                <div key={gi} style={{ padding: 14, background: "var(--bg-soft)", borderRadius: 12, border: "1px solid var(--border)" }}>
+                  <div style={{ display: "flex", gap: 8, marginBottom: 10, alignItems: "flex-end" }}>
+                    <div style={{ flex: 2 }}>
+                      <p style={{ ...pStyle, marginBottom: 4 }}>Nombre del grupo</p>
+                      <input style={{ ...inputS, padding: "8px 10px" }} value={group.name}
+                        onChange={e => updateGroup(gi, "name", e.target.value)} />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <p style={{ ...pStyle, marginBottom: 4 }}>Precio extra (+COP)</p>
+                      <input style={{ ...inputS, padding: "8px 10px" }} type="number" min={0} value={group.price_impact}
+                        onChange={e => updateGroup(gi, "price_impact", parseFloat(e.target.value) || 0)} />
+                    </div>
+                    {cfg.flavor_groups.length > 1 && (
+                      <button type="button" onClick={() => removeGroup(gi)}
+                        style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid var(--danger)", background: "transparent", color: "var(--danger)", fontWeight: 700, fontSize: 12, cursor: "pointer", whiteSpace: "nowrap", marginBottom: 0 }}>
+                        Eliminar
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Chips de sabores */}
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+                    {(group.flavors || []).map((f, fi) => (
+                      <span key={fi} style={chipS}>
+                        {f}
+                        <button type="button" onClick={() => removeFlavor(gi, fi)}
+                          style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-muted)", fontWeight: 900, fontSize: 13, padding: 0, lineHeight: 1 }}>×</button>
+                      </span>
+                    ))}
+                    {(group.flavors || []).length === 0 && (
+                      <span style={{ fontSize: 12, color: "var(--text-muted)", fontStyle: "italic" }}>Sin sabores — agrega uno abajo</span>
+                    )}
+                  </div>
+
+                  {/* Agregar sabor */}
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <select
+                      style={{ ...inputS, padding: "8px 10px", flex: 1, cursor: "pointer" }}
+                      value={newFlavors[gi] || ""}
+                      onChange={e => setNewFlavors(prev => ({ ...prev, [gi]: e.target.value }))}
+                    >
+                      <option value="">-- Seleccionar sabor registrado --</option>
+                      {availableFlavors.map(f => (
+                        <option key={f} value={f}>{f}</option>
+                      ))}
+                    </select>
+                    <button type="button" onClick={() => addFlavor(gi)}
+                      style={{ padding: "8px 14px", borderRadius: 8, border: "none", background: "var(--primary)", color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>
+                      + Añadir
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <button type="button" onClick={addGroup}
+              style={{ marginTop: 10, padding: "10px 16px", borderRadius: 10, border: "1px dashed var(--border)", background: "transparent", color: "var(--text-muted)", fontWeight: 700, fontSize: 13, cursor: "pointer", width: "100%" }}>
+              + Agregar Grupo de Sabores
+            </button>
+          </div>
+
+          {/* JSON en tiempo real (colapsable) */}
+          <div>
+            <button type="button" onClick={() => setShowRaw(!showRaw)}
+              style={{ fontSize: 12, fontWeight: 700, color: "var(--text-muted)", background: "none", border: "none", cursor: "pointer", padding: 0 }}>
+              {showRaw ? "▲ Ocultar" : "▼ Ver"} JSON generado
+            </button>
+            {showRaw && (
+              <pre style={{ marginTop: 8, fontSize: 11, color: "var(--text-muted)", background: "var(--surface)", padding: 12, borderRadius: 10, border: "1px solid var(--border)", overflowX: "auto" }}>
+                {JSON.stringify(cfg, null, 2)}
+              </pre>
+            )}
+          </div>
+
+          {/* Botones de acción */}
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" onClick={applyTemplate}
+              style={{ flex: 1, padding: "10px", borderRadius: 10, border: "1px solid var(--border)", background: "transparent", color: "var(--text-muted)", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+              ↺ Resetear a plantilla
+            </button>
+            <button type="button" onClick={onSave} disabled={saving}
+              style={{ flex: 2, padding: "12px", borderRadius: 10, border: "none", background: "var(--primary)", color: "#fff", fontWeight: 800, fontSize: 14, cursor: "pointer", opacity: saving ? 0.7 : 1 }}>
+              {saving ? "Guardando..." : "Guardar configuración"}
+            </button>
+          </div>
+        </>
+      )}
+
+      {!isEnabled && (
+        <button type="button" onClick={onSave} disabled={saving}
+          style={{ padding: "12px", borderRadius: 10, border: "none", background: "var(--primary)", color: "#fff", fontWeight: 800, fontSize: 14, cursor: "pointer", opacity: saving ? 0.7 : 1 }}>
+          {saving ? "Guardando..." : "Guardar (sin constructor de pizzas)"}
+        </button>
+      )}
+    </div>
+  );
+}
 
 const Products = () => {
   const navigate = useNavigate();
@@ -46,7 +301,7 @@ const Products = () => {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const [activeTab, setActiveTab] = useState("Detalles"); // Detalles | Receta
+  const [activeTab, setActiveTab] = useState("Detalles"); // Detalles | Receta | Pizza
   const [recipe, setRecipe] = useState(null);
   const [allIngredients, setAllIngredients] = useState([]);
   const [recipeLoading, setRecipeLoading] = useState(false);
@@ -212,6 +467,8 @@ const Products = () => {
       cost_price: Number(form.cost_price || 0),
       category: form.category.trim() || null,
       image_url: form.image_url || null,
+      modifiers_config: form.modifiers_config.trim() || null,
+      scale_factor: Number(form.scale_factor || 1.0),
     };
 
     try {
@@ -259,6 +516,8 @@ const Products = () => {
       cost_price: product.cost_price ?? "",
       category: product.category || "",
       image_url: product.image_url || "",
+      modifiers_config: product.modifiers_config || "",
+      scale_factor: product.scale_factor ?? 1.0,
     });
 
     window.scrollTo({
@@ -422,7 +681,7 @@ const Products = () => {
               </div>
 
               <div style={styles.formTabContainer}>
-                {['Detalles', 'Receta'].map(t => {
+                {['Detalles', 'Receta', 'Pizza'].map(t => {
                   const active = activeTab === t;
                   return (
                     <button 
@@ -534,6 +793,23 @@ const Products = () => {
                 </div>
               </div>
 
+              <div style={styles.formGrid}>
+                <div>
+                  <label style={styles.label}>
+                    Factor de Escala (Pizzas/Fracciones)
+                  </label>
+                  <input
+                    style={styles.input}
+                    type="number"
+                    min="0.1"
+                    step="0.01"
+                    placeholder="1.00"
+                    value={form.scale_factor || 1.0}
+                    onChange={(e) => handleChange("scale_factor", e.target.value)}
+                  />
+                </div>
+              </div>
+
               <div style={{ padding: "12px 16px", background: "var(--bg-soft)", borderRadius: "12px", border: "1px solid var(--border)", marginBottom: "16px" }}>
                 <p style={{ margin: 0, fontSize: "13px", color: "var(--text-muted)", lineHeight: 1.6 }}>
                   📦 <strong>El stock se calcula automáticamente</strong> según los ingredientes disponibles y la receta del plato.
@@ -549,7 +825,7 @@ const Products = () => {
                   : "Crear producto"}
               </button>
             </form>
-            ) : (
+            ) : activeTab === "Receta" ? (
               <div>
                 <div style={{ marginBottom: "20px", padding: "16px", background: "var(--bg-soft)", borderRadius: "12px", border: "1px solid var(--border)" }}>
                   <h4 style={{ margin: "0 0 10px 0" }}>Agregar Ingrediente</h4>
@@ -631,6 +907,15 @@ const Products = () => {
                   </div>
                 )}
               </div>
+            ) : (
+              /* ── Pizza Builder Tab — Configurador Visual ──────────────────── */
+              <PizzaConfiguratorTab
+                value={form.modifiers_config}
+                onChange={(v) => handleChange("modifiers_config", v)}
+                onSave={handleSubmit}
+                saving={saving}
+                availableFlavors={products.filter(p => p.category === "Sabores Pizza").map(p => p.name)}
+              />
             )}
           </motion.div>
 
@@ -671,7 +956,8 @@ const Products = () => {
             ) : (
               <div style={styles.productsList}>
                 {filteredProducts.map((product) => {
-                  const isLowStock = !product.has_recipe || Number(product.stock_disponible) === 0;
+                  const isPizza = !!product.modifiers_config;
+                  const isLowStock = (!product.has_recipe && !isPizza) || Number(product.stock_disponible) === 0;
 
                   return (
                     <div key={product.id} style={styles.productCard}>
@@ -702,9 +988,10 @@ const Products = () => {
                                   ...(isLowStock
                                     ? styles.lowStockBadge
                                     : styles.okStockBadge),
+                                  ...(isPizza ? { background: "var(--primary)", color: "white", border: "none" } : {})
                                 }}
                               >
-                                {!product.has_recipe ? "⚠️ Sin receta" : isLowStock ? "Sin stock" : "Disponible"}
+                                {isPizza ? <span style={{display: "flex", alignItems: "center", gap: "4px"}}><IconPizza size={12}/> Pizza Multicliente</span> : !product.has_recipe ? <span style={{display: "flex", alignItems: "center", gap: "4px"}}><IconWarningOutline size={12}/> Sin receta</span> : isLowStock ? "Sin stock" : "Disponible"}
                               </span>
                             </div>
 
@@ -713,13 +1000,22 @@ const Products = () => {
                             </p>
                           </div>
 
-                          <div style={styles.priceBox}>
-                            <span style={styles.priceLabel}>Precio / Costo</span>
-                            <div style={{ display: "flex", gap: "8px", alignItems: "baseline" }}>
-                              <strong style={styles.priceValue}>{formatCurrency(product.price)}</strong>
-                              <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>costo {formatCurrency(product.cost_price)}</span>
+                          {product.category === "Sabores Pizza" ? (
+                            <div style={styles.priceBox}>
+                              <span style={styles.priceLabel}>Precio de Venta</span>
+                              <div style={{ display: "flex", gap: "8px", alignItems: "baseline" }}>
+                                <strong style={{...styles.priceValue, fontSize: "14px", color: "var(--primary)"}}>Precio Dinámico</strong>
+                              </div>
                             </div>
-                          </div>
+                          ) : (
+                            <div style={styles.priceBox}>
+                              <span style={styles.priceLabel}>Precio / Costo</span>
+                              <div style={{ display: "flex", gap: "8px", alignItems: "baseline" }}>
+                                <strong style={styles.priceValue}>{formatCurrency(product.price)}</strong>
+                                <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>costo {formatCurrency(product.cost_price)}</span>
+                              </div>
+                            </div>
+                          )}
                         </div>
 
                         <div style={styles.productMetrics}>
@@ -744,14 +1040,16 @@ const Products = () => {
                             </strong>
                           </div>
 
-                          <div style={styles.metricMini}>
-                            <span style={styles.metricMiniLabel}>Valor en inventario</span>
-                            <strong style={styles.metricMiniValue}>
-                              {formatCurrency(
-                                Number(product.price || 0) * Number(product.stock_disponible || 0)
-                              )}
-                            </strong>
-                          </div>
+                          {product.category !== "Sabores Pizza" && (
+                            <div style={styles.metricMini}>
+                              <span style={styles.metricMiniLabel}>Valor en inventario</span>
+                              <strong style={styles.metricMiniValue}>
+                                {formatCurrency(
+                                  Number(product.price || 0) * Number(product.stock_disponible || 0)
+                                )}
+                              </strong>
+                            </div>
+                          )}
                         </div>
 
                         <div style={styles.actionsRow}>

@@ -13,6 +13,7 @@ class TokenResponse(BaseModel):
 class TokenRefreshRequest(BaseModel):
     """Esquema de solicitud de rotación de Refresh Token (RTR)."""
     refresh_token: Optional[str] = Field(None, description="Opcional. El Refresh Token ahora se lee desde la cookie HttpOnly.")
+    is_staff: bool = Field(False, description="Si es True, lee la cookie staff_refresh_token.")
 
 class LogoutResponse(BaseModel):
     """Esquema de confirmación de logout exitoso."""

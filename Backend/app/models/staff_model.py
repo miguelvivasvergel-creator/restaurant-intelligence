@@ -23,3 +23,22 @@ class Staff(Base):
     sales = relationship("Sale", back_populates="staff")
     cash_sessions = relationship("CashSession", back_populates="staff")
     expenses = relationship("Expense", back_populates="staff")
+    shifts = relationship("StaffShift", back_populates="staff", cascade="all, delete-orphan")
+
+
+class StaffShift(Base):
+    __tablename__ = "staff_shifts"
+
+    id = Column(Integer, Identity(start=1), primary_key=True)
+    staff_id = Column(Integer, ForeignKey("staff.id"), nullable=False)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=False)
+    
+    start_time = Column(DateTime, nullable=False, default=datetime.utcnow)
+    end_time = Column(DateTime, nullable=True)
+    
+    total_hours = Column(Float, nullable=True)
+    amount_earned = Column(Float, nullable=True)
+    is_paid = Column(Boolean, default=False)
+    
+    staff = relationship("Staff", back_populates="shifts")
+

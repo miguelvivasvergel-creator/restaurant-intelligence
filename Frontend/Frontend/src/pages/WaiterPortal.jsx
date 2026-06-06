@@ -7,6 +7,7 @@ import { restaurantService } from "../services/restaurantService";
 import { staffService } from "../services/staffService";
 import { toast } from "../store/useToastStore";
 import GlobalOrderAlert from "../components/GlobalOrderAlert";
+import { IconPizza, IconBurger, IconDrink, IconDish, IconUserOutline, IconClock, IconCash, IconCreditCard, IconSmartphone } from "../components/ui/Icons";
 
 /**
  * WaiterPortal - Interfaz independiente para meseros.
@@ -22,15 +23,11 @@ const formatCurrency = (val) => {
 
 const getCategoryIcon = (cat) => {
   const c = (cat || "").toLowerCase();
-  if (c.includes('bebida') || c.includes('jugo')) return '🥤';
-  if (c.includes('pizza')) return '🍕';
-  if (c.includes('hamburguesa') || c.includes('burger')) return '🍔';
-  if (c.includes('postre') || c.includes('dulce')) return '🍰';
-  if (c.includes('entrada')) return '🥗';
-  if (c.includes('carne') || c.includes('asado')) return '🥩';
-  if (c.includes('pasta')) return '🍝';
-  if (c.includes('licor') || c.includes('trago')) return '🍸';
-  return '🍽️';
+  if (c.includes('bebida') || c.includes('jugo')) return <IconDrink size={18} />;
+  if (c.includes('pizza')) return <IconPizza size={18} />;
+  if (c.includes('hamburguesa') || c.includes('burger')) return <IconBurger size={18} />;
+  if (c.includes('postre') || c.includes('dulce') || c.includes('entrada') || c.includes('carne') || c.includes('asado') || c.includes('pasta') || c.includes('licor') || c.includes('trago')) return <IconDish size={18} />;
+  return <IconDish size={18} />;
 };
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -166,7 +163,7 @@ const WaiterPortal = () => {
         ] : []
       };
       await salesService.createPublic(saleData);
-      toast.success("¡Comanda enviada a cocina! 🚀");
+      toast.success("¡Comanda enviada a cocina!");
       setCart([]);
       setOrderInfo({ table_number: "", customer_name: "", payment_method: "pending", notes: "" });
       setIsCheckoutOpen(false);
@@ -190,7 +187,7 @@ const WaiterPortal = () => {
         <div style={styles.headerTop}>
            <h1 style={styles.brandTitle}>{restaurant?.name}</h1>
            <div style={styles.headerMeta}>
-             <span style={styles.staffName}>👤 {currentStaff?.name}</span>
+             <span style={styles.staffName}><IconUserOutline size={14} style={{ marginRight: 4 }} /> {currentStaff?.name}</span>
              <button onClick={() => { 
                setIsAuthenticated(false); 
                setCurrentStaff(null); 
@@ -360,10 +357,10 @@ const WaiterPortal = () => {
                  <label style={styles.inputLabel}>Método de Pago inicial</label>
                  <div style={styles.paymentGrid}>
                    {[
-                     { id: "pending", label: "Pendiente (Cobrar luego) 🕒", color: "#D97706" },
-                     { id: "cash", label: "Efectivo 💵", color: "#0D9488" },
-                     { id: "card", label: "Tarjeta 💳", color: "#2563EB" },
-                     { id: "transfer", label: "Transferencia 📱", color: "#8b5cf6" }
+                     { id: "pending", label: "Pendiente (Cobrar luego)", icon: <IconClock size={16}/>, color: "#D97706" },
+                     { id: "cash", label: "Efectivo", icon: <IconCash size={16}/>, color: "#0D9488" },
+                     { id: "card", label: "Tarjeta", icon: <IconCreditCard size={16}/>, color: "#2563EB" },
+                     { id: "transfer", label: "Transferencia", icon: <IconSmartphone size={16}/>, color: "#8b5cf6" }
                    ].map(method => (
                      <motion.button 
                        whileHover={{ scale: 1.02 }}
@@ -400,7 +397,7 @@ const WaiterPortal = () => {
                    onClick={handleSendOrder} 
                    disabled={submitting}
                  >
-                   {submitting ? "Enviando..." : "Confirmar Orden 🚀"}
+                   {submitting ? "Enviando..." : "Confirmar Orden"}
                  </motion.button>
                </div>
             </motion.div>

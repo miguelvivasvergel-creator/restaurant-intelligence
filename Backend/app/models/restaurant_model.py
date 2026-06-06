@@ -19,7 +19,11 @@ class Restaurant(Base):
     active = Column(Boolean, default=True)
     whatsapp_phone_number_id = Column(String(100), nullable=True)
     whatsapp_access_token = Column(String(500), nullable=True)
-
+    
+    # Customización / Marca Blanca
+    primary_color = Column(String(20), nullable=True, default="#FF5733")
+    gallery_urls = Column(String(2000), nullable=True) # JSON list of URLs
+    
     @property
     def has_whatsapp_token(self) -> bool:
         return bool(self.whatsapp_access_token)

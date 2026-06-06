@@ -16,6 +16,7 @@ class ProductCreate(BaseModel):
     # a nivel de ingredientes (tabla ingredients + recipe_items)
     category: Optional[str] = None
     image_url: Optional[str] = None
+    modifiers_config: Optional[str] = None
     restaurant_id: int
 
 
@@ -26,6 +27,7 @@ class ProductUpdate(BaseModel):
     cost_price: float = Field(ge=0, default=0.0)
     category: Optional[str] = None
     image_url: Optional[str] = None
+    modifiers_config: Optional[str] = None
 
 
 class ProductResponse(BaseModel):
@@ -43,6 +45,7 @@ class ProductResponse(BaseModel):
     active: bool
     category: Optional[str] = None
     image_url: Optional[str] = None
+    modifiers_config: Optional[str] = None
     restaurant_id: int
 
     class Config:
