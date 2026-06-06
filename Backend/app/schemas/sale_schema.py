@@ -24,7 +24,9 @@ class SaleItemCreate(BaseModel):
     # Pizza builder: sabores seleccionados + ajuste de precio del cliente
     selected_options: Optional[str] = None  # JSON: {flavors, extras, slices}
     options_summary: Optional[str] = None  # Resumen de las opciones para el ticket
-    custom_unit_price: Optional[float] = None  # Precio ya calculado por el modal
+    # NOTA (C1): el backend IGNORA este valor y recalcula el precio del servidor.
+    # Se mantiene por compatibilidad de payload; se valida > 0 por defensa en profundidad.
+    custom_unit_price: Optional[float] = Field(default=None, gt=0)
 
 
 # =========================
@@ -93,7 +95,7 @@ class SaleCreate(BaseModel):
     customer_phone: Optional[str] = None
     delivery_address: Optional[str] = None
     payment_proof: Optional[str] = None
-    delivery_fee: Optional[float] = 0.0
+    delivery_fee: Optional[float] = Field(default=0.0, ge=0)
     notes: Optional[str] = None
 
     table_number: Optional[str] = None

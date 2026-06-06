@@ -3,8 +3,11 @@ from sqlalchemy import text
 from datetime import datetime
 from fastapi import HTTPException
 from typing import Optional
+import logging
 import random
 import string
+
+logger = logging.getLogger("app.services.sale_service")
 
 from app.models.sale_model import Sale, SaleDetail, CashSession, SalePayment
 from app.models.product_model import Product
@@ -29,7 +32,7 @@ async def _broadcast_safe(restaurant_id: int, data: dict):
     try:
         await manager.broadcast_to_restaurant(restaurant_id, data)
     except Exception as e:
-        print(f"Error broadcasting: {e}")
+        logger.warning(f"Error broadcasting a restaurante {restaurant_id}: {e}")
 
 
 def _generate_invoice_number(restaurant_id: int):
@@ -43,6 +46,88 @@ def _compute_margin_pct(price: float, cost: float) -> float | None:
     if price and cost and float(price) > 0 and float(cost) > 0:
         return round(((float(price) - float(cost)) / float(price)) * 100, 2)
     return None
+
+
+def _compute_configurable_product_price(product, selected_options) -> Optional[float]:
+    """
+    Recalcula en el SERVIDOR el precio de un producto configurable (Pizza Builder),
+    espejando exactamente la lógica de `PizzaBuilderModal.jsx`.
+
+    SEGURIDAD (C1): nunca se debe confiar en el precio enviado por el cliente
+    (`custom_unit_price`). El precio se reconstruye a partir de:
+      - `product.modifiers_config` (fuente de verdad, almacenada en el servidor)
+      - `selected_options` (sabores y extras elegidos por el cliente)
+
+    Devuelve None si el producto no es configurable o no hay datos suficientes,
+    en cuyo caso el llamador debe caer en `product.price`.
+    """
+    import json
+
+    cfg_raw = getattr(product, "modifiers_config", None)
+    if not cfg_raw or not selected_options:
+        return None
+
+    try:
+        cfg = json.loads(cfg_raw) if isinstance(cfg_raw, str) else cfg_raw
+        opts = json.loads(selected_options) if isinstance(selected_options, str) else selected_options
+    except Exception:
+        return None
+
+    if not isinstance(cfg, dict) or not isinstance(opts, dict):
+        return None
+
+    base = float(product.price or 0)
+    flavor_groups = cfg.get("flavor_groups", []) or []
+    free_flavors = cfg.get("free_flavors_count", 2)
+    extra_flavor_price = float(cfg.get("extra_flavor_price", 0) or 0)
+    mix_logic = cfg.get("mix_logic", "highest_tier")
+
+    used_flavors = list({f for f in (opts.get("flavors", []) or [])})
+    used_extras = opts.get("extras", []) or []
+
+    # Mapa nombre_sabor -> {groupIndex, priceImpact}
+    flavor_index = {}
+    for gi, g in enumerate(flavor_groups):
+        for fname in (g.get("flavors", []) or []):
+            flavor_index[fname] = {
+                "groupIndex": gi,
+                "priceImpact": float(g.get("price_impact", 0) or 0),
+            }
+
+    flavor_objs = [flavor_index[n] for n in used_flavors if n in flavor_index]
+
+    if mix_logic == "special_to_additional_promotion":
+        special_count = sum(1 for f in flavor_objs if f["groupIndex"] == 1)
+        adicional_count = sum(1 for f in flavor_objs if f["groupIndex"] == 2)
+        impact_1 = float(flavor_groups[1].get("price_impact", 0) or 0) if len(flavor_groups) > 1 else 0
+        impact_2 = float(flavor_groups[2].get("price_impact", 0) or 0) if len(flavor_groups) > 2 else 0
+        if adicional_count > 0:
+            base += impact_2
+        elif special_count >= 2:
+            base += impact_2  # promoción: 2 especiales suben a nivel adicional
+        elif special_count == 1:
+            base += impact_1
+    else:
+        # highest_tier: gana el mayor impacto de los sabores usados
+        impacts = [f["priceImpact"] for f in flavor_objs]
+        base += max([0.0] + impacts)
+
+    # Sabores extra más allá de la cuota gratuita
+    extra_flavor_count = max(0, len(used_flavors) - int(free_flavors))
+    base += extra_flavor_count * extra_flavor_price
+
+    # Extras / adicionales (borde de queso, etc.): cada uno suma el price_impact del grupo de extras
+    extras_group = None
+    for g in flavor_groups:
+        n = (g.get("name") or "").lower()
+        if n in ("adicionales", "adicional", "extras") or "borde" in n:
+            extras_group = g
+            break
+    if extras_group and used_extras:
+        ep = float(extras_group.get("price_impact", 0) or 0)
+        base += len(used_extras) * ep
+
+    return round(base, 2)
 
 
 def _descontar_stock_ingredientes(db: Session, product_id: int, quantity: int, sale_id: int):
@@ -91,7 +176,7 @@ def _descontar_stock_ingredientes(db: Session, product_id: int, quantity: int, s
     except HTTPException:
         raise
     except Exception as e:
-        print(f"[INFO] Oracle proc no disponible, usando fallback Python: {e}")
+        logger.debug(f"Oracle proc no disponible, usando fallback Python: {e}")
 
     # Fallback Python: descuento directo via SQLAlchemy
     recipe_items = db.query(RecipeItem).filter(
@@ -153,7 +238,8 @@ def _descontar_pizza_ingredientes(
     total_slices: int,
     sale_id: int,
     restaurant_id: int,
-    scale_factor: float = 1.0
+    scale_factor: float = 1.0,
+    extras_assignments: dict = None
 ):
     """
     Descuenta ingredientes de manera fraccional para pizzas construidas por porciones.
@@ -161,6 +247,7 @@ def _descontar_pizza_ingredientes(
     se descuenta 3/8 = 0.375 de la receta del producto Hawaiana, multiplicado por el scale_factor.
 
     slice_assignments: dict de {flavorName: {product_id, slice_count}}
+    extras_assignments: dict de {extraName: {product_id}} — proviene de selected_options.
     """
     import json
 
@@ -198,9 +285,17 @@ def _descontar_pizza_ingredientes(
             qty_before = float(ingredient.stock_qty)
             qty_after = qty_before - qty_needed
 
+            # M5: pre-validar stock — no permitir sobreventa silenciosa.
+            # Coherente con el camino normal (_descontar_stock_ingredientes).
             if qty_after < 0:
-                # Descuento parcial aunque sea negativo — el log lo evidencia
-                qty_after = 0
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"Ingrediente '{ingredient.name}' insuficiente para el sabor "
+                        f"'{flavor_name}'. Disponible: {qty_before} {ingredient.unit}, "
+                        f"necesario: {round(qty_needed, 4)} {ingredient.unit}."
+                    )
+                )
 
             ingredient.stock_qty = qty_after
 
@@ -220,55 +315,56 @@ def _descontar_pizza_ingredientes(
             )
             db.add(movement)
 
-        # 3. Descontar inventario de los EXTRAS (Borde de Queso, etc)
-        extras_assignments = config.get("extras_assignments", {})
-        if extras_assignments:
-            for extra_name, data in extras_assignments.items():
-                extra_product_id = data.get("product_id")
-                if not extra_product_id:
-                    continue
+    # ── Descontar inventario de los EXTRAS (Borde de Queso, etc.) ────────────
+    # A1: este bloque va FUERA del bucle de sabores (se aplica una sola vez por
+    # pizza) y lee de `extras_assignments` (selected_options), no de config.
+    extras_assignments = extras_assignments or {}
+    for extra_name, data in extras_assignments.items():
+        extra_product_id = data.get("product_id")
+        if not extra_product_id:
+            continue
 
-                recipe_items = db.query(RecipeItem).filter(
-                    RecipeItem.product_id == extra_product_id
-                ).all()
+        recipe_items = db.query(RecipeItem).filter(
+            RecipeItem.product_id == extra_product_id
+        ).all()
 
-                if not recipe_items:
-                    continue
+        if not recipe_items:
+            continue
 
-                for ri in recipe_items:
-                    ingredient = db.query(Ingredient).filter(
-                        Ingredient.id == ri.ingredient_id,
-                        Ingredient.active == True
-                    ).with_for_update().first()
+        for ri in recipe_items:
+            ingredient = db.query(Ingredient).filter(
+                Ingredient.id == ri.ingredient_id,
+                Ingredient.active == True
+            ).with_for_update().first()
 
-                    if not ingredient or not ingredient.track_inventory:
-                        continue
+            if not ingredient or not ingredient.track_inventory:
+                continue
 
-                    # Un extra se aplica 1 sola vez por la pizza entera (fraction = 1.0)
-                    qty_needed = float(ri.quantity_needed)
-                    qty_before = float(ingredient.stock_qty)
-                    qty_after = qty_before - qty_needed
+            # Un extra se aplica 1 sola vez por la pizza entera (fraction = 1.0)
+            qty_needed = float(ri.quantity_needed)
+            qty_before = float(ingredient.stock_qty)
+            qty_after = qty_before - qty_needed
 
-                    if qty_after < 0:
-                        qty_after = 0
+            if qty_after < 0:
+                qty_after = 0
 
-                    ingredient.stock_qty = qty_after
+            ingredient.stock_qty = qty_after
 
-                    movement = IngredientMovement(
-                        restaurant_id=restaurant_id,
-                        ingredient_id=ingredient.id,
-                        sale_id=sale_id,
-                        movement_type='VENTA',
-                        quantity_delta=-qty_needed,
-                        qty_before=qty_before,
-                        qty_after=qty_after,
-                        unit_cost=ingredient.cost_per_unit,
-                        notes=(
-                            f"Adicional '{extra_name}' (producto #{extra_product_id}) "
-                            f"en Pizza"
-                        )
-                    )
-                    db.add(movement)
+            movement = IngredientMovement(
+                restaurant_id=restaurant_id,
+                ingredient_id=ingredient.id,
+                sale_id=sale_id,
+                movement_type='VENTA',
+                quantity_delta=-qty_needed,
+                qty_before=qty_before,
+                qty_after=qty_after,
+                unit_cost=ingredient.cost_per_unit,
+                notes=(
+                    f"Adicional '{extra_name}' (producto #{extra_product_id}) "
+                    f"en Pizza"
+                )
+            )
+            db.add(movement)
 
 
 def _devolver_pizza_ingredientes(
@@ -279,7 +375,8 @@ def _devolver_pizza_ingredientes(
     sale_id: int,
     restaurant_id: int,
     is_merma: bool = False,
-    scale_factor: float = 1.0
+    scale_factor: float = 1.0,
+    extras_assignments: dict = None
 ):
     import json
     from app.models.ingredient_model import RecipeItem, Ingredient, IngredientMovement
@@ -340,7 +437,9 @@ def _devolver_pizza_ingredientes(
             )
             db.add(movement)
 
-    extras_assignments = config.get("extras_assignments", {})
+    # A1: los extras se devuelven una sola vez y desde `extras_assignments`
+    # (selected_options), simétrico al descuento.
+    extras_assignments = extras_assignments or {}
     if extras_assignments:
         for extra_name, data in extras_assignments.items():
             extra_product_id = data.get("product_id")
@@ -416,7 +515,7 @@ def _devolver_stock_ingredientes(db: Session, product_id: int, quantity: int, sa
             )
             return
         except Exception as e:
-            print(f"[INFO] Oracle proc no disponible, usando fallback Python: {e}")
+            logger.debug(f"Oracle proc no disponible, usando fallback Python: {e}")
 
     # Fallback Python: devolución directa via SQLAlchemy
     recipe_items = db.query(RecipeItem).filter(
@@ -483,11 +582,15 @@ async def create_sale_service(
     if not sale_data.items or len(sale_data.items) == 0:
         raise HTTPException(status_code=400, detail="La venta debe tener al menos un producto")
 
-    # Buscar sesión de caja abierta
-    cash_session = db.query(CashSession).filter(
+    # Buscar sesión de caja abierta.
+    # M4 (anti-TOCTOU): se bloquea la sesión de caja con FOR UPDATE para serializar
+    # la creación concurrente de ventas del mismo restaurante. Esto hace fiable la
+    # verificación de mesa ocupada de abajo (evita doble reserva de la misma mesa).
+    _cash_sessions = db.query(CashSession).filter(
         CashSession.restaurant_id == sale_data.restaurant_id,
         CashSession.status == "open"
-    ).first()
+    ).with_for_update().all()
+    cash_session = _cash_sessions[0] if _cash_sessions else None
 
     if not cash_session:
         raise HTTPException(
@@ -547,11 +650,19 @@ async def create_sale_service(
 
         margin_pct_snap = _compute_margin_pct(product.price, effective_cost)
 
-        # Precio unitario: usar el calculado por el modal de pizza si viene
-        unit_price = float(item.custom_unit_price) if item.custom_unit_price else product.price
+        # ── PRECIO UNITARIO AUTORITATIVO (C1: anti-manipulación) ─────────────
+        # NUNCA se confía en `custom_unit_price` del cliente. Para productos
+        # configurables (Pizza Builder) el precio se reconstruye en el servidor
+        # desde modifiers_config + selected_options. Para el resto, se usa el
+        # precio del producto en BD.
+        server_price = _compute_configurable_product_price(product, item.selected_options)
+        if server_price is not None:
+            unit_price = server_price
+        else:
+            unit_price = float(product.price)
 
-        line_total = unit_price * item.quantity
-        subtotal += line_total
+        line_total = round(unit_price * item.quantity, 2)
+        subtotal = round(subtotal + line_total, 2)
         detail_rows.append({
             "product_id": product.id,
             "product_name": product.name,
@@ -566,8 +677,8 @@ async def create_sale_service(
             "_use_ingredients": False,   # se determina después del flush
         })
 
-    delivery_fee = getattr(sale_data, "delivery_fee", 0.0) or 0.0
-    total = subtotal + delivery_fee
+    delivery_fee = round(float(getattr(sale_data, "delivery_fee", 0.0) or 0.0), 2)
+    total = round(subtotal + delivery_fee, 2)
 
     # Determinar si se descuenta stock de inmediato
     discount_stock_now = True
@@ -696,6 +807,7 @@ async def create_sale_service(
                     opts = json.loads(pizza_options)
                     cfg = json.loads(modifiers_cfg)
                     slice_assignments = opts.get("slice_assignments", {})
+                    extras_assignments = opts.get("extras_assignments", {})
                     total_slices = cfg.get("slice_count", 8)
                     if slice_assignments:
                         _descontar_pizza_ingredientes(
@@ -705,16 +817,21 @@ async def create_sale_service(
                             total_slices=total_slices,
                             sale_id=new_sale.id,
                             restaurant_id=new_sale.restaurant_id,
-                            scale_factor=float(getattr(product_obj, "scale_factor", 1.0) or 1.0)
+                            scale_factor=float(getattr(product_obj, "scale_factor", 1.0) or 1.0),
+                            extras_assignments=extras_assignments
                         )
                     else:
                         # Fallback: descuento normal de la pizza base
                         _descontar_stock_ingredientes(
                             db, row["product_id"], row["quantity"], new_sale.id
                         )
+                except HTTPException:
+                    # Errores de negocio (p.ej. stock insuficiente, M5) deben
+                    # propagarse y abortar la venta, no caer al fallback.
+                    raise
                 except Exception as pizza_err:
-                    print(f"[WARN] Error en descuento pizza fraccional: {pizza_err}")
-                    # Fallback seguro: descuento normal
+                    logger.warning(f"Error en descuento pizza fraccional: {pizza_err}")
+                    # Fallback seguro solo ante errores de parseo/datos
                     _descontar_stock_ingredientes(
                         db, row["product_id"], row["quantity"], new_sale.id
                     )
@@ -834,7 +951,7 @@ def close_cash_session_service(db: Session, cash_session_id: int, data: CashClos
             },
         )
     except Exception as e:
-        print(f"[INFO] Oracle proc no disponible para cerrar caja, usando fallback Python: {e}")
+        logger.debug(f"Oracle proc no disponible para cerrar caja, usando fallback Python: {e}")
         from datetime import datetime
         session.closed_at = datetime.utcnow()
         session.status = "closed"
@@ -952,11 +1069,13 @@ async def update_sale_status_service(db: Session, sale_id: int, status: str, cur
                         opts = json.loads(pizza_options)
                         cfg = json.loads(modifiers_cfg)
                         slice_assignments = opts.get("slice_assignments", {})
+                        extras_assignments = opts.get("extras_assignments", {})
                         total_slices = cfg.get("slice_count", 8)
                         if slice_assignments:
                             _devolver_pizza_ingredientes(
                                 db, cfg, slice_assignments, total_slices, sale.id, sale.restaurant_id, is_merma,
-                                scale_factor=float(getattr(product_obj, "scale_factor", 1.0) or 1.0)
+                                scale_factor=float(getattr(product_obj, "scale_factor", 1.0) or 1.0),
+                                extras_assignments=extras_assignments
                             )
                         else:
                             _devolver_stock_ingredientes(db, detail.product_id, detail.quantity, sale.id, is_merma=is_merma)
@@ -966,9 +1085,28 @@ async def update_sale_status_service(db: Session, sale_id: int, status: str, cur
                     _devolver_stock_ingredientes(
                         db, detail.product_id, detail.quantity, sale.id, is_merma=is_merma
                     )
-            # Si fue merma, los ingredientes NO regresaron al stock físico, 
+            # Si fue merma, los ingredientes NO regresaron al stock físico,
             # pero contablemente ya está resuelto el movimiento
             sale.stock_discounted = False
+
+        # ── CRM (A3): revertir los acumulados del cliente para no inflar stats ──
+        # Al crear la venta se incrementó total_orders/total_spent; al cancelar
+        # debe deshacerse para mantener la coherencia del CRM.
+        if sale.customer_id:
+            customer = db.query(Customer).filter(
+                Customer.id == sale.customer_id,
+                Customer.restaurant_id == sale.restaurant_id
+            ).first()
+            if customer:
+                customer.total_orders = max(0, (customer.total_orders or 0) - 1)
+                customer.total_spent = max(0.0, round(float(customer.total_spent or 0) - float(sale.total), 2))
+                # Recalcular el estado según el nuevo número de órdenes
+                if customer.total_orders > 10:
+                    customer.status = "VIP"
+                elif customer.total_orders > 3:
+                    customer.status = "Frecuente"
+                elif customer.total_orders > 0:
+                    customer.status = "Nuevo"
 
     elif status == "confirmada" and not sale.stock_discounted:
         # Descontar ingredientes según receta de cada producto
@@ -1095,8 +1233,6 @@ def add_payment_to_sale_service(db: Session, sale_id: int, payments_data: AddPay
 
     current_paid = sum(float(p.amount) for p in sale.payments)
     new_payments_total = sum(float(p.amount) for p in payments_data.payments)
-
-    print(f"DEBUG: current_paid={current_paid}, new_payments={new_payments_total}, sale_total={sale.total}, round={round(current_paid + new_payments_total, 2)} > {round(float(sale.total), 2)}")
 
     if round(current_paid + new_payments_total, 2) > round(float(sale.total), 2):
         raise HTTPException(status_code=400, detail="El monto de pago excede el total de la orden")
