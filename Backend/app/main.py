@@ -111,6 +111,53 @@ ALLOWED_HEADERS = [
 ALLOWED_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 
 # ──────────────────────────────────────────────────────────────────────────────
+# LIFESPAN (reemplaza el deprecado @app.on_event)
+# ──────────────────────────────────────────────────────────────────────────────
+from contextlib import asynccontextmanager
+import asyncio
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # ── STARTUP ───────────────────────────────────────────────────────────────
+    from app.services.cleanup_service import TokenCleanupService
+    from app.db.migrations import run_manual_migrations
+
+    # Migraciones manuales + creación de tablas nuevas, con reintentos de conexión
+    max_retries = 10
+    retry_delay = 5
+    for attempt in range(max_retries):
+        try:
+            run_manual_migrations(engine)               # 1. Añadir columnas faltantes
+            Base.metadata.create_all(bind=engine)       # 2. Crear tablas nuevas
+            logger.info("Database connection and schema init completed successfully.")
+            break
+        except Exception:
+            if attempt < max_retries - 1:
+                logger.warning(
+                    f"Database connection failed. Retrying in {retry_delay}s... "
+                    f"({attempt + 1}/{max_retries})"
+                )
+                time.sleep(retry_delay)
+            else:
+                logger.error("Failed to connect to the database after maximum retries.")
+
+    # Demonio de limpieza de tokens revocados cada 24 horas
+    asyncio.create_task(
+        TokenCleanupService.start_periodic_cleanup_loop(interval_hours=24)
+    )
+    logger.info("DAEMON - CLEANUP: Demonio de limpieza automática iniciado.")
+    logger.info(
+        f"STARTUP: Aplicación iniciada | env={ENVIRONMENT} | "
+        f"cors_origins={len(ALLOWED_ORIGINS)} origins configurados"
+    )
+
+    yield
+    # ── SHUTDOWN ──────────────────────────────────────────────────────────────
+    logger.info("SHUTDOWN: Aplicación finalizando.")
+
+
+# ──────────────────────────────────────────────────────────────────────────────
 # INSTANCIA FASTAPI
 # ──────────────────────────────────────────────────────────────────────────────
 app = FastAPI(
@@ -121,6 +168,7 @@ app = FastAPI(
     docs_url="/docs" if ENVIRONMENT != "production" else None,
     redoc_url="/redoc" if ENVIRONMENT != "production" else None,
     openapi_url="/openapi.json" if ENVIRONMENT != "production" else None,
+    lifespan=lifespan,
 )
 
 # Montar archivos estáticos para comprobantes de pago de WhatsApp
@@ -165,52 +213,6 @@ app.add_middleware(
     ],
     max_age=600,                          # Cachear preflight 10 minutos
 )
-
-# ──────────────────────────────────────────────────────────────────────────────
-# STARTUP EVENT
-# ──────────────────────────────────────────────────────────────────────────────
-@app.on_event("startup")
-async def startup_event():
-    import asyncio
-    from app.services.cleanup_service import TokenCleanupService
-
-    # --- INICIO DE MIGRACIONES ---
-    from app.db.migrations import run_manual_migrations
-    
-    max_retries = 10
-    retry_delay = 5
-    for attempt in range(max_retries):
-        try:
-            # 1. Ejecutar migraciones manuales (añadir columnas)
-            run_manual_migrations(engine)
-            
-            # 2. Crear tablas nuevas si no existen (como staff_shifts)
-            Base.metadata.create_all(bind=engine)
-            logger.info("Database connection and schema init completed successfully.")
-            break
-        except Exception as e:
-            if attempt < max_retries - 1:
-                logger.warning(
-                    f"Database connection failed. Retrying in {retry_delay}s... "
-                    f"({attempt + 1}/{max_retries})"
-                )
-                time.sleep(retry_delay)
-            else:
-                logger.error("Failed to connect to the database after maximum retries.")
-    # --- FIN DE MIGRACIONES ---
-    import asyncio
-    from app.services.cleanup_service import TokenCleanupService
-
-    # Demonio de limpieza de tokens revocados cada 24 horas
-    asyncio.create_task(
-        TokenCleanupService.start_periodic_cleanup_loop(interval_hours=24)
-    )
-    logger.info("DAEMON - CLEANUP: Demonio de limpieza automática iniciado.")
-    logger.info(
-        f"STARTUP: Aplicación iniciada | env={ENVIRONMENT} | "
-        f"cors_origins={len(ALLOWED_ORIGINS)} origins configurados"
-    )
-
 
 # ──────────────────────────────────────────────────────────────────────────────
 # EXCEPTION HANDLERS SEGUROS (sin information disclosure)
