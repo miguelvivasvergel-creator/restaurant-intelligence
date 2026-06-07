@@ -20,7 +20,6 @@ const formatCurrency = (val) => {
     style: 'currency',
     currency: 'COP',
     minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
     maximumFractionDigits: 0
   }).format(val || 0);
 };
@@ -202,7 +201,12 @@ const WaiterPOS = ({ isComponent = false }) => {
       setIsCheckoutOpen(false);
       setIsCartOpen(false);
     } catch (err) {
-      toast.error("Error al enviar comanda");
+      // Surfacear el motivo real del backend (mesa ocupada, stock insuficiente, caja cerrada…)
+      const detail =
+        err?.response?.data?.detail ||
+        err?.response?.data?.error ||
+        "Error al enviar comanda";
+      toast.error(detail);
     } finally {
       setSubmitting(false);
     }
