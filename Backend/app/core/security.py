@@ -204,7 +204,14 @@ def get_current_user(
         if user is None:
             logger.warning(f"SECURITY: Usuario ID {user_id} en JWT no existe en la base de datos.")
             raise credentials_exception
-        # Si hubiera un campo active en User, se validaría aquí
+        # M6: rechazar cuentas desactivadas (getattr por compatibilidad si la
+        # columna aún no fue migrada en una BD muy antigua).
+        if getattr(user, "active", True) is False:
+            logger.warning(f"SECURITY: Usuario ID {user_id} está desactivado.")
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cuenta de usuario desactivada."
+            )
         return user
         
     if staff_id:

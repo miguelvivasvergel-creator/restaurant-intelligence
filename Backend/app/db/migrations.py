@@ -70,6 +70,13 @@ def run_manual_migrations(engine):
             "table": "SALE_DETAILS",
             "column": "SELECTED_OPTIONS",
             "sql": "ALTER TABLE sale_details ADD selected_options VARCHAR2(1000)"
+        },
+        # M6: estado activo/inactivo de usuarios (dueño/gerente). Default activo
+        # para no afectar a las cuentas existentes.
+        {
+            "table": "USERS",
+            "column": "ACTIVE",
+            "sql": "ALTER TABLE users ADD active NUMBER(1) DEFAULT 1 NOT NULL"
         }
     ]
 

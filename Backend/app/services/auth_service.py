@@ -91,6 +91,14 @@ class AuthService:
                 detail="Correo o contraseña incorrectos."
             )
 
+        # M6: bloquear cuentas desactivadas (tras validar credenciales correctas)
+        if getattr(user, "active", True) is False:
+            logger.warning(f"LOGIN_BLOCKED: Cuenta desactivada '{identifier}'")
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Esta cuenta ha sido desactivada. Contacte al administrador."
+            )
+
         # Si el login es exitoso, restablecer contadores de fallos
         await limiter.reset_failures(identifier)
 

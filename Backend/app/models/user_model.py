@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, Identity
+from sqlalchemy import Column, Integer, String, ForeignKey, Identity, Boolean
 from sqlalchemy.orm import relationship
 from app.db.session import Base
 
@@ -11,6 +11,8 @@ class User(Base):
     email = Column(String(150), unique=True, nullable=False)
     hashed_password = Column(String(255), nullable=False)
     role = Column(String(20), nullable=False)
+    # M6: permite desactivar cuentas (dueño/gerente) sin borrarlas.
+    active = Column(Boolean, nullable=False, default=True)
 
     restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=True)
 
