@@ -74,10 +74,46 @@ def _product_has_recipe(db: Session, product_id: int) -> bool:
     return count > 0
 
 
-def _enrich_product_response(db: Session, product) -> dict:
-    """Enriquece un producto con stock dinámico y estado de receta."""
+def _product_ids_with_recipe(db: Session, product_ids: list) -> set:
+    """
+    M3 (anti N+1): devuelve, en UNA sola query, el conjunto de product_ids
+    (de la lista dada) que tienen al menos un item de receta.
+    """
+    if not product_ids:
+        return set()
+    rows = db.query(RecipeItem.product_id).filter(
+        RecipeItem.product_id.in_(product_ids)
+    ).distinct().all()
+    return {r[0] for r in rows}
+
+
+def _products_with_low_ingredient(db: Session, product_ids: list) -> set:
+    """
+    M3 (anti N+1): en UNA sola query, devuelve los product_ids cuya receta tiene
+    al menos un ingrediente en o por debajo de su stock mínimo.
+    Conserva exactamente la comparación stock_qty <= min_stock_qty.
+    """
+    if not product_ids:
+        return set()
+    rows = db.query(RecipeItem.product_id).join(
+        Ingredient, Ingredient.id == RecipeItem.ingredient_id
+    ).filter(
+        RecipeItem.product_id.in_(product_ids),
+        Ingredient.stock_qty <= Ingredient.min_stock_qty
+    ).distinct().all()
+    return {r[0] for r in rows}
+
+
+def _enrich_product_response(db: Session, product, has_recipe: Optional[bool] = None) -> dict:
+    """
+    Enriquece un producto con stock dinámico y estado de receta.
+
+    `has_recipe` puede pasarse precalculado (ver `_product_ids_with_recipe`) para
+    evitar una query por producto en listados; si es None, se calcula aquí.
+    """
     stock_disponible = _calcular_stock_disponible(db, product.id)
-    has_recipe = _product_has_recipe(db, product.id)
+    if has_recipe is None:
+        has_recipe = _product_has_recipe(db, product.id)
 
     # Calcular margen
     margin_pct = None
@@ -170,8 +206,9 @@ def get_products(
 
     items = query.offset(skip).limit(limit).all()
 
-    # Enriquecer cada producto con stock dinámico
-    enriched = [_enrich_product_response(db, p) for p in items]
+    # M3: una sola query para saber qué productos tienen receta (evita N+1)
+    recipe_ids = _product_ids_with_recipe(db, [p.id for p in items])
+    enriched = [_enrich_product_response(db, p, has_recipe=p.id in recipe_ids) for p in items]
 
     return {
         "total": total,
@@ -208,27 +245,20 @@ def product_stats(
     stock_saludable = 0
     total_inventory_value = 0
 
+    # M3: dos queries en bloque en lugar de N+N por producto/ingrediente
+    all_ids = [p.id for p in products]
+    recipe_ids = _product_ids_with_recipe(db, all_ids)
+    low_ing_ids = _products_with_low_ingredient(db, list(recipe_ids))
+
     for p in products:
-        has_recipe = _product_has_recipe(db, p.id)
-        if not has_recipe:
+        if p.id not in recipe_ids:
             sin_receta += 1
             continue
 
         stock_disp = _calcular_stock_disponible(db, p.id)
         total_inventory_value += float(p.price) * stock_disp
 
-        # Verificar si algún ingrediente de la receta está bajo su mínimo
-        recipe_items = db.query(RecipeItem).filter(
-            RecipeItem.product_id == p.id
-        ).all()
-        ingredient_bajo = False
-        for ri in recipe_items:
-            ing = db.query(Ingredient).filter(
-                Ingredient.id == ri.ingredient_id
-            ).first()
-            if ing and float(ing.stock_qty) <= float(ing.min_stock_qty):
-                ingredient_bajo = True
-                break
+        ingredient_bajo = p.id in low_ing_ids
 
         if ingredient_bajo or stock_disp == 0:
             con_stock_bajo += 1
@@ -266,25 +296,22 @@ def get_low_stock_products(
         Product.active == True
     ).all()
 
+    # M3: precarga en bloque (receta + ingredientes bajos) en lugar de N+N queries
+    all_ids = [p.id for p in products]
+    recipe_ids = _product_ids_with_recipe(db, all_ids)
+    low_ing_ids = _products_with_low_ingredient(db, list(recipe_ids))
+
     low_stock_products = []
     for p in products:
-        enriched = _enrich_product_response(db, p)
+        enriched = _enrich_product_response(db, p, has_recipe=p.id in recipe_ids)
         # Sin receta o stock disponible 0 = problema
         if not enriched["has_recipe"] or enriched["stock_disponible"] == 0:
             low_stock_products.append(enriched)
             continue
 
-        # Verificar ingredientes bajo su mínimo
-        recipe_items = db.query(RecipeItem).filter(
-            RecipeItem.product_id == p.id
-        ).all()
-        for ri in recipe_items:
-            ing = db.query(Ingredient).filter(
-                Ingredient.id == ri.ingredient_id
-            ).first()
-            if ing and float(ing.stock_qty) <= float(ing.min_stock_qty):
-                low_stock_products.append(enriched)
-                break
+        # Algún ingrediente de la receta bajo su mínimo
+        if p.id in low_ing_ids:
+            low_stock_products.append(enriched)
 
     return {
         "low_stock_count": len(low_stock_products),

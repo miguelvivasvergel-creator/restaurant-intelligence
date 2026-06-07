@@ -10,6 +10,7 @@ export const useWebSocket = (restaurantId, onMessage) => {
   const socketRef = useRef(null);
   const onMessageRef = useRef(onMessage);
   const reconnectTimeoutRef = useRef(null);
+  const reconnectAttemptsRef = useRef(0);
 
   // Mantener el ref actualizado con la última versión del callback
   useEffect(() => {
@@ -18,6 +19,13 @@ export const useWebSocket = (restaurantId, onMessage) => {
 
   useEffect(() => {
     if (!restaurantId) return;
+
+    // Backoff exponencial con tope: 1s, 2s, 4s, 8s, 16s, 30s (máx)
+    const getBackoffDelay = () => {
+      const base = Math.min(30000, 1000 * 2 ** reconnectAttemptsRef.current);
+      // Jitter para evitar reconexiones sincronizadas de muchos clientes
+      return base + Math.random() * 500;
+    };
 
     const connect = async () => {
       // Determinar la URL del API
@@ -46,6 +54,7 @@ export const useWebSocket = (restaurantId, onMessage) => {
 
       ws.onopen = () => {
         console.log("WebSocket conectado ✅");
+        reconnectAttemptsRef.current = 0; // Reset del backoff tras conexión exitosa
         if (reconnectTimeoutRef.current) {
           clearTimeout(reconnectTimeoutRef.current);
           reconnectTimeoutRef.current = null;
@@ -53,14 +62,16 @@ export const useWebSocket = (restaurantId, onMessage) => {
       };
 
       ws.onclose = async () => {
-        console.log("WebSocket desconectado ❌. Intentando reconectar en 3s...");
-        // BUG FIX: Si el token está expirado, forzar un refresh usando el interceptor HTTP.
+        const delay = getBackoffDelay();
+        console.log(`WebSocket desconectado ❌. Reintentando en ${Math.round(delay)}ms...`);
+        // Si el token está expirado, forzar un refresh usando el interceptor HTTP.
         try {
             await api.get("/auth/me");
         } catch (e) {
             console.error("No se pudo refrescar el token para el WebSocket.", e);
         }
-        reconnectTimeoutRef.current = setTimeout(connect, 3000);
+        reconnectAttemptsRef.current += 1;
+        reconnectTimeoutRef.current = setTimeout(connect, delay);
       };
 
       ws.onerror = (err) => {
