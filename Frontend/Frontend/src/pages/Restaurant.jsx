@@ -7,6 +7,7 @@ import MetricCard from "../components/ui/MetricCard";
 import { restaurantService } from "../services/restaurantService";
 import { imageService } from "../services/imageService";
 import { toast } from "../store/useToastStore";
+import AppearancePanel from "../components/AppearancePanel";
 
 /* ═══════════════════════════════════════════════════════════════════
    SVG ICONS
@@ -408,6 +409,7 @@ const Restaurant = () => {
             </SectionCard>
           </div>
         ) : (
+          <>
           <div style={styles.grid}>
             {/* Left: General Info */}
             <SectionCard
@@ -712,6 +714,12 @@ const Restaurant = () => {
               </div>
             </div>
           </div>
+
+          <AppearancePanel
+            restaurantId={restaurant.id}
+            initialConfig={restaurant.theme_config}
+          />
+          </>
         )}
       </motion.div>
     </Layout>

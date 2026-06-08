@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, Boolean, ForeignKey, Identity
+from sqlalchemy import Column, Integer, String, DateTime, Boolean, ForeignKey, Identity, Text
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.db.session import Base
@@ -23,6 +23,9 @@ class Restaurant(Base):
     # Customización / Marca Blanca
     primary_color = Column(String(20), nullable=True, default="#FF5733")
     gallery_urls = Column(String(2000), nullable=True) # JSON list of URLs
+    # Sistema de personalización visual (Apariencia): JSON con colores, fuentes,
+    # radio, escala y densidad. Ver Frontend/src/theme. Null = valores por defecto.
+    theme_config = Column(Text, nullable=True)
     
     @property
     def has_whatsapp_token(self) -> bool:

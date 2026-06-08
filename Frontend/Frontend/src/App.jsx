@@ -1,4 +1,8 @@
+import { useEffect } from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
+
+import { applyTheme, cacheTheme } from "./theme/applyTheme";
+import { restaurantService } from "./services/restaurantService";
 
 import Welcome from "./pages/Welcome";
 import StaffPortalLogin from "./pages/StaffPortalLogin";
@@ -28,6 +32,25 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import PublicRoute from "./components/PublicRoute";
 
 function App() {
+  // Carga el tema personalizado del restaurante (si hay sesión) y lo aplica en vivo.
+  // Las páginas públicas (menú QR) aplican su propio tema por su cuenta.
+  useEffect(() => {
+    const token =
+      sessionStorage.getItem("staff_token") || localStorage.getItem("token");
+    if (!token) return;
+    restaurantService
+      .getFirst()
+      .then((rest) => {
+        if (rest?.theme_config) {
+          applyTheme(rest.theme_config);
+          cacheTheme(rest.theme_config);
+        }
+      })
+      .catch(() => {
+        /* sin restaurante o sin permiso: se mantienen los valores por defecto */
+      });
+  }, []);
+
   return (
     <Router>
       <Routes>

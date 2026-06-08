@@ -77,6 +77,12 @@ def run_manual_migrations(engine):
             "table": "USERS",
             "column": "ACTIVE",
             "sql": "ALTER TABLE users ADD active NUMBER(1) DEFAULT 1 NOT NULL"
+        },
+        # Personalización visual (Apariencia): JSON con la configuración de tema.
+        {
+            "table": "RESTAURANTS",
+            "column": "THEME_CONFIG",
+            "sql": "ALTER TABLE restaurants ADD theme_config CLOB"
         }
     ]
 
