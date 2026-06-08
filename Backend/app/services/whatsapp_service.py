@@ -239,6 +239,26 @@ async def query_gemini(prompt: str, system_instruction: str = None) -> dict:
     return await asyncio.to_thread(_sync_query_gemini, prompt, system_instruction)
 
 
+async def _ai_call(db, prompt: str, system_instruction: str = None) -> dict:
+    """
+    Mejora #1 (concurrencia del bot): libera la conexión de BD al pool ANTES de
+    esperar a la IA. Como antes de cada llamada la sesión es de solo lectura,
+    `db.commit()` no escribe nada: solo devuelve la conexión al pool durante los
+    ~1-3s que tarda Gemini. La siguiente query reabre conexión automáticamente.
+
+    Sin esto, cada conversación "pensando" retenía una conexión, limitando la
+    concurrencia al tamaño del pool. Con esto, el techo lo marca la IA, no la BD.
+    """
+    try:
+        db.commit()
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+    return await query_gemini(prompt, system_instruction)
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # LÓGICA DE NEGOCIO Y CÁLCULOS
 # ──────────────────────────────────────────────────────────────────────────────
@@ -592,7 +612,7 @@ async def process_whatsapp_message(
         """
         
         try:
-            gemini_dispatch = await query_gemini(msg_body, dispatch_instruction)
+            gemini_dispatch = await _ai_call(db, msg_body, dispatch_instruction)
             logger.info(f"Clasificación de despacho de Gemini: {gemini_dispatch}")
         except Exception as ex:
             logger.error(f"Error clasificando respuesta de despacho con Gemini: {ex}")
@@ -884,7 +904,7 @@ async def process_whatsapp_message(
 
     user_context = f"Estado actual de la sesión: {session['step']}\nCarrito actual: {session['cart']}\nMensaje del cliente: {msg_body}"
     
-    gemini_res = await query_gemini(user_context, system_instruction)
+    gemini_res = await _ai_call(db, user_context, system_instruction)
     logger.info(f"Respuesta de Gemini: {gemini_res}")
 
     # Fallback local en caso de error 429 de Rate Limit (Gemini caído o sin cuota)
@@ -1152,7 +1172,7 @@ async def process_whatsapp_message(
             # Usar la dirección habitual
             address = session["habitual_address"]
             # Calcular tarifa en base a lo que clasifique Gemini de la dirección anterior
-            zone_res = await query_gemini(f"Clasifica esta dirección en una zona (cerca/medio/lejos): {address}", system_instruction)
+            zone_res = await _ai_call(db, f"Clasifica esta dirección en una zona (cerca/medio/lejos): {address}", system_instruction)
             zone = zone_res.get("zone", "desconocido")
             
             fee = calculate_delivery_fee(zone)

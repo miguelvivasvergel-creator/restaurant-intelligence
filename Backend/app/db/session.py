@@ -26,9 +26,14 @@ engine = create_engine(
     # pool_pre_ping verifica si la conexión está viva antes de usarla.
     # Esto evita errores silenciosos si el servidor de BD se reinicia.
     pool_pre_ping=True,
-    # pool_size y max_overflow controlan cuántas conexiones simultáneas se mantienen.
-    pool_size=5,
-    max_overflow=10,
+    # pool_size y max_overflow controlan cuántas conexiones simultáneas.
+    # Subidos (Mejora #2) para dar más techo de concurrencia, especialmente al
+    # bot de WhatsApp que retiene conexión durante las llamadas a la IA.
+    # 30 por worker × 4 workers = 120 conexiones máx. (ajustar según límites de Oracle).
+    pool_size=10,
+    max_overflow=20,
+    pool_recycle=1800,   # recicla conexiones cada 30 min (evita conexiones rancias)
+    pool_timeout=30,     # espera máx. por una conexión libre antes de error
 )
 
 SessionLocal = sessionmaker(

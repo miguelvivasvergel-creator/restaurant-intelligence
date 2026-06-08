@@ -104,14 +104,65 @@ def _products_with_low_ingredient(db: Session, product_ids: list) -> set:
     return {r[0] for r in rows}
 
 
-def _enrich_product_response(db: Session, product, has_recipe: Optional[bool] = None) -> dict:
+def _stock_disponible_batch(db: Session, product_ids: list) -> dict:
+    """
+    Calcula el stock disponible de MUCHOS productos en 2 queries (no una función
+    Oracle por producto). Replica exactamente la lógica del fallback Python de
+    `_calcular_stock_disponible`:
+      - sin receta -> 0
+      - algún ingrediente inactivo/inexistente o quantity_needed <= 0 -> 0
+      - si no, min(floor(stock_qty / quantity_needed)) sobre la receta
+    """
+    from collections import defaultdict
+    result = {pid: 0 for pid in product_ids}
+    if not product_ids:
+        return result
+
+    items = db.query(RecipeItem).filter(RecipeItem.product_id.in_(product_ids)).all()
+    ing_ids = {it.ingredient_id for it in items}
+    ingredients = {}
+    if ing_ids:
+        for ing in db.query(Ingredient).filter(Ingredient.id.in_(ing_ids)).all():
+            ingredients[ing.id] = ing
+
+    by_product = defaultdict(list)
+    for it in items:
+        by_product[it.product_id].append(it)
+
+    for pid in product_ids:
+        recipe = by_product.get(pid)
+        if not recipe:
+            result[pid] = 0
+            continue
+        min_portions = None
+        invalid = False
+        for it in recipe:
+            ing = ingredients.get(it.ingredient_id)
+            if not ing or not ing.active or float(it.quantity_needed) <= 0:
+                invalid = True
+                break
+            portions = floor(float(ing.stock_qty) / float(it.quantity_needed))
+            if min_portions is None or portions < min_portions:
+                min_portions = portions
+        result[pid] = 0 if invalid else (min_portions if min_portions is not None else 0)
+    return result
+
+
+def _enrich_product_response(
+    db: Session,
+    product,
+    has_recipe: Optional[bool] = None,
+    stock_disponible: Optional[int] = None,
+) -> dict:
     """
     Enriquece un producto con stock dinámico y estado de receta.
 
-    `has_recipe` puede pasarse precalculado (ver `_product_ids_with_recipe`) para
-    evitar una query por producto en listados; si es None, se calcula aquí.
+    `has_recipe` y `stock_disponible` pueden pasarse precalculados (ver
+    `_product_ids_with_recipe` y `_stock_disponible_batch`) para evitar una query
+    por producto en listados; si son None, se calculan aquí.
     """
-    stock_disponible = _calcular_stock_disponible(db, product.id)
+    if stock_disponible is None:
+        stock_disponible = _calcular_stock_disponible(db, product.id)
     if has_recipe is None:
         has_recipe = _product_has_recipe(db, product.id)
 
@@ -207,8 +258,13 @@ def get_products(
     items = query.offset(skip).limit(limit).all()
 
     # M3: una sola query para saber qué productos tienen receta (evita N+1)
-    recipe_ids = _product_ids_with_recipe(db, [p.id for p in items])
-    enriched = [_enrich_product_response(db, p, has_recipe=p.id in recipe_ids) for p in items]
+    ids = [p.id for p in items]
+    recipe_ids = _product_ids_with_recipe(db, ids)
+    stock_map = _stock_disponible_batch(db, ids)
+    enriched = [
+        _enrich_product_response(db, p, has_recipe=p.id in recipe_ids, stock_disponible=stock_map.get(p.id, 0))
+        for p in items
+    ]
 
     return {
         "total": total,
@@ -245,17 +301,18 @@ def product_stats(
     stock_saludable = 0
     total_inventory_value = 0
 
-    # M3: dos queries en bloque en lugar de N+N por producto/ingrediente
+    # M3: queries en bloque en lugar de N+N por producto/ingrediente
     all_ids = [p.id for p in products]
     recipe_ids = _product_ids_with_recipe(db, all_ids)
     low_ing_ids = _products_with_low_ingredient(db, list(recipe_ids))
+    stock_map = _stock_disponible_batch(db, all_ids)
 
     for p in products:
         if p.id not in recipe_ids:
             sin_receta += 1
             continue
 
-        stock_disp = _calcular_stock_disponible(db, p.id)
+        stock_disp = stock_map.get(p.id, 0)
         total_inventory_value += float(p.price) * stock_disp
 
         ingredient_bajo = p.id in low_ing_ids
@@ -296,14 +353,15 @@ def get_low_stock_products(
         Product.active == True
     ).all()
 
-    # M3: precarga en bloque (receta + ingredientes bajos) en lugar de N+N queries
+    # M3: precarga en bloque (receta + ingredientes bajos + stock) en lugar de N+N
     all_ids = [p.id for p in products]
     recipe_ids = _product_ids_with_recipe(db, all_ids)
     low_ing_ids = _products_with_low_ingredient(db, list(recipe_ids))
+    stock_map = _stock_disponible_batch(db, all_ids)
 
     low_stock_products = []
     for p in products:
-        enriched = _enrich_product_response(db, p, has_recipe=p.id in recipe_ids)
+        enriched = _enrich_product_response(db, p, has_recipe=p.id in recipe_ids, stock_disponible=stock_map.get(p.id, 0))
         # Sin receta o stock disponible 0 = problema
         if not enriched["has_recipe"] or enriched["stock_disponible"] == 0:
             low_stock_products.append(enriched)
@@ -348,4 +406,12 @@ def get_products_public(
         Product.restaurant_id == restaurant_id,
         Product.active == True
     ).all()
-    return [_enrich_product_response(db, p) for p in products]
+    # Mejora #3 (anti N+1): una sola query para "tiene receta" en vez de una por
+    # producto. Es el endpoint que consumen los clientes en el menú público.
+    ids = [p.id for p in products]
+    recipe_ids = _product_ids_with_recipe(db, ids)
+    stock_map = _stock_disponible_batch(db, ids)
+    return [
+        _enrich_product_response(db, p, has_recipe=p.id in recipe_ids, stock_disponible=stock_map.get(p.id, 0))
+        for p in products
+    ]
