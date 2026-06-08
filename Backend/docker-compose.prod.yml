@@ -17,17 +17,39 @@ services:
     # Leer de un archivo de secretos seguro.
     env_file:
       - .env.prod
-      
+
+    # La API necesita Redis arriba (lockout de login + sesiones del bot WhatsApp).
+    # En .env.prod usa: REDIS_URL=redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+
     restart: always
+
+    # ── HEALTHCHECK ──────────────────────────────────────────────────────────
+    # Reinicia el contenedor automáticamente si deja de responder.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=4).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
 
     # ── DOCKER HARDENING ─────────────────────────────────────────────────────
     # 1. Prevenir que un atacante comprometa y modifique archivos del servidor
     read_only: true
-    
+
     # Proveer carpetas temporales volátiles (Gunicorn/Uvicorn las necesitan para funcionar)
     tmpfs:
       - /tmp
       - /dev/shm
+
+    # ── ALMACENAMIENTO PERSISTENTE Y ESCRIBIBLE ──────────────────────────────
+    # CRÍTICO: con read_only:true el resto del FS es inmutable, pero la app
+    # ESCRIBE los comprobantes de pago de WhatsApp aquí. Sin este volumen, las
+    # subidas fallarían en producción. También persisten entre redeploys.
+    volumes:
+      - uploads_data:/app/app/static/uploads
       
     # 2. Impedir escalada de privilegios mediante sudo o setuid/setgid binaries
     security_opt:
@@ -49,3 +71,30 @@ services:
         reservations:
           cpus: '0.5'
           memory: 512M
+
+  # ── REDIS ──────────────────────────────────────────────────────────────────
+  # Necesario para: bloqueo de login por fuerza bruta, rate limiting y las
+  # sesiones/debouncer del bot de WhatsApp (compartidas entre los 4 workers).
+  redis:
+    image: redis:7-alpine
+    container_name: rivelis-redis-prod
+    restart: always
+    # Persistencia ligera (AOF) para no perder estado en reinicios.
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
+    # No exponer el puerto al exterior: solo accesible dentro de la red de Docker.
+    expose:
+      - "6379"
+
+# Volúmenes persistentes (sobreviven a redeploys).
+volumes:
+  uploads_data:
+  redis_data:

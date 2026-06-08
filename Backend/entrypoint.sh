@@ -22,5 +22,8 @@ exec gunicorn app.main:app \
     --bind 0.0.0.0:$PORT \
     --timeout $TIMEOUT \
     --keep-alive 5 \
+    --max-requests ${GUNICORN_MAX_REQUESTS:-1000} \
+    --max-requests-jitter ${GUNICORN_MAX_REQUESTS_JITTER:-100} \
+    --graceful-timeout 30 \
     --access-logfile - \
     --error-logfile -

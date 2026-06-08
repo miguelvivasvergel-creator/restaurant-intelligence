@@ -25,3 +25,11 @@ build/
 Rivelys_Export.zip
 export_project.py
 .venv/
+
+# Respaldos de base de datos (contienen datos sensibles — NUNCA versionar)
+Backend/backups/
+*.json.gz
+
+# Logs y artefactos de pruebas locales
+*.log
+Backend/scratch/server.log

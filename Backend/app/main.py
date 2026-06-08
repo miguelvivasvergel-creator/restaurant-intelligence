@@ -88,6 +88,26 @@ configure_secure_logging(
 logger = logging.getLogger("app.main")
 
 # ──────────────────────────────────────────────────────────────────────────────
+# MONITOREO DE ERRORES (OPCIONAL) — Sentry
+# Se activa SOLO si SENTRY_DSN está definido y el paquete está instalado.
+# Sin configurar, no hace absolutamente nada (cero impacto).
+# ──────────────────────────────────────────────────────────────────────────────
+_SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
+if _SENTRY_DSN:
+    try:
+        import sentry_sdk
+        sentry_sdk.init(
+            dsn=_SENTRY_DSN,
+            environment=ENVIRONMENT,
+            # Muestreo de trazas conservador para no inflar costo/volumen
+            traces_sample_rate=float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0.1")),
+            send_default_pii=False,  # No enviar PII (coherente con secure_logger)
+        )
+        logger.info("MONITORING: Sentry inicializado.")
+    except Exception as e:
+        logger.warning(f"MONITORING: SENTRY_DSN definido pero no se pudo iniciar Sentry: {e}")
+
+# ──────────────────────────────────────────────────────────────────────────────
 # CORS HARDENING — origins estrictos, headers y métodos limitados
 # ──────────────────────────────────────────────────────────────────────────────
 _raw_origins = os.getenv(
@@ -302,8 +322,48 @@ def root():
 
 @app.get("/health")
 def health_check():
-    """Health check endpoint para load balancers (sin información sensible)."""
+    """Liveness: ¿el proceso responde? (barato, sin tocar dependencias)."""
     return {"status": "healthy"}
+
+
+@app.get("/health/ready")
+async def readiness_check():
+    """
+    Readiness: ¿la app puede atender tráfico real? Verifica la base de datos
+    (dependencia DURA) y reporta el estado de Redis (informativo: el sistema
+    degrada sin Redis pero sigue sirviendo). Úsalo en el balanceador/orquestador.
+
+    Devuelve 200 si la BD responde; 503 si la BD falla.
+    """
+    import asyncio
+    checks = {"database": "ok", "redis": "ok"}
+    healthy = True
+
+    def _db_ping():
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1 FROM DUAL"))
+
+    try:
+        await asyncio.to_thread(_db_ping)
+    except Exception:
+        checks["database"] = "error"
+        healthy = False
+
+    try:
+        from app.core.rate_limiter import RedisRateLimiter
+        client = await RedisRateLimiter().get_redis()
+        if client is None:
+            checks["redis"] = "unavailable"
+        else:
+            await client.ping()
+    except Exception:
+        checks["redis"] = "unavailable"
+
+    status_code = 200 if healthy else 503
+    return JSONResponse(
+        status_code=status_code,
+        content={"status": "ready" if healthy else "degraded", "checks": checks},
+    )
 
 
 # ──────────────────────────────────────────────────────────────────────────────
