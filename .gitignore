@@ -19,6 +19,7 @@ build/
 # IDEs y OS
 .vscode/
 .idea/
+.vs/
 .DS_Store
 
 # Archivos exportados temporales
