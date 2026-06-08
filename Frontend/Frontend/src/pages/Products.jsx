@@ -39,12 +39,18 @@ function PizzaConfiguratorTab({ value, onChange, onSave, saving, availableFlavor
     type: "pizza_builder",
     slice_count: 8,
     free_flavors_count: 2,
+    max_flavors: 2,
     extra_flavor_price: 5000,
-    mix_logic: "special_to_additional_promotion",
+    // Reglas de mezcla 100% configurables: "si hay >= min_count sabores del
+    // grupo X, cóbralo como el grupo Y". El nivel base siempre es el más caro.
+    promotions: [
+      { group: "Especiales", min_count: 2, charge_as: "De la Casa" }
+    ],
     flavor_groups: [
-      { name: "Tradicionales", price_impact: 0, flavors: ["Hawaiana", "Pepperoni", "Napolitana"] },
+      { name: "Sencillos", price_impact: 0, flavors: ["Hawaiana", "Pepperoni", "Napolitana"] },
       { name: "Especiales", price_impact: 5000, flavors: ["Pollo Champiñones", "Carnes"] },
-      { name: "Adicionales", price_impact: 10000, flavors: ["Borde de Queso", "Bocadillo"] }
+      { name: "De la Casa", price_impact: 10000, flavors: ["Mexicana", "Cuatro Quesos"] },
+      { name: "Adicionales", price_impact: 6000, flavors: ["Borde de Queso", "Bocadillo"] }
     ]
   };
 
@@ -114,6 +120,22 @@ function PizzaConfiguratorTab({ value, onChange, onSave, saving, availableFlavor
     commit({ ...cfg, flavor_groups: cfg.flavor_groups.filter((_, i) => i !== gi) });
   };
 
+  // ── Reglas de promoción (mezcla de sabores) ──────────────────────────────
+  const promotions = cfg.promotions || [];
+  const groupNames = (cfg.flavor_groups || []).map(g => g.name).filter(Boolean);
+
+  const updatePromo = (pi, field, val) => {
+    const next = promotions.map((p, i) => i === pi ? { ...p, [field]: val } : p);
+    commit({ ...cfg, promotions: next });
+  };
+  const addPromo = () => {
+    const next = [...promotions, { group: groupNames[0] || "", min_count: 2, charge_as: groupNames[groupNames.length - 1] || "" }];
+    commit({ ...cfg, promotions: next });
+  };
+  const removePromo = (pi) => {
+    commit({ ...cfg, promotions: promotions.filter((_, i) => i !== pi) });
+  };
+
   const applyTemplate = () => commit(defaultConfig);
 
   const isEnabled = !!value;
@@ -170,12 +192,10 @@ function PizzaConfiguratorTab({ value, onChange, onSave, saving, availableFlavor
               <span style={{ fontSize: 11, color: "var(--text-muted)" }}>Si el cliente se pasa del límite gratis</span>
             </div>
             <div>
-              <p style={pStyle}>Lógica de precio</p>
-              <select style={inputS} value={cfg.mix_logic}
-                onChange={e => updateField("mix_logic", e.target.value)}>
-                <option value="special_to_additional_promotion">Promo: 2 especiales = adicional</option>
-                <option value="highest_tier">Cobrar el nivel más alto</option>
-              </select>
+              <p style={pStyle}>Máximo de sabores</p>
+              <input style={inputS} type="number" min={1} max={16} value={cfg.max_flavors || 0}
+                onChange={e => updateField("max_flavors", parseInt(e.target.value) || 0)} />
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>Límite por pizza (0 = sin límite)</span>
             </div>
           </div>
 
@@ -242,6 +262,45 @@ function PizzaConfiguratorTab({ value, onChange, onSave, saving, availableFlavor
             <button type="button" onClick={addGroup}
               style={{ marginTop: 10, padding: "10px 16px", borderRadius: 10, border: "1px dashed var(--border)", background: "transparent", color: "var(--text-muted)", fontWeight: 700, fontSize: 13, cursor: "pointer", width: "100%" }}>
               + Agregar Grupo de Sabores
+            </button>
+          </div>
+
+          {/* Reglas de promoción (mezcla) */}
+          <div>
+            <p style={{ ...pStyle, marginBottom: 4 }}>Reglas de precio por mezcla</p>
+            <p style={{ fontSize: 12, color: "var(--text-muted)", margin: "0 0 10px", lineHeight: 1.5 }}>
+              El precio base siempre es el del grupo más caro que elija el cliente.
+              Aquí defines promociones del tipo: <em>"si elige N o más sabores de un grupo, cóbralo como otro"</em>.
+            </p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {promotions.map((promo, pi) => (
+                <div key={pi} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", padding: 10, background: "var(--bg-soft)", borderRadius: 10, border: "1px solid var(--border)" }}>
+                  <span style={{ fontSize: 13, color: "var(--text-muted)" }}>Si elige</span>
+                  <input style={{ ...inputS, width: 64, padding: "8px" }} type="number" min={1} value={promo.min_count}
+                    onChange={e => updatePromo(pi, "min_count", parseInt(e.target.value) || 2)} />
+                  <span style={{ fontSize: 13, color: "var(--text-muted)" }}>o más de</span>
+                  <select style={{ ...inputS, flex: 1, minWidth: 110, padding: "8px" }} value={promo.group}
+                    onChange={e => updatePromo(pi, "group", e.target.value)}>
+                    {groupNames.map(n => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                  <span style={{ fontSize: 13, color: "var(--text-muted)" }}>cobrar como</span>
+                  <select style={{ ...inputS, flex: 1, minWidth: 110, padding: "8px" }} value={promo.charge_as}
+                    onChange={e => updatePromo(pi, "charge_as", e.target.value)}>
+                    {groupNames.map(n => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                  <button type="button" onClick={() => removePromo(pi)}
+                    style={{ padding: "6px 11px", borderRadius: 8, border: "1px solid var(--danger)", background: "transparent", color: "var(--danger)", fontWeight: 900, fontSize: 14, cursor: "pointer", lineHeight: 1 }}>×</button>
+                </div>
+              ))}
+              {promotions.length === 0 && (
+                <span style={{ fontSize: 12, color: "var(--text-muted)", fontStyle: "italic" }}>
+                  Sin reglas — solo se cobra el grupo más caro elegido.
+                </span>
+              )}
+            </div>
+            <button type="button" onClick={addPromo}
+              style={{ marginTop: 8, padding: "9px 14px", borderRadius: 8, border: "1px dashed var(--border)", background: "transparent", color: "var(--text-muted)", fontWeight: 700, fontSize: 13, cursor: "pointer", width: "100%" }}>
+              + Agregar regla de promoción
             </button>
           </div>
 

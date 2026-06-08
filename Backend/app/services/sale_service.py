@@ -85,18 +85,38 @@ def _compute_configurable_product_price(product, selected_options) -> Optional[f
     used_flavors = list({f for f in (opts.get("flavors", []) or [])})
     used_extras = opts.get("extras", []) or []
 
-    # Mapa nombre_sabor -> {groupIndex, priceImpact}
+    # Mapa nombre_sabor -> {groupIndex, priceImpact, groupName} (sobre TODOS los grupos)
     flavor_index = {}
     for gi, g in enumerate(flavor_groups):
         for fname in (g.get("flavors", []) or []):
             flavor_index[fname] = {
                 "groupIndex": gi,
                 "priceImpact": float(g.get("price_impact", 0) or 0),
+                "groupName": g.get("name") or "",
             }
 
     flavor_objs = [flavor_index[n] for n in used_flavors if n in flavor_index]
 
-    if mix_logic == "special_to_additional_promotion":
+    # ── CÁLCULO DEL NIVEL DE PRECIO (3 modos, en orden de prioridad) ──────────
+    promotions = cfg.get("promotions") or []
+    if promotions:
+        # MODELO DINÁMICO (configurable por el admin):
+        #   base = nivel más caro entre los sabores elegidos
+        #   + reglas de promoción por NOMBRE de grupo: "si hay >= min_count
+        #     sabores del grupo X, cobrar como el grupo Y".
+        impact = max([0.0] + [f["priceImpact"] for f in flavor_objs])
+        impact_by_group = {(g.get("name") or ""): float(g.get("price_impact", 0) or 0)
+                           for g in flavor_groups}
+        for promo in promotions:
+            grp = promo.get("group")
+            target = promo.get("charge_as")
+            min_count = int(promo.get("min_count", 2) or 2)
+            cnt = sum(1 for f in flavor_objs if f["groupName"] == grp)
+            if grp and target and cnt >= min_count and target in impact_by_group:
+                impact = max(impact, impact_by_group[target])
+        base += impact
+    elif mix_logic == "special_to_additional_promotion":
+        # LEGACY (índices fijos) — preserva el comportamiento de configs antiguas
         special_count = sum(1 for f in flavor_objs if f["groupIndex"] == 1)
         adicional_count = sum(1 for f in flavor_objs if f["groupIndex"] == 2)
         impact_1 = float(flavor_groups[1].get("price_impact", 0) or 0) if len(flavor_groups) > 1 else 0
@@ -104,7 +124,7 @@ def _compute_configurable_product_price(product, selected_options) -> Optional[f
         if adicional_count > 0:
             base += impact_2
         elif special_count >= 2:
-            base += impact_2  # promoción: 2 especiales suben a nivel adicional
+            base += impact_2
         elif special_count == 1:
             base += impact_1
     else:

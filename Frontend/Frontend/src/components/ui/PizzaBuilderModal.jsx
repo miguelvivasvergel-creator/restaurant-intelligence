@@ -91,6 +91,8 @@ export default function PizzaBuilderModal({ product, isOpen, onClose, onAddToCar
   const flavorGroups = config?.flavor_groups || [];
   const extraFlavorPrice = config?.extra_flavor_price || 0;
   const mixLogic = config?.mix_logic || "highest_tier";
+  const promotions = config?.promotions || [];
+  const maxFlavors = config?.max_flavors || 0; // 0 = sin límite
 
   // mode: "whole" | "half" | "custom"
   const [mode, setMode] = useState("half");
@@ -135,14 +137,29 @@ export default function PizzaBuilderModal({ product, isOpen, onClose, onAddToCar
     const usedFlavors = [...new Set(Object.values(sliceAssignments).map(s => s.name))];
     const flavorObjects = usedFlavors.map(n => allFlavors.find(f => f.name === n)).filter(Boolean);
 
-    // Mix logic: if 2 especiales → promote to adicional level
-    if (mixLogic === "special_to_additional_promotion") {
+    // ── Nivel de precio (idéntico al backend _compute_configurable_product_price) ──
+    if (promotions.length > 0) {
+      // MODELO DINÁMICO: nivel más caro + reglas de promoción por nombre de grupo
+      let impact = Math.max(0, ...flavorObjects.map(f => f.priceImpact));
+      const impactByGroup = {};
+      flavorGroups.forEach(g => { impactByGroup[g.name || ""] = g.price_impact || 0; });
+      promotions.forEach(promo => {
+        const minCount = parseInt(promo.min_count, 10) || 2;
+        const cnt = flavorObjects.filter(f => f.groupName === promo.group).length;
+        if (promo.group && promo.charge_as && cnt >= minCount &&
+            Object.prototype.hasOwnProperty.call(impactByGroup, promo.charge_as)) {
+          impact = Math.max(impact, impactByGroup[promo.charge_as]);
+        }
+      });
+      base += impact;
+    } else if (mixLogic === "special_to_additional_promotion") {
+      // LEGACY (índices fijos)
       const specialCount = flavorObjects.filter(f => f.groupIndex === 1).length;
       const adicionalCount = flavorObjects.filter(f => f.groupIndex === 2).length;
       if (adicionalCount > 0) {
         base += flavorGroups[2]?.price_impact || 0;
       } else if (specialCount >= 2) {
-        base += flavorGroups[2]?.price_impact || 0; // promote
+        base += flavorGroups[2]?.price_impact || 0;
       } else if (specialCount === 1) {
         base += flavorGroups[1]?.price_impact || 0;
       }
@@ -160,15 +177,29 @@ export default function PizzaBuilderModal({ product, isOpen, onClose, onAddToCar
     base += selectedExtras.reduce((acc, e) => acc + (e.price_impact || 0), 0);
 
     return base;
-  }, [sliceAssignments, selectedExtras, product, allFlavors, flavorGroups, freeFlavors, extraFlavorPrice, mixLogic]);
+  }, [sliceAssignments, selectedExtras, product, allFlavors, flavorGroups, freeFlavors, extraFlavorPrice, mixLogic, promotions]);
+
+  // ── Límite de sabores (max_flavors) ─────────────────────────────────────────
+  const usedFlavorNames = useMemo(
+    () => new Set(Object.values(sliceAssignments).map(s => s.name)),
+    [sliceAssignments]
+  );
+  const atFlavorLimit = maxFlavors > 0 && usedFlavorNames.size >= maxFlavors;
+  const canAddFlavor = (name) => {
+    if (!maxFlavors || maxFlavors <= 0) return true;
+    if (usedFlavorNames.has(name)) return true;
+    return usedFlavorNames.size < maxFlavors;
+  };
 
   // ── Painting logic ─────────────────────────────────────────────────────────
   const paintSlice = (i) => {
     if (!activeFlavor) return;
+    if (!canAddFlavor(activeFlavor.name)) return;
     setSliceAssignments(prev => ({ ...prev, [i]: activeFlavor }));
   };
 
   const applyMode = (selectedFlavor, half) => {
+    if (!canAddFlavor(selectedFlavor.name)) return; // respeta el límite de sabores
     if (mode === "whole") {
       const all = {};
       for (let i = 0; i < sliceCount; i++) all[i] = selectedFlavor;
@@ -183,6 +214,9 @@ export default function PizzaBuilderModal({ product, isOpen, onClose, onAddToCar
   };
 
   const applyCustomCount = (flavor, count) => {
+    const current = flavorCounts[flavor.name] || 0;
+    // No permitir introducir un sabor NUEVO si ya se alcanzó el límite
+    if (count > current && !canAddFlavor(flavor.name)) return;
     const prev = { ...flavorCounts };
     const total = Object.entries(prev)
       .filter(([k]) => k !== flavor.name)
@@ -448,6 +482,11 @@ export default function PizzaBuilderModal({ product, isOpen, onClose, onAddToCar
 
           {/* Footer */}
           <div style={s.footer}>
+            {atFlavorLimit && (
+              <p style={{ ...s.warningMsg, color: "#0D9488" }}>
+                Máximo {maxFlavors} sabor(es) por pizza
+              </p>
+            )}
             {filledSlices < sliceCount && mode !== "whole" && (
               <p style={s.warningMsg}>
                 Aún faltan {sliceCount - filledSlices} porción(es) por asignar
