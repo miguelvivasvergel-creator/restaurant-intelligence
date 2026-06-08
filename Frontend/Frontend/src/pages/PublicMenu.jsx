@@ -4,6 +4,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { productsService } from "../services/productsService";
 import { salesService } from "../services/salesService";
 import { restaurantService } from "../services/restaurantService";
+import { applyTheme, darken } from "../theme/applyTheme";
+import { parseThemeConfig } from "../theme/themeConfig";
 import { toast } from "../store/useToastStore";
 import ToastContainer from "../components/ui/ToastContainer";
 import OrderTracker from "../components/OrderTracker";
@@ -21,7 +23,6 @@ const formatCurrency = (val) => {
     style: 'currency',
     currency: 'COP',
     minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
     maximumFractionDigits: 0
   }).format(val || 0);
 };
@@ -133,6 +134,44 @@ const IconClose = () => (
   </svg>
 );
 
+/**
+ * MenuImage — imagen con lazy loading + efecto blur-to-sharp y fallback elegante.
+ * Mientras carga muestra un shimmer; al cargar, hace fade + desenfoque→nítido.
+ * Si no hay src o falla, muestra el placeholder de la categoría.
+ */
+const MenuImage = ({ src, alt, category }) => {
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  if (!src || failed) {
+    return (
+      <div style={styles.productPlaceholder}>
+        {getCategoryIcon(category)}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {!loaded && <div className="skeleton-shimmer" style={styles.imgShimmer} />}
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        onLoad={() => setLoaded(true)}
+        onError={() => setFailed(true)}
+        style={{
+          ...styles.productImg,
+          opacity: loaded ? 1 : 0,
+          filter: loaded ? "blur(0)" : "blur(12px)",
+          transition: "opacity 0.5s ease, filter 0.5s ease",
+        }}
+      />
+    </>
+  );
+};
+
 const PublicMenu = () => {
   const { restaurantId } = useParams();
   const [products, setProducts] = useState([]);
@@ -177,7 +216,10 @@ const PublicMenu = () => {
       
       // Ocultar los sabores del menú público (solo se ven dentro del constructor de pizzas)
       const visibleProducts = prodList.filter(p => p.category !== "Sabores Pizza");
-      
+
+      // Aplicar la personalización visual del restaurante al menú público
+      if (rest?.theme_config) applyTheme(rest.theme_config);
+
       setRestaurant(rest);
       setProducts(visibleProducts);
     } catch (err) {
@@ -308,12 +350,17 @@ const PublicMenu = () => {
     }
   };
 
-  const primaryColor = restaurant?.primary_color || "#0D9488";
+  // Prioriza theme_config (Fase 2) → primary_color legado → teal por defecto
+  const primaryColor = useMemo(() => {
+    const cfg = parseThemeConfig(restaurant?.theme_config);
+    return cfg?.colors?.primary || restaurant?.primary_color || "#0D9488";
+  }, [restaurant]);
 
   // Estilos dinámicos para accesibilidad y tema
   const pageThemeStyles = {
     "--primary": primaryColor,
-    "--primary-hover": primaryColor, // Idealmente oscurecer un poco
+    "--primary-hover": darken(primaryColor, 0.14),
+    "--primary-strong": darken(primaryColor, 0.08),
     filter: colorBlind ? "sepia(100%) hue-rotate(-50deg) saturate(150%)" : (highContrast ? "contrast(150%) saturate(0%)" : "none"),
     transition: "filter 0.3s ease",
   };
@@ -564,39 +611,40 @@ const PublicMenu = () => {
               }}
               style={styles.productGrid}
             >
-              {filteredProducts.map(product => (
-                <motion.div 
+              {filteredProducts.map(product => {
+                // "Agotado": el plato tiene receta pero no hay stock disponible
+                const soldOut = product.has_recipe && product.stock_disponible === 0;
+                return (
+                <motion.div
                   variants={{
                     hidden: { opacity: 0, y: 20 },
                     visible: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 300, damping: 24 } }
                   }}
-                  whileHover={{ scale: 1.02, y: -2 }}
-                  whileTap={{ scale: 0.95 }}
-                  key={product.id} 
-                  style={styles.productCard} 
-                  onClick={() => addToCart(product)}
+                  whileHover={soldOut ? undefined : { scale: 1.02, y: -2 }}
+                  whileTap={soldOut ? undefined : { scale: 0.95 }}
+                  key={product.id}
+                  style={{ ...styles.productCard, ...(soldOut ? styles.productCardSoldOut : {}) }}
+                  onClick={() => { if (!soldOut) addToCart(product); }}
                 >
                   <div style={styles.cardImage}>
-                    {product.image_url ? (
-                      <img src={product.image_url} alt={product.name} style={styles.productImg} />
-                    ) : (
-                      <div style={styles.productPlaceholder}>
-                        {getCategoryIcon(product.category)}
-                      </div>
-                    )}
+                    <MenuImage src={product.image_url} alt={product.name} category={product.category} />
+                    {soldOut && <span style={styles.soldOutBadge}>Agotado</span>}
                   </div>
                   <div style={styles.cardBody}>
                     <h3 style={styles.productTitle}>{product.name}</h3>
                     <p style={styles.productDescription}>{product.description || "Ingredientes frescos y seleccionados del día."}</p>
                     <div style={styles.priceRow}>
                       <span style={styles.priceTag}>{formatCurrency(product.price)}</span>
-                      <button style={styles.addBtnSmall}>
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
-                      </button>
+                      {!soldOut && (
+                        <button style={styles.addBtnSmall}>
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </motion.div>
-              ))}
+                );
+              })}
             </motion.div>
           )}
         </main>
@@ -913,6 +961,12 @@ const styles = {
     marginBottom: '24px',
     marginLeft: '-20px',
     marginRight: '-20px',
+    position: 'sticky',
+    top: 0,
+    zIndex: 30,
+    backgroundColor: '#FFFFFF',
+    paddingTop: '10px',
+    boxShadow: '0 6px 12px -8px rgba(0,0,0,0.12)',
   },
   categoryFiltersScroll: {
     display: 'flex',
@@ -984,9 +1038,18 @@ const styles = {
     backgroundColor: 'var(--surface-muted)',
     borderRadius: '16px',
     overflow: 'hidden',
-    flexShrink: 0
+    flexShrink: 0,
+    position: 'relative',
   },
   productImg: { width: '100%', height: '100%', objectFit: 'cover' },
+  imgShimmer: { position: 'absolute', inset: 0, borderRadius: '16px' },
+  soldOutBadge: {
+    position: 'absolute', top: 6, left: 6,
+    background: 'rgba(11,19,43,0.82)', color: '#fff',
+    fontSize: 10, fontWeight: 800, letterSpacing: '0.04em',
+    padding: '3px 8px', borderRadius: 999, textTransform: 'uppercase',
+  },
+  productCardSoldOut: { opacity: 0.55, filter: 'grayscale(0.6)', cursor: 'default' },
   productPlaceholder: {
     fontSize: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%'
   },
@@ -1003,14 +1066,14 @@ const styles = {
     overflow: 'hidden'
   },
   priceRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: "auto" },
-  priceTag: { fontSize: '18px', fontWeight: '800', color: '#0D9488' },
+  priceTag: { fontSize: '18px', fontWeight: '800', color: 'var(--primary)' },
   addBtnSmall: {
     position: 'absolute',
     bottom: 0,
     right: 0,
     width: '36px',
     height: '36px',
-    backgroundColor: '#0B132B',
+    backgroundColor: 'var(--primary)',
     color: '#FFFFFF',
     border: 'none',
     borderRadius: '12px',

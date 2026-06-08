@@ -452,7 +452,7 @@ const Login = () => {
 
   /* ───────────────── MAIN LOGIN SCREEN ───────────────── */
   return (
-    <div style={styles.page}>
+    <div style={styles.page} className="login-page">
       <MeshGradientBackground />
 
       {/* Gradient orbs */}
@@ -465,9 +465,10 @@ const Login = () => {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
         style={styles.shell}
+        className="login-shell-override"
       >
         {/* ═══════════ LEFT PANEL — Brand & Features ═══════════ */}
-        <div style={styles.leftPanel}>
+        <div style={styles.leftPanel} className="login-left-hide">
           {/* Decorative grid pattern */}
           <div style={styles.gridPattern} />
 
@@ -551,7 +552,7 @@ const Login = () => {
         </div>
 
         {/* ═══════════ RIGHT PANEL — Auth Form ═══════════ */}
-        <div style={styles.rightPanel}>
+        <div style={styles.rightPanel} className="login-right-panel">
           <div style={styles.formCard}>
 
             {/* Header with animated icon */}

@@ -105,14 +105,30 @@ button:hover {
   transform: none !important;
 }
 
+/* Microinteracción de pulsación: el botón "se hunde" al hacer click */
 button:active {
-  transform: translateY(0);
+  transform: scale(0.97);
+}
+/* Los botones de navegación usan el indicador mágico; no deben encogerse */
+.nav-button:active {
+  transform: none !important;
 }
 
 button:disabled {
   opacity: 0.7;
   cursor: not-allowed;
   transform: none;
+}
+
+/* Accesibilidad: anillo de foco visible SOLO en navegación por teclado
+   (no aparece al hacer click con el mouse, gracias a :focus-visible). */
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 input,
@@ -281,6 +297,15 @@ td {
   table {
     font-size: 14px;
   }
+
+  /* Tablas de datos: scroll horizontal controlado en móvil en lugar de
+     desbordar o aplastar las columnas. Patrón estándar y no destructivo. */
+  table {
+    display: block;
+    overflow-x: auto;
+    white-space: nowrap;
+    -webkit-overflow-scrolling: touch;
+  }
 }
 
 @media (max-width: 640px) {
@@ -303,6 +328,18 @@ td {
   h2 {
     font-size: 22px !important;
   }
+}
+
+/* ---------- Grids responsive con breakpoints adecuados ----------
+   Para grids de columnas fijas en inline-styles. El !important sobrescribe
+   el grid-template-columns en línea solo en pantallas pequeñas. */
+@media (max-width: 900px) {
+  .grid-4-resp { grid-template-columns: repeat(2, 1fr) !important; }
+  .grid-3-resp { grid-template-columns: 1fr !important; }
+  .grid-2-resp { grid-template-columns: 1fr !important; }
+}
+@media (max-width: 560px) {
+  .grid-4-resp { grid-template-columns: 1fr !important; }
 }
 
 /* ---------- Animaciones ---------- */
@@ -338,19 +375,57 @@ td {
   50% { box-shadow: 0 0 40px rgba(13, 148, 136, 0.2); }
 }
 
-/* ---------- Login Page Responsive ---------- */
-@media (max-width: 900px) {
-  /* Stack login shell to single column on tablets */
-  .login-shell-override {
-    grid-template-columns: 1fr !important;
-    max-width: 520px !important;
+@keyframes shimmerSweep {
+  0% { background-position: -468px 0; }
+  100% { background-position: 468px 0; }
+}
+
+/* Placeholder con efecto shimmer para imágenes mientras cargan (blur-up) */
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--surface-muted) 25%,
+    var(--surface-soft) 50%,
+    var(--surface-muted) 75%
+  );
+  background-size: 936px 100%;
+  animation: shimmerSweep 1.4s linear infinite;
+}
+
+/* Mejora progresiva: respetar la preferencia de movimiento reducido del sistema */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
-@media (max-width: 768px) {
-  /* Hide left panel on smaller screens */
+/* ---------- Utilidades de animación de entrada (opt-in) ---------- */
+.animate-fade-in { animation: fadeIn 0.3s ease both; }
+.animate-slide-up { animation: slideUp 0.35s ease both; }
+.appearance-panel-enter { animation: slideUp 0.4s ease both; }
+
+/* ---------- Login Page Responsive ---------- */
+@media (max-width: 900px) {
+  /* En una sola columna: apilar el shell y ocultar el panel de marca,
+     dejando solo el formulario limpio. */
+  .login-shell-override {
+    grid-template-columns: 1fr !important;
+    max-width: 460px !important;
+  }
   .login-left-hide {
     display: none !important;
+  }
+}
+
+@media (max-width: 480px) {
+  /* Padding más ajustado del formulario en teléfonos estrechos */
+  .login-right-panel {
+    padding: 28px 20px !important;
   }
 }
 

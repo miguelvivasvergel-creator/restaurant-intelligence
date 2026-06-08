@@ -712,7 +712,7 @@ const Orders = ({ isComponent = false }) => {
       </div>
 
       {/* Metrics Cards */}
-      <div style={styles.metricsGrid}>
+      <div style={styles.metricsGrid} className="grid-4-resp">
         <MetricCard
           label="Pedidos Totales"
           value={generalMetrics.totalOrders}
@@ -736,7 +736,7 @@ const Orders = ({ isComponent = false }) => {
       </div>
 
       {/* Filters */}
-      <div style={styles.filtersBlock}>
+      <div style={styles.filtersBlock} className="grid-2-resp">
         <div style={styles.searchWrapper}>
           <span style={styles.searchIcon}><IconSearch /></span>
           <input
@@ -747,7 +747,7 @@ const Orders = ({ isComponent = false }) => {
           />
         </div>
 
-        <div style={styles.selectsWrapper}>
+        <div style={styles.selectsWrapper} className="grid-3-resp">
           <select
             style={styles.select}
             value={statusFilter}
@@ -1055,7 +1055,7 @@ const Orders = ({ isComponent = false }) => {
                               transition={{ duration: 0.25 }}
                               style={styles.expandedSection}
                             >
-                              <div style={styles.expandedGrid}>
+                              <div style={styles.expandedGrid} className="grid-2-resp">
                                 <div style={styles.block}>
                                   <h4 style={styles.blockTitle}>Composición del Pedido</h4>
 

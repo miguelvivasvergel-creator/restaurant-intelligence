@@ -347,7 +347,7 @@ const Finances = ({ isComponent = false }) => {
       {success && <div style={styles.successBox}>{success}</div>}
 
       {/* Metrics Row */}
-      <div style={styles.statsGrid}>
+      <div style={styles.statsGrid} className="grid-4-resp">
         <MetricCard label="Caja Base" value={formatCOP(financialSummary.openingBase)} helper="Monto inicial del turno" />
         <MetricCard label="Facturación Bruta" value={formatCOP(financialSummary.totalRevenue)} tone="primary" helper={`Órdenes del ${filterDate}`} />
         <MetricCard label="Recaudado Real" value={formatCOP(financialSummary.totalCollected)} tone="success" helper={`Cobrado en caja el ${filterDate}`} />
@@ -375,7 +375,7 @@ const Finances = ({ isComponent = false }) => {
         </div>
       </div>
 
-      <div style={styles.mainGrid}>
+      <div style={styles.mainGrid} className="grid-2-resp">
         {/* Box Turn Management */}
         <SectionCard 
           title="Turno de Caja" 
@@ -535,10 +535,10 @@ const Finances = ({ isComponent = false }) => {
         </div>
       </div>
 
-      <div style={styles.mainGrid}>
+      <div style={styles.mainGrid} className="grid-2-resp">
         {/* Payment Breakdown */}
         <SectionCard title="Recaudos por Métodos de Pago" description="Distribución de transacciones cerradas.">
-          <div style={styles.paymentGrid}>
+          <div style={styles.paymentGrid} className="grid-3-resp">
             {paymentBreakdownRows.map((row) => (
               <div key={row.label} style={styles.paymentCard}>
                 <div style={styles.paymentCardHeader}>
