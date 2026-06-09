@@ -119,6 +119,22 @@ def update_restaurant(
             detail="No se enviaron campos para actualizar"
         )
 
+    # Defensa: logo/galería deben ser ENLACES cortos, no imágenes base64 incrustadas
+    # (evita un crash de Oracle ORA-01461 por exceder el tamaño de columna).
+    for _fld in ("gallery_urls", "logo_url"):
+        _val = update_data.get(_fld)
+        if isinstance(_val, str):
+            if "data:image" in _val or ";base64," in _val:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Las imágenes deben subirse como archivos (se guardan como enlaces), no pegarse como base64. Usa el botón 'Subir imágenes'."
+                )
+            if len(_val) > 1900:
+                raise HTTPException(
+                    status_code=400,
+                    detail="La lista de imágenes es demasiado larga. Usa menos imágenes."
+                )
+
     if "whatsapp_access_token" in update_data:
         token = update_data.pop("whatsapp_access_token")
         if token:

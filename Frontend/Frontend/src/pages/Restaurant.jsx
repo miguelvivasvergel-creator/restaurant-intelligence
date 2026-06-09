@@ -255,6 +255,46 @@ const Restaurant = () => {
     }
   };
 
+  // ── Galería del carrusel ────────────────────────────────────────────────────
+  // Se guardan URLs cortas (subidas a ImgBB), NUNCA base64 incrustado. El filtro
+  // ^https? descarta cualquier data:base64 que hubiera quedado atascado.
+  const parseGallery = (raw) => {
+    if (!raw) return [];
+    const s = String(raw).trim();
+    try {
+      const arr = JSON.parse(s);
+      if (Array.isArray(arr)) return arr.filter(Boolean);
+    } catch { /* no es JSON, probar CSV */ }
+    return s.split(",").map((x) => x.trim()).filter(Boolean);
+  };
+  const galleryList = parseGallery(form.gallery_urls).filter((u) => /^https?:\/\//i.test(u));
+
+  const handleGalleryUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    try {
+      setUploading(true);
+      const urls = [];
+      for (const file of files) {
+        const url = await imageService.uploadImage(file);
+        if (url) urls.push(url);
+      }
+      const next = [...galleryList, ...urls];
+      handleChange("gallery_urls", JSON.stringify(next));
+      toast.success(`${urls.length} imagen(es) subida(s)`);
+    } catch {
+      toast.error("Error al subir imágenes de la galería");
+    } finally {
+      setUploading(false);
+      e.target.value = ""; // permitir volver a elegir el mismo archivo
+    }
+  };
+
+  const removeGalleryImage = (idx) => {
+    const next = galleryList.filter((_, i) => i !== idx);
+    handleChange("gallery_urls", JSON.stringify(next));
+  };
+
   useEffect(() => {
     getRestaurant();
   }, []);
@@ -616,14 +656,39 @@ const Restaurant = () => {
                     </div>
 
                     <div style={styles.fullWidth}>
-                      <label style={styles.label}>Carrusel de Imágenes (URLs separadas por comas)</label>
-                      <textarea
-                        style={styles.textarea}
-                        placeholder="Ej. https://url1.com/img.jpg, https://url2.com/img.jpg"
-                        rows={2}
-                        value={form.gallery_urls}
-                        onChange={(e) => handleChange("gallery_urls", e.target.value)}
-                      />
+                      <label style={styles.label}>Carrusel de Imágenes del Menú</label>
+                      {galleryList.length > 0 && (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
+                          {galleryList.map((url, i) => (
+                            <div key={i} style={{ position: "relative", width: 84, height: 84, borderRadius: 10, overflow: "hidden", border: "1px solid var(--border)" }}>
+                              <img src={url} alt={`Galería ${i + 1}`} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                              <button
+                                type="button"
+                                onClick={() => removeGalleryImage(i)}
+                                title="Quitar"
+                                style={{ position: "absolute", top: 4, right: 4, width: 22, height: 22, borderRadius: "50%", border: "none", background: "rgba(220,38,38,0.92)", color: "#fff", fontWeight: 900, fontSize: 13, cursor: "pointer", lineHeight: 1, display: "flex", alignItems: "center", justifyContent: "center" }}
+                              >
+                                ×
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <label
+                        style={{
+                          display: "inline-flex", alignItems: "center", gap: 8,
+                          padding: "10px 16px", borderRadius: 10, cursor: uploading ? "wait" : "pointer",
+                          background: "var(--primary-soft)", color: "var(--primary-strong)",
+                          border: "1px solid rgba(13,148,136,0.25)", fontWeight: 700, fontSize: 13,
+                          opacity: uploading ? 0.7 : 1, pointerEvents: uploading ? "none" : "auto",
+                        }}
+                      >
+                        <IconUpload /> {uploading ? "Subiendo..." : "Subir imágenes"}
+                        <input type="file" hidden accept="image/*" multiple onChange={handleGalleryUpload} disabled={uploading} />
+                      </label>
+                      <span style={{ display: "block", fontSize: 11, color: "var(--text-muted)", marginTop: 6 }}>
+                        Se suben a la nube y se guardan como enlaces. Aparecen en el carrusel del menú público.
+                      </span>
                     </div>
 
                     <div style={styles.fullWidth}>
