@@ -170,6 +170,41 @@ const getCategoryIcon = (cat) => {
   return CategoryIcons.default;
 };
 
+/**
+ * Placeholder 3D estilo Rappi para productos sin foto: ilustraciones glossy
+ * de los Fluent Emoji de Microsoft (open source, MIT) servidas por CDN.
+ * Se elige según la categoría; si el CDN falla, cae al icono SVG de línea.
+ */
+const FLUENT_CDN = "https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@main/assets";
+const FOOD_3D = [
+  [/pizza|calzon/, "Pizza/3D/pizza_3d.png"],
+  [/hamburguesa|burger/, "Hamburger/3D/hamburger_3d.png"],
+  [/perro|hot ?dog/, "Hot dog/3D/hot_dog_3d.png"],
+  [/taco|mexican/, "Taco/3D/taco_3d.png"],
+  [/sushi/, "Sushi/3D/sushi_3d.png"],
+  [/papas|fritas|snack/, "French fries/3D/french_fries_3d.png"],
+  [/sandwich|s[aá]ndwich/, "Sandwich/3D/sandwich_3d.png"],
+  [/pollo|alitas|broaster/, "Poultry leg/3D/poultry_leg_3d.png"],
+  [/carne|asado|parrilla|res/, "Cut of meat/3D/cut_of_meat_3d.png"],
+  [/pasta|spaguetti|espagueti/, "Spaghetti/3D/spaghetti_3d.png"],
+  [/sopa|caldo|ajiaco/, "Pot of food/3D/pot_of_food_3d.png"],
+  [/arroz/, "Cooked rice/3D/cooked_rice_3d.png"],
+  [/ensalada|entrada|vegetariano/, "Green salad/3D/green_salad_3d.png"],
+  [/helado/, "Soft ice cream/3D/soft_ice_cream_3d.png"],
+  [/postre|dulce|torta|pastel/, "Shortcake/3D/shortcake_3d.png"],
+  [/caf[eé]|capuchino|t[eé]\b/, "Hot beverage/3D/hot_beverage_3d.png"],
+  [/cerveza/, "Beer mug/3D/beer_mug_3d.png"],
+  [/vino/, "Wine glass/3D/wine_glass_3d.png"],
+  [/licor|trago|c[oó]ctel|coctel/, "Tropical drink/3D/tropical_drink_3d.png"],
+  [/bebida|jugo|gaseosa|refresco|limonada/, "Cup with straw/3D/cup_with_straw_3d.png"],
+];
+const get3DFoodImage = (cat) => {
+  const c = (cat || "").toLowerCase();
+  const match = FOOD_3D.find(([re]) => re.test(c));
+  const path = match ? match[1] : "Fork and knife with plate/3D/fork_and_knife_with_plate_3d.png";
+  return `${FLUENT_CDN}/${encodeURI(path)}`;
+};
+
 
 /* ═══════════════════════════════════════════════════════════════════
    SVG ICONS
@@ -248,12 +283,6 @@ const IconBike = ({ size = 20 }) => (
     <circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/><path d="M15 6h-4l-2 5h6l2.5 6.5"/><path d="M5.5 17.5 9 11"/>
   </svg>
 );
-const IconUtensils = ({ size = 20 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M3 2v7a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V2"/><path d="M6 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6a2 2 0 0 0 2 2h3zM18 15v7"/>
-  </svg>
-);
-
 /**
  * MenuImage — imagen con lazy loading + efecto blur-to-sharp y fallback elegante.
  * Mientras carga muestra un shimmer; al cargar, hace fade + desenfoque→nítido.
@@ -262,11 +291,25 @@ const IconUtensils = ({ size = 20 }) => (
 const MenuImage = ({ src, alt, category }) => {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [emoji3dFailed, setEmoji3dFailed] = useState(false);
 
   if (!src || failed) {
+    // Sin foto: ilustración 3D según categoría (estilo Rappi).
+    // Si el CDN no responde, cae al icono de línea de siempre.
     return (
       <div style={styles.productPlaceholder}>
-        {getCategoryIcon(category)}
+        {emoji3dFailed ? (
+          getCategoryIcon(category)
+        ) : (
+          <img
+            src={get3DFoodImage(category)}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onError={() => setEmoji3dFailed(true)}
+            style={styles.placeholder3d}
+          />
+        )}
       </div>
     );
   }
@@ -995,7 +1038,9 @@ const PublicMenu = () => {
                 {cart.map(item => (
                   <div key={item.id} style={styles.cartItem}>
                     <div style={styles.cartItemImg}>
-                      {item.image_url ? <img src={item.image_url} alt={item.name} style={styles.itemImg} /> : <IconUtensils size={18} />}
+                      {item.image_url
+                        ? <img src={item.image_url} alt={item.name} style={styles.itemImg} />
+                        : <img src={get3DFoodImage(item.category)} alt="" style={{ width: 28, height: 28, objectFit: 'contain' }} />}
                     </div>
                     <div style={styles.cartItemText}>
                        <span style={styles.itemName}>{item.name}</span>
@@ -1455,7 +1500,19 @@ const styles = {
   priceFrom: { fontSize: '12px', fontWeight: 600, color: '#94a3b8' },
   productCardSoldOut: { opacity: 0.55, filter: 'grayscale(0.6)', cursor: 'default' },
   productPlaceholder: {
-    fontSize: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%'
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: '100%',
+    width: '100%',
+    background: 'linear-gradient(145deg, #FBF9F6 0%, #F0EDE7 100%)',
+    color: 'var(--primary)',
+  },
+  placeholder3d: {
+    width: '58%',
+    maxWidth: 72,
+    height: 'auto',
+    filter: 'drop-shadow(0 6px 10px rgba(15,23,42,0.18))',
   },
   cardBody: { padding: '2px 14px 2px 2px', flex: 1, display: "flex", flexDirection: "column", minWidth: 0 },
   productTitle: { fontSize: '16px', fontWeight: '800', margin: '0 0 4px 0', color: '#0B132B', letterSpacing: '-0.01em' },
