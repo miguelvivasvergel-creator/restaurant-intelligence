@@ -9,6 +9,7 @@ import { imageService } from "../services/imageService";
 import { toast } from "../store/useToastStore";
 import AppearancePanel from "../components/AppearancePanel";
 import TableQRSection from "../components/ui/TableQRSection";
+import BillingSettings from "../components/ui/BillingSettings";
 
 /* ═══════════════════════════════════════════════════════════════════
    SVG ICONS
@@ -777,6 +778,10 @@ const Restaurant = () => {
                     <strong style={styles.pinCode}>{restaurant.waiter_pin}</strong>
                   </div>
                 </SectionCard>
+              </div>
+
+              <div style={{ marginTop: 24 }}>
+                <BillingSettings restaurant={restaurant} />
               </div>
 
               <div style={{ marginTop: 24 }}>

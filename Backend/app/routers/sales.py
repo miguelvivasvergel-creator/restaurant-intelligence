@@ -134,6 +134,7 @@ def get_sales(
             "user_id": sale.user_id,
             "cash_session_id": sale.cash_session_id,
             "invoice_number": sale.invoice_number,
+            "fiscal_number": getattr(sale, "fiscal_number", None),
 
             "sale_type": sale.sale_type,
             "payment_method": sale.payment_method,

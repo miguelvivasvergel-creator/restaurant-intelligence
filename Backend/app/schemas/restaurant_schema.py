@@ -14,6 +14,13 @@ class RestaurantBase(BaseModel):
     primary_color: Optional[str] = "#FF5733"
     gallery_urls: Optional[str] = None
     theme_config: Optional[str] = None
+    # Datos de facturación (documento equivalente POS). Todo opcional.
+    legal_name: Optional[str] = None
+    nit: Optional[str] = None
+    tax_mode: Optional[str] = "none"           # none | inc8 | iva19
+    tax_regime_label: Optional[str] = None
+    tip_suggestion_pct: Optional[int] = 10
+    invoice_prefix: Optional[str] = "POS"
 
 class RestaurantCreate(RestaurantBase):
     waiter_pin: Optional[str] = "1234"
@@ -34,6 +41,13 @@ class RestaurantUpdate(BaseModel):
     primary_color: Optional[str] = None
     gallery_urls: Optional[str] = None
     theme_config: Optional[str] = None
+    # Datos de facturación
+    legal_name: Optional[str] = None
+    nit: Optional[str] = None
+    tax_mode: Optional[str] = None
+    tax_regime_label: Optional[str] = None
+    tip_suggestion_pct: Optional[int] = None
+    invoice_prefix: Optional[str] = None
 
 
 class RestaurantResponse(RestaurantBase):

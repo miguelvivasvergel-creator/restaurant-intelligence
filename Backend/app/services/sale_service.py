@@ -10,6 +10,7 @@ import string
 logger = logging.getLogger("app.services.sale_service")
 
 from app.models.sale_model import Sale, SaleDetail, CashSession, SalePayment
+from app.models.restaurant_model import Restaurant
 from app.models.product_model import Product
 from app.models.ingredient_model import Ingredient, RecipeItem, IngredientMovement
 from app.models.customer_model import Customer
@@ -33,6 +34,7 @@ from app.services.audit_service import (
     ACTION_CASH_OPENED,
     ACTION_CASH_CLOSED,
 )
+from app.core.fiscal import format_fiscal_number
 
 PAYMENT_METHOD_MAP = {
     "efectivo": "cash", "cash": "cash",
@@ -685,12 +687,34 @@ async def create_sale_service(
             customer_id = new_customer.id
 
 
+    # ── CONSECUTIVO FISCAL (documento equivalente POS — DIAN) ────────────────
+    # Numeración consecutiva por restaurante, tomada bajo FOR UPDATE para que
+    # dos ventas simultáneas jamás repitan número. La contención es nula: la
+    # transacción ya serializa por restaurante con el lock de la caja (M4).
+    # Si la columna aún no existe (BD sin migrar), la venta sigue sin número
+    # fiscal — nunca se bloquea una venta por esto.
+    fiscal_number = None
+    try:
+        _rests = db.query(Restaurant).filter(
+            Restaurant.id == sale_data.restaurant_id
+        ).with_for_update().all()
+        _rest = _rests[0] if _rests else None
+        if _rest is not None:
+            _seq = int(getattr(_rest, "next_fiscal_number", None) or 1)
+            fiscal_number = format_fiscal_number(
+                getattr(_rest, "invoice_prefix", None), _seq
+            )
+            _rest.next_fiscal_number = _seq + 1
+    except Exception as _fiscal_err:
+        logger.warning(f"No se pudo asignar consecutivo fiscal: {_fiscal_err}")
+
     new_sale = Sale(
         restaurant_id=sale_data.restaurant_id,
         user_id=current_user.id if current_user and not hasattr(current_user, "pin_hash") else None,
         cash_session_id=cash_session.id if cash_session else None,
         staff_id=sale_data.staff_id or (current_user.id if current_user and hasattr(current_user, "pin_hash") else None),
         invoice_number=_generate_invoice_number(sale_data.restaurant_id),
+        fiscal_number=fiscal_number,
         sale_type=sale_data.sale_type,
         payment_method=sale_data.payment_method or (sale_data.payments[0].payment_method if sale_data.payments else "pending"),
         status="creada",

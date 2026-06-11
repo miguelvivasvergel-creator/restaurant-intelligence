@@ -48,6 +48,9 @@ class Sale(Base):
     delivery_service_id = Column(Integer, ForeignKey("delivery_services.id"), nullable=True)
 
     invoice_number = Column(String(50), unique=True, nullable=False, index=True)
+    # Consecutivo fiscal DIAN (ej. POS-00001234), asignado al crear la venta.
+    # invoice_number queda como referencia interna del pedido.
+    fiscal_number = Column(String(30), nullable=True)
 
     sale_type = Column(String(20), nullable=False, default="onsite")  # onsite / delivery / pickup
 

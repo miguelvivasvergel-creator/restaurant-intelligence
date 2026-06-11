@@ -178,12 +178,16 @@ const PublicMenu = () => {
   // El pedido llega a cocina con el número de mesa sin pasar por el mesero.
   const [searchParams] = useSearchParams();
   const tableFromQR = (searchParams.get("mesa") || "").trim().slice(0, 20);
+  // QR de la tirilla: /menu/:id?pedido=FACT-XXX abre el seguimiento del pedido
+  const invoiceFromQR = (searchParams.get("pedido") || "").trim().slice(0, 50);
   const [products, setProducts] = useState([]);
   const [restaurant, setRestaurant] = useState(null);
   const [loading, setLoading] = useState(true);
   const [orderLoading, setOrderLoading] = useState(false);
   
-  const [activeInvoice, setActiveInvoice] = useState(() => localStorage.getItem("active_order_invoice"));
+  const [activeInvoice, setActiveInvoice] = useState(
+    () => invoiceFromQR || localStorage.getItem("active_order_invoice")
+  );
   
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("Todos");

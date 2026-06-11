@@ -105,6 +105,49 @@ def run_manual_migrations(engine):
             "table": "RESTAURANTS",
             "column": "PLAN_PERIOD_END",
             "sql": "ALTER TABLE restaurants ADD plan_period_end DATE NULL"
+        },
+        # Facturación (documento equivalente POS — app/core/fiscal.py).
+        # Defaults inofensivos: sin configurar, la tirilla imprime solo el total.
+        {
+            "table": "RESTAURANTS",
+            "column": "LEGAL_NAME",
+            "sql": "ALTER TABLE restaurants ADD legal_name VARCHAR2(255) NULL"
+        },
+        {
+            "table": "RESTAURANTS",
+            "column": "NIT",
+            "sql": "ALTER TABLE restaurants ADD nit VARCHAR2(50) NULL"
+        },
+        {
+            "table": "RESTAURANTS",
+            "column": "TAX_MODE",
+            "sql": "ALTER TABLE restaurants ADD tax_mode VARCHAR2(10) DEFAULT 'none'"
+        },
+        {
+            "table": "RESTAURANTS",
+            "column": "TAX_REGIME_LABEL",
+            "sql": "ALTER TABLE restaurants ADD tax_regime_label VARCHAR2(255) NULL"
+        },
+        {
+            "table": "RESTAURANTS",
+            "column": "TIP_SUGGESTION_PCT",
+            "sql": "ALTER TABLE restaurants ADD tip_suggestion_pct NUMBER(3) DEFAULT 10"
+        },
+        {
+            "table": "RESTAURANTS",
+            "column": "INVOICE_PREFIX",
+            "sql": "ALTER TABLE restaurants ADD invoice_prefix VARCHAR2(10) DEFAULT 'POS'"
+        },
+        {
+            "table": "RESTAURANTS",
+            "column": "NEXT_FISCAL_NUMBER",
+            "sql": "ALTER TABLE restaurants ADD next_fiscal_number NUMBER DEFAULT 1"
+        },
+        # Número fiscal consecutivo asignado a cada venta (DIAN)
+        {
+            "table": "SALES",
+            "column": "FISCAL_NUMBER",
+            "sql": "ALTER TABLE sales ADD fiscal_number VARCHAR2(30) NULL"
         }
     ]
 

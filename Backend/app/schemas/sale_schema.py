@@ -10,6 +10,14 @@ from decimal import Decimal
 class RestaurantBasicResponse(BaseModel):
     name: str
     logo_url: Optional[str] = None
+    address: Optional[str] = None
+    phone: Optional[str] = None
+    # Datos de facturación para la tirilla impresa
+    legal_name: Optional[str] = None
+    nit: Optional[str] = None
+    tax_mode: Optional[str] = None
+    tax_regime_label: Optional[str] = None
+    tip_suggestion_pct: Optional[int] = None
 
     class Config:
         from_attributes = True
@@ -144,6 +152,7 @@ class SaleResponse(BaseModel):
     staff_id: Optional[int] = None
 
     invoice_number: str
+    fiscal_number: Optional[str] = None
     sale_type: str
     payment_method: str
     status: str

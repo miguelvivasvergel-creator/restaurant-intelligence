@@ -1,5 +1,8 @@
 import React from "react";
 import { IconPizza } from "./ui/Icons";
+import { printFactura } from "../utils/printFactura";
+import { restaurantService } from "../services/restaurantService";
+import { toast } from "../store/useToastStore";
 
 const formatCurrency = (val) => {
   return new Intl.NumberFormat('es-CO', {
@@ -20,8 +23,19 @@ const ReceiptTicket = ({ sale, onClose }) => {
   const paymentStatus =
     totalPaid === 0 ? "Pendiente" : balance > 0 ? "Parcial" : "Pagado";
 
-  const handlePrint = () => {
-    window.print();
+  // Imprime la tirilla térmica (80mm, B/N) con los datos de facturación del
+  // restaurante. El modal en pantalla se mantiene; esto solo cambia el papel.
+  const handlePrint = async () => {
+    let restaurant = sale.restaurant || {};
+    try {
+      const full = await restaurantService.getFirst();
+      if (full) restaurant = full;
+    } catch {
+      /* sin permiso o sin datos: se imprime con lo que haya en la venta */
+    }
+    if (!printFactura(sale, restaurant)) {
+      toast.error("El navegador bloqueó la ventana de impresión");
+    }
   };
 
   return (
@@ -69,9 +83,16 @@ const ReceiptTicket = ({ sale, onClose }) => {
 
           <div style={styles.infoGrid}>
             <div style={styles.infoRow}>
-              <span style={styles.label}>Factura</span>
-              <strong style={styles.value}>{sale.invoice_number}</strong>
+              <span style={styles.label}>Recibo</span>
+              <strong style={styles.value}>{sale.fiscal_number || sale.invoice_number}</strong>
             </div>
+
+            {sale.fiscal_number && (
+              <div style={styles.infoRow}>
+                <span style={styles.label}>Pedido</span>
+                <strong style={styles.value}>{sale.invoice_number}</strong>
+              </div>
+            )}
 
             <div style={styles.infoRow}>
               <span style={styles.label}>Fecha</span>

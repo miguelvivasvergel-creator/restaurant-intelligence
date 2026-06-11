@@ -33,6 +33,17 @@ class Restaurant(Base):
     plan_status = Column(String(20), nullable=True, default="active")
     trial_ends_at = Column(DateTime, nullable=True)
     plan_period_end = Column(DateTime, nullable=True)
+
+    # Datos de facturación (documento equivalente POS — ver app/core/fiscal.py).
+    # Todo opcional: sin configurar, la tirilla imprime solo el total.
+    legal_name = Column(String(255), nullable=True)        # razón social
+    nit = Column(String(50), nullable=True)
+    tax_mode = Column(String(10), nullable=True, default="none")   # none | inc8 | iva19
+    tax_regime_label = Column(String(255), nullable=True)  # leyenda: "No responsable de IVA"
+    tip_suggestion_pct = Column(Integer, nullable=True, default=10)  # 0 = no sugerir
+    invoice_prefix = Column(String(10), nullable=True, default="POS")
+    # Consecutivo fiscal por restaurante (se incrementa bajo FOR UPDATE)
+    next_fiscal_number = Column(Integer, nullable=True, default=1)
     
     @property
     def has_whatsapp_token(self) -> bool:
