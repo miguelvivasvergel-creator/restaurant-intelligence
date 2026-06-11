@@ -22,5 +22,15 @@ export const productsService = {
   /** Lista productos públicos por restaurante (sin auth) */
   getAllPublic: (restaurantId) =>
     publicApi.get(`/products/public/${restaurantId}`).then((r) => r.data),
+
+  /**
+   * Sabores de una pizza resueltos a sus productos reales: id, foto, descripción,
+   * stock y disponibilidad. Lo consume el constructor de pizzas (menú público /
+   * WaiterPortal) para mostrar todos los sabores con foto y agotar los sin stock.
+   */
+  getPizzaOptionsPublic: (restaurantId, productId) =>
+    publicApi
+      .get(`/products/public/${restaurantId}/pizza-options/${productId}`)
+      .then((r) => r.data),
 };
 

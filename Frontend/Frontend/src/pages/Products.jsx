@@ -31,6 +31,42 @@ const formatCurrency = (val) => {
   }).format(val || 0);
 };
 
+/**
+ * Blinda la config de pizza: rellena `product_ids` (alineado con `flavors`)
+ * resolviendo cada nombre de sabor contra los productos 'Sabores Pizza'.
+ * Respeta los ids ya guardados; tolera el prefijo "Sabor ". Al guardar, cualquier
+ * pizza (incluso las viejas que solo tenían nombres) queda enlazada por id, de
+ * modo que renombrar un sabor luego no rompe el inventario.
+ */
+function backfillFlavorProductIds(configStr, flavorProducts) {
+  if (!configStr) return configStr;
+  let cfg;
+  try { cfg = JSON.parse(configStr); } catch { return configStr; }
+  if (!cfg || !Array.isArray(cfg.flavor_groups)) return configStr;
+
+  const norm = (s) => (typeof s === "string" ? s.trim().toLowerCase() : "");
+  const strip = (s) => norm(s).replace(/^sabor(es)?\s+/, "");
+  const byName = {};
+  (flavorProducts || []).forEach((p) => {
+    const k = norm(p.name);
+    if (k && byName[k] === undefined) byName[k] = p.id;
+    const sk = strip(p.name);
+    if (sk && byName[sk] === undefined) byName[sk] = p.id;
+  });
+
+  cfg.flavor_groups = cfg.flavor_groups.map((g) => {
+    const flavors = g.flavors || [];
+    const existing = g.product_ids || [];
+    const product_ids = flavors.map((fn, i) => {
+      if (existing[i] !== undefined && existing[i] !== null) return existing[i];
+      const hit = byName[norm(fn)];
+      return hit !== undefined ? hit : (byName[strip(fn)] ?? null);
+    });
+    return { ...g, product_ids };
+  });
+  return JSON.stringify(cfg);
+}
+
 /* ═══════════════════════════════════════════════════════════════════
    PIZZA CONFIGURATOR TAB — Configurador Visual sin JSON manual
    ═══════════════════════════════════════════════════════════════════ */
@@ -39,7 +75,9 @@ function PizzaConfiguratorTab({ value, onChange, onSave, saving, availableFlavor
     type: "pizza_builder",
     slice_count: 8,
     free_flavors_count: 2,
-    max_flavors: 2,
+    // 0 = sin límite. Debe ser > "sabores gratis" para que el cobro por sabor
+    // extra sea alcanzable (si no, jamás se llega al sabor que se cobraría).
+    max_flavors: 0,
     extra_flavor_price: 5000,
     // Reglas de mezcla 100% configurables: "si hay >= min_count sabores del
     // grupo X, cóbralo como el grupo Y". El nivel base siempre es el más caro.
@@ -60,9 +98,6 @@ function PizzaConfiguratorTab({ value, onChange, onSave, saving, availableFlavor
   });
   const [newFlavors, setNewFlavors] = useState({});
   const [showRaw, setShowRaw] = useState(false);
-
-  // Re-sincronizar cuando el usuario cambia a otro producto en edición
-  const prevValueRef = { current: value };
 
   // Sync cuando value cambia desde fuera (editar otro producto)
   useEffect(() => {
@@ -90,13 +125,17 @@ function PizzaConfiguratorTab({ value, onChange, onSave, saving, availableFlavor
   };
 
   const addFlavor = (gi) => {
-    const name = (newFlavors[gi] || "").trim();
-    if (!name) return;
+    // El dropdown entrega el id del producto-sabor; guardamos nombre + product_id
+    // alineados (a prueba de balas: el enlace de inventario sobrevive a renombres).
+    const sel = availableFlavors.find(f => String(f.id) === String(newFlavors[gi]));
+    if (!sel) return;
     const groups = cfg.flavor_groups.map((g, i) => {
       if (i !== gi) return g;
-      const existing = g.flavors || [];
-      if (existing.includes(name)) return g;
-      return { ...g, flavors: [...existing, name] };
+      const flavors = g.flavors || [];
+      if (flavors.includes(sel.name)) return g;
+      const productIds = (g.product_ids || []).slice();
+      while (productIds.length < flavors.length) productIds.push(null); // alinear
+      return { ...g, flavors: [...flavors, sel.name], product_ids: [...productIds, sel.id] };
     });
     commit({ ...cfg, flavor_groups: groups });
     setNewFlavors(prev => ({ ...prev, [gi]: "" }));
@@ -105,7 +144,11 @@ function PizzaConfiguratorTab({ value, onChange, onSave, saving, availableFlavor
   const removeFlavor = (gi, fi) => {
     const groups = cfg.flavor_groups.map((g, i) => {
       if (i !== gi) return g;
-      return { ...g, flavors: g.flavors.filter((_, idx) => idx !== fi) };
+      return {
+        ...g,
+        flavors: g.flavors.filter((_, idx) => idx !== fi),
+        product_ids: (g.product_ids || []).filter((_, idx) => idx !== fi),
+      };
     });
     commit({ ...cfg, flavor_groups: groups });
   };
@@ -199,6 +242,13 @@ function PizzaConfiguratorTab({ value, onChange, onSave, saving, availableFlavor
             </div>
           </div>
 
+          {/* Aviso: cobro por sabor extra inalcanzable (máximo <= gratis) */}
+          {cfg.extra_flavor_price > 0 && cfg.max_flavors > 0 && cfg.max_flavors <= cfg.free_flavors_count && (
+            <div style={{ padding: "10px 14px", background: "rgba(217,119,6,0.08)", border: "1px solid rgba(217,119,6,0.3)", borderRadius: 10, fontSize: 12.5, color: "#B45309", lineHeight: 1.5 }}>
+              ⚠️ El <strong>precio por sabor extra</strong> nunca se cobrará: el <strong>máximo de sabores ({cfg.max_flavors})</strong> no supera los <strong>sabores gratis ({cfg.free_flavors_count})</strong>. Sube el máximo (o ponlo en 0 = sin límite) para que el cliente pueda agregar un sabor de pago.
+            </div>
+          )}
+
           {/* Grupos de sabores */}
           <div>
             <p style={{ ...pStyle, marginBottom: 10 }}>Grupos de Sabores</p>
@@ -247,7 +297,7 @@ function PizzaConfiguratorTab({ value, onChange, onSave, saving, availableFlavor
                     >
                       <option value="">-- Seleccionar sabor registrado --</option>
                       {availableFlavors.map(f => (
-                        <option key={f} value={f}>{f}</option>
+                        <option key={f.id} value={f.id}>{f.name}</option>
                       ))}
                     </select>
                     <button type="button" onClick={() => addFlavor(gi)}
@@ -526,7 +576,12 @@ const Products = () => {
       cost_price: Number(form.cost_price || 0),
       category: form.category.trim() || null,
       image_url: form.image_url || null,
-      modifiers_config: form.modifiers_config.trim() || null,
+      modifiers_config: form.modifiers_config.trim()
+        ? backfillFlavorProductIds(
+            form.modifiers_config.trim(),
+            products.filter(p => p.category === "Sabores Pizza")
+          )
+        : null,
       scale_factor: Number(form.scale_factor || 1.0),
     };
 
@@ -973,7 +1028,7 @@ const Products = () => {
                 onChange={(v) => handleChange("modifiers_config", v)}
                 onSave={handleSubmit}
                 saving={saving}
-                availableFlavors={products.filter(p => p.category === "Sabores Pizza").map(p => p.name)}
+                availableFlavors={products.filter(p => p.category === "Sabores Pizza").map(p => ({ id: p.id, name: p.name }))}
               />
             )}
           </motion.div>

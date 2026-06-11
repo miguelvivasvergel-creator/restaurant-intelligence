@@ -16,6 +16,8 @@ from app.services.product_service import (
     update_product_service,
     delete_product_service
 )
+from app.services.pricing_engine import _load_json
+from app.services.pizza_options import resolve_pizza_options
 
 router = APIRouter(prefix="/products", tags=["Products"])
 
@@ -415,3 +417,64 @@ def get_products_public(
         _enrich_product_response(db, p, has_recipe=p.id in recipe_ids, stock_disponible=stock_map.get(p.id, 0))
         for p in products
     ]
+
+
+@router.get("/public/{restaurant_id}/pizza-options/{product_id}")
+def get_pizza_options_public(
+    restaurant_id: int,
+    product_id: int,
+    db: Session = Depends(get_db)
+):
+    """
+    Fase 1 — Soporte de inventario para el constructor de pizzas.
+
+    Para un producto configurable de pizza, devuelve sus grupos de sabores con
+    cada sabor RESUELTO a su producto real ('Sabores Pizza'): id, foto,
+    descripción, stock disponible y si está disponible para pedir.
+
+    Habilita el flujo "estilo Rappi": ver todos los sabores con foto y agotar los
+    que no tengan stock. El `product_id` que devuelve es el que el frontend manda
+    luego en `slice_assignments` para el descuento de inventario por porción.
+    """
+    product = db.query(Product).filter(
+        Product.id == product_id,
+        Product.restaurant_id == restaurant_id,
+        Product.active == True
+    ).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Producto no encontrado")
+
+    config = _load_json(product.modifiers_config)
+    if not config or not config.get("flavor_groups"):
+        raise HTTPException(
+            status_code=400,
+            detail="El producto no es una pizza configurable"
+        )
+
+    # Catálogo de sabores del restaurante (productos 'Sabores Pizza').
+    flavor_products = db.query(Product).filter(
+        Product.restaurant_id == restaurant_id,
+        Product.category == "Sabores Pizza",
+        Product.active == True
+    ).all()
+    catalog = [{
+        "id": p.id,
+        "name": p.name,
+        "price": float(p.price),
+        "image_url": p.image_url,
+        "description": p.description,
+    } for p in flavor_products]
+
+    flavor_ids = [p.id for p in flavor_products]
+    recipe_ids = _product_ids_with_recipe(db, flavor_ids)
+    stock_map = _stock_disponible_batch(db, flavor_ids)
+
+    product_view = {
+        "id": product.id,
+        "name": product.name,
+        "price": float(product.price),
+        "image_url": product.image_url,
+        "description": product.description,
+    }
+
+    return resolve_pizza_options(product_view, config, catalog, recipe_ids, stock_map)

@@ -4,9 +4,9 @@ import { motion, AnimatePresence } from "framer-motion";
 import { productsService } from "../services/productsService";
 import { salesService } from "../services/salesService";
 import { restaurantService } from "../services/restaurantService";
-import { staffService } from "../services/staffService";
 import { toast } from "../store/useToastStore";
 import GlobalOrderAlert from "../components/GlobalOrderAlert";
+import PizzaBuilderModal from "../components/ui/PizzaBuilderModal";
 import { IconPizza, IconBurger, IconDrink, IconDish, IconUserOutline, IconClock, IconCash, IconCreditCard, IconSmartphone } from "../components/ui/Icons";
 
 /**
@@ -67,6 +67,8 @@ const WaiterPortal = () => {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // Constructor de pizzas (sabores / mitad y mitad / personalizada)
+  const [pizzaBuilderProduct, setPizzaBuilderProduct] = useState(null);
 
   const [orderInfo, setOrderInfo] = useState({
     table_number: "",
@@ -81,7 +83,9 @@ const WaiterPortal = () => {
         const data = await restaurantService.getByIdPublic(restaurantId);
         setRestaurant(data);
         const prodData = await productsService.getAllPublic(restaurantId);
-        setProducts(prodData);
+        // Los sabores de pizza no son productos vendibles por sí solos:
+        // solo se eligen dentro del constructor de pizzas.
+        setProducts(prodData.filter(p => p.category !== "Sabores Pizza"));
       } catch (err) {
         toast.error("Restaurante no encontrado");
       } finally {
@@ -118,6 +122,12 @@ const WaiterPortal = () => {
   }, [products, search, selectedCategory]);
 
   const addToCart = (product) => {
+    // Productos configurables (pizza con sabores, mitad y mitad, etc.):
+    // abrir el constructor en lugar de agregar directamente.
+    if (product.modifiers_config) {
+      setPizzaBuilderProduct(product);
+      return;
+    }
     setCart(prev => {
       const existing = prev.find(item => item.id === product.id);
       if (existing) {
@@ -126,6 +136,22 @@ const WaiterPortal = () => {
       return [...prev, { ...product, quantity: 1 }];
     });
     toast.success(`${product.name} agregado`);
+  };
+
+  const addPizzaToCart = ({ product, finalPrice, optionsSummary, selectedOptions }) => {
+    const cartItem = {
+      ...product,
+      price: finalPrice,
+      quantity: 1,
+      _optionsSummary: optionsSummary,
+      _selectedOptions: selectedOptions,    // para descuento de inventario en el backend
+      _customUnitPrice: finalPrice,         // precio final calculado por el modal
+      // Clave única por configuración: la misma pizza con sabores distintos se apila aparte
+      id: `${product.id}_${Date.now()}`,
+      _originalProductId: product.id,       // product_id real para la API
+    };
+    setCart(prev => [...prev, cartItem]);
+    toast.success(`${product.name} agregada`);
   };
 
   const handleSendOrder = async () => {
@@ -154,9 +180,11 @@ const WaiterPortal = () => {
         customer_name: orderInfo.customer_name || `Mesa ${orderInfo.table_number}`,
         notes: orderInfo.notes,
         items: cart.map(item => ({
-          product_id: item.id,
+          product_id: item._originalProductId || item.id,
           quantity: item.quantity,
-          unit_price: item.price
+          selected_options: item._selectedOptions || null,
+          options_summary: item._optionsSummary || null,
+          custom_unit_price: item._customUnitPrice || null,
         })),
         payments: orderInfo.payment_method !== "pending" ? [
           { payment_method: orderInfo.payment_method, amount: total }
@@ -183,6 +211,7 @@ const WaiterPortal = () => {
 
   return (
     <div style={styles.app}>
+      <div style={styles.container}>
       <div style={styles.header}>
         <div style={styles.headerTop}>
            <h1 style={styles.brandTitle}>{restaurant?.name}</h1>
@@ -234,10 +263,14 @@ const WaiterPortal = () => {
             </div>
             <div style={styles.cardBody}>
               <h3 style={styles.pName}>{p.name}</h3>
-              <strong style={styles.pPrice}>{formatCurrency(p.price)}</strong>
+              <strong style={styles.pPrice}>
+                {p.modifiers_config && <span style={styles.priceFrom}>desde </span>}
+                {formatCurrency(p.price)}
+              </strong>
             </div>
           </motion.div>
         ))}
+      </div>
       </div>
 
       {cart.length > 0 && (
@@ -278,6 +311,9 @@ const WaiterPortal = () => {
                   <div key={item.id} style={styles.cartItem}>
                     <div>
                       <div style={styles.itemNameText}>{item.name}</div>
+                      {item._optionsSummary && (
+                        <small style={styles.itemOptionsText}>{item._optionsSummary}</small>
+                      )}
                       <small style={styles.itemPriceText}>{formatCurrency(item.price)}</small>
                     </div>
                     <div style={styles.qtyBox}>
@@ -405,6 +441,14 @@ const WaiterPortal = () => {
         )}
       </AnimatePresence>
  
+       {/* Constructor de pizzas (sabores / mitad y mitad / personalizada) */}
+       <PizzaBuilderModal
+         product={pizzaBuilderProduct}
+         isOpen={!!pizzaBuilderProduct}
+         onClose={() => setPizzaBuilderProduct(null)}
+         onAddToCart={addPizzaToCart}
+       />
+
        <GlobalOrderAlert restaurantId={parseInt(restaurantId)} />
     </div>
   );
@@ -413,6 +457,7 @@ const WaiterPortal = () => {
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const styles = {
   app: { minHeight: "100vh", background: "var(--bg)", color: "var(--text)", padding: "16px", paddingBottom: "100px" },
+  container: { width: "100%", maxWidth: 720, margin: "0 auto" },
   fullCenter: { display: "flex", height: "100vh", alignItems: "center", justifyContent: "center", color: "var(--text-muted)" },
   loginContainer: { height: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg)", padding: 20 },
   loginCard: { background: "var(--surface)", padding: 32, borderRadius: 30, width: "100%", maxWidth: 360, textAlign: "center", border: "1px solid var(--border)", boxShadow: "var(--shadow-lg)" },
@@ -440,16 +485,20 @@ const styles = {
   
   grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 14 },
   card: { background: "var(--surface)", borderRadius: 20, overflow: "hidden", border: "1px solid var(--border)", cursor: "pointer" },
-  cardImg: { height: 100, background: "var(--surface-muted)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 32, borderBottom: "1px solid var(--border)" },
+  cardImg: { height: 100, background: "var(--surface-muted)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 32, borderBottom: "1px solid var(--border)", position: "relative" },
+  priceFrom: { fontSize: 11, fontWeight: 600, color: "var(--text-muted)" },
   img: { width: "100%", height: "100%", objectFit: "cover" },
   cardBody: { padding: 12 },
   pName: { fontSize: 14, margin: "0 0 6px 0", fontWeight: "700", color: "var(--text)" },
   pPrice: { color: "var(--success)", fontSize: 13, fontWeight: "800" },
   
-  fab: { 
-    position: "fixed", 
-    bottom: 24, left: 16, right: 16, 
-    background: "linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%)", 
+  fab: {
+    position: "fixed",
+    bottom: 24, left: 16, right: 16,
+    margin: "0 auto",
+    width: "calc(100% - 32px)",
+    maxWidth: 688,
+    background: "linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%)",
     color: "#fff", 
     border: "none", 
     padding: "16px 20px", 
@@ -478,8 +527,8 @@ const styles = {
     fontSize: 12,
   },
   
-  overlay: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.75)", backdropFilter: "blur(6px)", zIndex: 1000 },
-  drawer: { position: "fixed", bottom: 0, left: 0, right: 0, background: "var(--surface)", borderTopLeftRadius: 28, borderTopRightRadius: 28, border: "1px solid var(--border)", padding: 24, maxHeight: "80vh", display: "flex", flexDirection: "column", boxShadow: "0 -15px 40px rgba(0,0,0,0.4)" },
+  overlay: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.75)", backdropFilter: "blur(6px)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 },
+  drawer: { position: "fixed", bottom: 0, left: 0, right: 0, margin: "0 auto", width: "100%", maxWidth: 720, background: "var(--surface)", borderTopLeftRadius: 28, borderTopRightRadius: 28, border: "1px solid var(--border)", padding: 24, maxHeight: "80vh", display: "flex", flexDirection: "column", boxShadow: "0 -15px 40px rgba(0,0,0,0.4)" },
   drawerHandle: { width: 36, height: 4, background: "var(--border-strong)", borderRadius: 10, margin: "0 auto 16px" },
   drawerHeader: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 },
   drawerTitle: { fontSize: 18, fontWeight: "800", margin: 0, color: "var(--text)" },
@@ -487,6 +536,7 @@ const styles = {
   drawerScroll: { flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 10, paddingBottom: 16 },
   cartItem: { display: "flex", justifyContent: "space-between", alignItems: "center", background: "var(--bg-soft)", border: "1px solid var(--border)", padding: 12, borderRadius: 16 },
   itemNameText: { fontWeight: "700", fontSize: 14, color: "var(--text)" },
+  itemOptionsText: { fontSize: 11, color: "var(--text-muted)", marginTop: 2, display: "block", lineHeight: 1.3 },
   itemPriceText: { fontSize: 12, color: "var(--text-muted)", marginTop: 2, display: "block" },
   qtyBox: { display: "flex", gap: 10, alignItems: "center", background: "var(--surface-muted)", padding: "4px 10px", borderRadius: 10, border: "1px solid var(--border)" },
   qtyBtn: { background: "none", border: "none", color: "var(--text)", fontSize: 16, fontWeight: "800", cursor: "pointer", padding: "0 4px" },
