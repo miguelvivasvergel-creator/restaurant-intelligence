@@ -266,6 +266,18 @@ const PublicMenu = () => {
   // Detalle de producto (bottom sheet estilo Uber Eats)
   const [detailProduct, setDetailProduct] = useState(null);
   const [detailQty, setDetailQty] = useState(1);
+
+  // Responsive: móvil = lista 1 columna + barra flotante (como hasta ahora);
+  // tablet (≥768) = grid de 2 columnas; desktop (≥1024) = además carrito
+  // lateral fijo y modales centrados (patrón Uber Eats web).
+  const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const isTablet = viewportWidth >= 768;
+  const isDesktop = viewportWidth >= 1024;
   
   const [successOrder, setSuccessOrder] = useState(null);
   
@@ -584,10 +596,20 @@ const PublicMenu = () => {
     );
   }
 
+  // Overrides de escritorio (los modales pasan de sheet inferior a centrado)
+  const backdropStyle = {
+    ...styles.modalBackdrop,
+    alignItems: isDesktop ? "center" : "flex-end",
+    padding: isDesktop ? "0 20px" : 0,
+  };
+  const sheetDesktop = isDesktop
+    ? { borderRadius: 24, maxWidth: 520, margin: "0 auto", borderBottom: "1px solid var(--border)", height: "auto", maxHeight: "88vh" }
+    : {};
+
   return (
     <div style={{ ...styles.page, ...pageThemeStyles }}>
       {/* Hero header */}
-      <header style={styles.hero}>
+      <header style={{ ...styles.hero, ...(isDesktop ? { height: 250 } : {}) }}>
         <AnimatePresence mode="wait">
           <motion.div
             key={currentImageIdx}
@@ -602,7 +624,7 @@ const PublicMenu = () => {
           />
         </AnimatePresence>
         <div style={styles.heroOverlay} />
-        <div style={{...styles.heroContent, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end'}}>
+        <div style={{...styles.heroContent, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', ...(isDesktop ? { maxWidth: 1160, margin: '0 auto' } : {})}}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
             {restaurant?.logo_url && (
               <img src={restaurant.logo_url} alt="" style={styles.heroLogo} />
@@ -644,8 +666,16 @@ const PublicMenu = () => {
         </div>
       </header>
 
-      {/* Main Container */}
-      <div style={styles.mainContainer}>
+      {/* Main Container — en desktop el contenido vive en la columna izquierda
+          de un lienzo centrado de 1200px; el carrito ocupa los 320px fijos
+          de la derecha (ver cartSidebar más abajo). */}
+      <div style={{
+        ...styles.mainContainer,
+        ...(isDesktop ? {
+          paddingLeft: "max(40px, calc((100vw - 1200px) / 2))",
+          paddingRight: "max(400px, calc((100vw - 1200px) / 2 + 360px))",
+        } : {}),
+      }}>
         {/* Closed Banner */}
         {restaurant && !restaurant.is_open && !activeInvoice && (
           <div style={styles.closedBanner}>
@@ -706,7 +736,7 @@ const PublicMenu = () => {
         )}
 
         {/* Products list */}
-        <main style={styles.main}>
+        <main style={{ ...styles.main, ...(isTablet ? { maxWidth: "none" } : {}) }}>
           {activeInvoice ? (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '40vh', textAlign: 'center', padding: '20px 0' }}>
               <h2 style={{ fontSize: 24, fontWeight: '800', color: 'var(--text)', marginBottom: 12 }}>Tienes un pedido en curso</h2>
@@ -735,7 +765,10 @@ const PublicMenu = () => {
                   transition: { staggerChildren: 0.05 }
                 }
               }}
-              style={styles.productGrid}
+              style={{
+                ...styles.productGrid,
+                ...(isTablet ? { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 } : {}),
+              }}
             >
               {filteredProducts.map(product => {
                 // "Agotado": el plato tiene receta pero no hay stock disponible
@@ -784,9 +817,55 @@ const PublicMenu = () => {
         </main>
       </div>
 
-      {/* Floating cart bar */}
+      {/* Carrito lateral fijo (solo escritorio) */}
+      {isDesktop && !activeInvoice && !loading && (
+        <aside style={styles.cartSidebar}>
+          <h3 style={styles.sidebarTitle}>Tu pedido</h3>
+          {cart.length === 0 ? (
+            <p style={styles.sidebarEmpty}>
+              Aún no has agregado nada.<br />Toca un producto para empezar.
+            </p>
+          ) : (
+            <>
+              <div style={styles.sidebarItems}>
+                {cart.map(item => (
+                  <div key={item.id} style={styles.cartItem}>
+                    <div style={styles.cartItemText}>
+                      <span style={styles.itemName}>{item.name}</span>
+                      {item._optionsSummary && (
+                        <span style={{ fontSize: "11px", color: "#94a3b8", fontWeight: 500, lineHeight: 1.3 }}>{item._optionsSummary}</span>
+                      )}
+                      <span style={styles.itemPrice}>{formatCurrency(item.price)}</span>
+                    </div>
+                    <div style={styles.qtyControl}>
+                      <button style={styles.qtyBtn} aria-label="Quitar uno" onClick={() => updateQuantity(item.id, -1)}>−</button>
+                      <span style={styles.qtyVal}>{item.quantity}</span>
+                      <button style={styles.qtyBtn} aria-label="Agregar uno" onClick={() => updateQuantity(item.id, 1)}>+</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div style={styles.subtotalRow}>
+                <span>Total</span>
+                <strong style={styles.totalValue}>{formatCurrency(total)}</strong>
+              </div>
+              <motion.button
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.99 }}
+                style={styles.primaryActionBtn}
+                onClick={() => setIsCheckoutOpen(true)}
+                disabled={!restaurant?.is_open}
+              >
+                {restaurant?.is_open ? "Continuar" : "Restaurante cerrado"}
+              </motion.button>
+            </>
+          )}
+        </aside>
+      )}
+
+      {/* Floating cart bar (solo móvil/tablet) */}
       <AnimatePresence>
-        {restaurant?.is_open && cart.length > 0 && !isCartOpen && !isCheckoutOpen && !activeInvoice && (
+        {!isDesktop && restaurant?.is_open && cart.length > 0 && !isCartOpen && !isCheckoutOpen && !activeInvoice && (
           <div style={styles.cartBarWrapper}>
             <motion.button 
               initial={{ y: 80, opacity: 0 }}
@@ -808,13 +887,13 @@ const PublicMenu = () => {
       {/* Cart bottom drawer */}
       <AnimatePresence>
         {isCartOpen && (
-          <div style={styles.modalBackdrop} onClick={() => setIsCartOpen(false)}>
-            <motion.div 
+          <div style={backdropStyle} onClick={() => setIsCartOpen(false)}>
+            <motion.div
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              style={styles.bottomSheet} 
+              style={{ ...styles.bottomSheet, ...sheetDesktop }}
               onClick={e => e.stopPropagation()}
             >
               <div style={styles.sheetHandle} />
@@ -869,13 +948,13 @@ const PublicMenu = () => {
       {/* Checkout Modal Sheet */}
       <AnimatePresence>
         {isCheckoutOpen && (
-          <div style={styles.modalBackdrop} onClick={() => setIsCheckoutOpen(false)}>
+          <div style={backdropStyle} onClick={() => setIsCheckoutOpen(false)}>
             <motion.div 
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              style={styles.fullSheet} 
+              style={{ ...styles.fullSheet, ...(isDesktop ? { ...sheetDesktop, maxWidth: 560 } : {}) }}
               onClick={e => e.stopPropagation()}
             >
               <div style={styles.sheetHandle} />
@@ -995,16 +1074,16 @@ const PublicMenu = () => {
         )}
       </AnimatePresence>
 
-      {/* Detalle de producto (bottom sheet) */}
+      {/* Detalle de producto (bottom sheet en móvil, modal centrado en PC) */}
       <AnimatePresence>
         {detailProduct && (
-          <div style={styles.modalBackdrop} onClick={() => setDetailProduct(null)}>
+          <div style={backdropStyle} onClick={() => setDetailProduct(null)}>
             <motion.div
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
+              initial={isDesktop ? { opacity: 0, scale: 0.96 } : { y: "100%" }}
+              animate={isDesktop ? { opacity: 1, scale: 1 } : { y: 0 }}
+              exit={isDesktop ? { opacity: 0, scale: 0.96 } : { y: "100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              style={styles.bottomSheet}
+              style={{ ...styles.bottomSheet, ...(isDesktop ? { ...sheetDesktop, maxWidth: 480 } : {}) }}
               onClick={e => e.stopPropagation()}
             >
               <div style={styles.sheetHandle} />
@@ -1301,6 +1380,47 @@ const styles = {
   detailTitle: { margin: '0 0 8px 0', fontSize: 22, fontWeight: 800, color: 'var(--text)', letterSpacing: '-0.01em' },
   detailDescription: { margin: '0 0 20px 0', fontSize: 14, color: 'var(--text-muted)', lineHeight: 1.6, overflowY: 'auto' },
   detailFooterRow: { display: 'flex', alignItems: 'center', gap: 12 },
+
+  // Carrito lateral fijo (escritorio): vive en los 320px derechos del lienzo
+  // centrado de 1200px que deja libre el paddingRight del mainContainer.
+  cartSidebar: {
+    position: 'fixed',
+    top: 100,
+    right: 'max(40px, calc((100vw - 1200px) / 2))',
+    width: 320,
+    maxHeight: 'calc(100vh - 140px)',
+    overflowY: 'auto',
+    background: '#FFFFFF',
+    border: '1px solid #EEF2F6',
+    borderRadius: 18,
+    padding: 20,
+    boxShadow: '0 8px 30px rgba(15,23,42,0.10)',
+    zIndex: 50,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 12,
+  },
+  sidebarTitle: {
+    margin: 0,
+    fontSize: 17,
+    fontWeight: 800,
+    color: '#0B132B',
+    letterSpacing: '-0.01em',
+  },
+  sidebarEmpty: {
+    margin: 0,
+    fontSize: 13,
+    color: '#64748B',
+    lineHeight: 1.6,
+    textAlign: 'center',
+    padding: '24px 0',
+  },
+  sidebarItems: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 10,
+    overflowY: 'auto',
+  },
 
   // Floating Cart Bar
   cartBarWrapper: {

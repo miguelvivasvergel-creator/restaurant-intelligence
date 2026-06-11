@@ -16,9 +16,7 @@ import { toast } from "../store/useToastStore";
 import {
   IconUserOutline,
   IconChat,
-  IconEyeOpen,
   IconBike,
-  IconSiren,
   IconMapPin,
   IconPackage,
   IconSmartphone,
@@ -45,12 +43,6 @@ const IconCalendar = () => (
 const IconSearch = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-  </svg>
-);
-
-const IconTicket = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="2" y="2" width="20" height="20" rx="2" ry="2" /><path d="M12 2v20M2 12h20" />
   </svg>
 );
 
@@ -996,7 +988,7 @@ const Orders = ({ isComponent = false }) => {
                               style={styles.proofBtn}
                               onClick={() => setProofModalImage(order.payment_proof)}
                             >
-                              <IconEyeOpen size={14} style={{ verticalAlign: "-2px", marginRight: 5 }} />Ver comprobante
+                              Ver comprobante
                             </motion.button>
                           )}
 
@@ -1013,7 +1005,7 @@ const Orders = ({ isComponent = false }) => {
                                 setDispatchModalOpen(true);
                               }}
                             >
-                              <IconBike size={14} style={{ verticalAlign: "-2px", marginRight: 5 }} />Despachar
+                              Despachar
                             </motion.button>
                           )}
 
@@ -1022,7 +1014,7 @@ const Orders = ({ isComponent = false }) => {
                             style={styles.outlineBtn}
                             onClick={() => setTicketOrder(order)}
                           >
-                            <IconTicket /> Imprimir Ticket
+                            Imprimir recibo
                           </motion.button>
 
                             {!isFinal && balance > 0 && (
@@ -1050,7 +1042,7 @@ const Orders = ({ isComponent = false }) => {
                                   }
                                 }}
                               >
-                                <IconSiren size={14} style={{ verticalAlign: "-2px", marginRight: 5 }} />Forzar cancelación
+                                Forzar cancelación
                               </motion.button>
                             )}
                           </div>
@@ -1860,15 +1852,16 @@ const styles = {
   },
   amountLabel: { color: "var(--text-muted)", fontSize: 11 },
   amountValue: { color: "var(--text)", fontSize: 14, fontWeight: 700 },
+  // Acciones de fila: botones tranquilos (el color es información, no decoración)
   dispatchBtn: {
     display: "flex",
     alignItems: "center",
     gap: 6,
     padding: "8px 14px",
     borderRadius: 10,
-    border: "1px solid rgba(168,85,247,0.3)",
-    background: "rgba(168,85,247,0.1)",
-    color: "#c084fc",
+    border: "1px solid var(--border)",
+    background: "var(--surface)",
+    color: "var(--text-soft)",
     cursor: "pointer",
     fontWeight: "700",
     fontSize: 12,
@@ -1929,9 +1922,9 @@ const styles = {
   successBadgeBtn: {
     padding: "8px 14px",
     borderRadius: 10,
-    background: "var(--success-soft)",
-    color: "var(--success)",
-    border: "1px solid rgba(13,148,136,0.2)",
+    background: "var(--surface)",
+    color: "var(--text-soft)",
+    border: "1px solid var(--border)",
     cursor: "pointer",
     fontWeight: 700,
     fontSize: 12,
@@ -2167,9 +2160,9 @@ const styles = {
     gap: 6,
     padding: "8px 14px",
     borderRadius: 10,
-    border: "1px solid #38bdf8",
-    background: "rgba(14,165,233,0.1)",
-    color: "#38bdf8",
+    border: "1px solid var(--border)",
+    background: "var(--surface)",
+    color: "var(--text-soft)",
     cursor: "pointer",
     fontWeight: "700",
     fontSize: 12,
