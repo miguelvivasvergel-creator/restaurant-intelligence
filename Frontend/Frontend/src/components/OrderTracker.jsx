@@ -88,14 +88,19 @@ const OrderTracker = ({ invoiceNumber, onClose, inline = false }) => {
             const isCurrent = idx === currentStepIndex;
             return (
               <div key={step.key} style={styles.stepWrapper}>
-                <div style={{
-                  ...styles.circle,
-                  background: isCompleted ? "var(--primary)" : "#e5e7eb",
-                  color: isCompleted ? "#fff" : "#9ca3af",
-                  boxShadow: isCurrent ? "0 0 0 4px rgba(var(--primary-rgb), 0.2)" : "none"
-                }}>
+                {/* El paso activo "late" mientras el pedido avanza */}
+                <motion.div
+                  animate={isCurrent ? { scale: [1, 1.12, 1] } : { scale: 1 }}
+                  transition={isCurrent ? { repeat: Infinity, duration: 1.6, ease: "easeInOut" } : {}}
+                  style={{
+                    ...styles.circle,
+                    background: isCompleted ? "var(--primary)" : "#e5e7eb",
+                    color: isCompleted ? "#fff" : "#9ca3af",
+                    boxShadow: isCurrent ? "0 0 0 4px rgba(var(--primary-rgb), 0.2)" : "none"
+                  }}
+                >
                   {step.icon}
-                </div>
+                </motion.div>
                 <span style={{
                   ...styles.label,
                   color: isCurrent ? "var(--primary)" : (isCompleted ? "var(--text)" : "#9ca3af"),

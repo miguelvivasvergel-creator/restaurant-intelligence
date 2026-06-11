@@ -84,6 +84,16 @@ table, td, th {
   font-variant-numeric: tabular-nums;
 }
 
+/* Menú público: la foto del plato responde al pasar el mouse (apetito) */
+.pm-card:hover .pm-photo img {
+  transform: scale(1.07);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pm-card:hover .pm-photo img {
+    transform: none;
+  }
+}
+
 #root {
   min-height: 100vh;
 }

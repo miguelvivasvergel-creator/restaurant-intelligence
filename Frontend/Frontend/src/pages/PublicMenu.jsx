@@ -27,6 +27,64 @@ const formatCurrency = (val) => {
   }).format(val || 0);
 };
 
+/** hex (#RRGGBB) → rgba(). Para teñir fondos con el color de marca. */
+const hexToRgba = (hex, alpha = 1) => {
+  const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || "");
+  if (!m) return `rgba(13,148,136,${alpha})`;
+  return `rgba(${parseInt(m[1], 16)},${parseInt(m[2], 16)},${parseInt(m[3], 16)},${alpha})`;
+};
+
+/**
+ * flyToCart — la foto del plato vuela en miniatura hasta el carrito.
+ * Usa Web Animations API (transform/opacity, GPU) y respeta
+ * prefers-reduced-motion. Si no hay carrito visible aún, no hace nada.
+ */
+const flyToCart = (sourceEl, imgSrc, fallbackColor) => {
+  try {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const target = document.getElementById("pm-cart-target");
+    if (!target || !sourceEl) return;
+
+    const s = sourceEl.getBoundingClientRect();
+    const t = target.getBoundingClientRect();
+
+    const ghost = document.createElement(imgSrc ? "img" : "div");
+    if (imgSrc) ghost.src = imgSrc;
+    Object.assign(ghost.style, {
+      position: "fixed",
+      left: `${s.left + s.width / 2 - 28}px`,
+      top: `${s.top + s.height / 2 - 28}px`,
+      width: "56px",
+      height: "56px",
+      borderRadius: "14px",
+      objectFit: "cover",
+      background: imgSrc ? "#fff" : fallbackColor,
+      boxShadow: "0 8px 20px rgba(0,0,0,0.25)",
+      zIndex: 6000,
+      pointerEvents: "none",
+    });
+    document.body.appendChild(ghost);
+
+    const dx = t.left + t.width / 2 - (s.left + s.width / 2);
+    const dy = t.top + 24 - (s.top + s.height / 2);
+    ghost.animate(
+      [
+        { transform: "translate(0,0) scale(1)", opacity: 1 },
+        { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 60}px) scale(0.7)`, opacity: 0.95 },
+        { transform: `translate(${dx}px, ${dy}px) scale(0.15)`, opacity: 0.2 },
+      ],
+      { duration: 620, easing: "cubic-bezier(.45,0,.65,1)" }
+    ).onfinish = () => ghost.remove();
+
+    target.animate(
+      [{ transform: "scale(1)" }, { transform: "scale(1.12)" }, { transform: "scale(1)" }],
+      { duration: 320, delay: 540, easing: "ease-out" }
+    );
+  } catch {
+    /* la animación jamás debe romper el flujo de compra */
+  }
+};
+
 const CategoryIcons = {
   bebida: (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -227,7 +285,7 @@ const MenuImage = ({ src, alt, category }) => {
           ...styles.productImg,
           opacity: loaded ? 1 : 0,
           filter: loaded ? "blur(0)" : "blur(12px)",
-          transition: "opacity 0.5s ease, filter 0.5s ease",
+          transition: "opacity 0.5s ease, filter 0.5s ease, transform 0.35s ease",
         }}
       />
     </>
@@ -332,7 +390,7 @@ const PublicMenu = () => {
     });
   }, [products, search, selectedCategory]);
 
-  const addToCart = (product) => {
+  const addToCart = (product, event) => {
     if (restaurant && !restaurant.is_open) {
       toast.error("El restaurante está cerrado en este momento.");
       return;
@@ -341,6 +399,11 @@ const PublicMenu = () => {
     if (product.modifiers_config) {
       setPizzaBuilderProduct(product);
       return;
+    }
+    // Animación fly-to-cart desde la foto de la fila
+    if (event?.currentTarget) {
+      const photo = event.currentTarget.closest("[data-photo]") || event.currentTarget;
+      flyToCart(photo, product.image_url, primaryColor);
     }
     setCart(prev => {
       const existing = prev.find(item => item.id === product.id);
@@ -612,19 +675,24 @@ const PublicMenu = () => {
       {/* Hero header */}
       <header style={{ ...styles.hero, ...(isDesktop ? { height: 250 } : {}) }}>
         <AnimatePresence mode="wait">
+          {/* Ken Burns: zoom lento y continuo de la foto (vida sin distraer) */}
           <motion.div
             key={currentImageIdx}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 0.85 }}
+            initial={{ opacity: 0, scale: 1 }}
+            animate={{ opacity: 0.85, scale: 1.09 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 1 }}
+            transition={{ opacity: { duration: 1 }, scale: { duration: 5, ease: "linear" } }}
             style={{
               ...styles.heroBackground,
               backgroundImage: `url("${parsedGallery.length > 0 ? parsedGallery[currentImageIdx] : 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?q=80&w=1447&auto=format&fit=crop'}")`
             }}
           />
         </AnimatePresence>
-        <div style={styles.heroOverlay} />
+        {/* Degradado teñido con el color de marca del restaurante */}
+        <div style={{
+          ...styles.heroOverlay,
+          background: `linear-gradient(to top, ${hexToRgba(darken(primaryColor, 0.6), 0.92)} 0%, ${hexToRgba(darken(primaryColor, 0.5), 0.25)} 55%, rgba(0,0,0,0.15) 100%)`,
+        }} />
         <div style={{...styles.heroContent, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', ...(isDesktop ? { maxWidth: 1160, margin: '0 auto' } : {})}}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
             {restaurant?.logo_url && (
@@ -667,14 +735,15 @@ const PublicMenu = () => {
         </div>
       </header>
 
-      {/* Main Container — en desktop el contenido vive en la columna izquierda
-          de un lienzo centrado de 1200px; el carrito ocupa los 320px fijos
-          de la derecha (ver cartSidebar más abajo). */}
+      {/* Main Container — lienzo cálido (no blanco clínico) teñido apenas con
+          el color de marca; las cards blancas saltan sobre él. En desktop es
+          un grid: contenido a la izquierda + carrito integrado y pegajoso. */}
       <div style={{
         ...styles.mainContainer,
+        backgroundImage: `linear-gradient(180deg, ${hexToRgba(primaryColor, 0.06)} 0%, rgba(0,0,0,0) 280px)`,
         ...(isDesktop ? {
           paddingLeft: "max(40px, calc((100vw - 1200px) / 2))",
-          paddingRight: "max(400px, calc((100vw - 1200px) / 2 + 360px))",
+          paddingRight: "max(40px, calc((100vw - 1200px) / 2))",
         } : {}),
       }}>
         {/* Closed Banner */}
@@ -688,6 +757,9 @@ const PublicMenu = () => {
             </p>
           </div>
         )}
+
+        <div style={isDesktop ? styles.desktopGrid : undefined}>
+        <div style={isDesktop ? styles.desktopContent : undefined}>
 
         {/* Search */}
         {!activeInvoice && (
@@ -719,7 +791,7 @@ const PublicMenu = () => {
                     ...(selectedCategory === cat ? styles.categoryChipActive : {})
                   }}
                 >
-                  <span style={styles.categoryChipIcon}>
+                  <span style={{ ...styles.categoryChipIcon, color: selectedCategory === cat ? '#FFFFFF' : 'var(--primary)' }}>
                     {cat === 'Todos' ? CategoryIcons.todos : getCategoryIcon(cat)}
                   </span>
                   <span>{cat}</span>
@@ -785,6 +857,7 @@ const PublicMenu = () => {
                   whileHover={soldOut ? undefined : { y: -2 }}
                   whileTap={soldOut ? undefined : { scale: 0.99 }}
                   key={product.id}
+                  className="pm-card"
                   style={{ ...styles.productCard, ...(soldOut ? styles.productCardSoldOut : {}) }}
                   onClick={() => { if (!soldOut) openProductDetail(product); }}
                 >
@@ -797,14 +870,14 @@ const PublicMenu = () => {
                       {formatCurrency(product.price)}
                     </span>
                   </div>
-                  <div style={styles.cardImage}>
+                  <div style={styles.cardImage} className="pm-photo" data-photo>
                     <MenuImage src={product.image_url} alt={product.name} category={product.category} />
                     {soldOut && <span style={styles.soldOutBadge}>Agotado</span>}
                     {!soldOut && (
                       <button
                         style={styles.addBtnSmall}
                         aria-label={`Agregar ${product.name}`}
-                        onClick={(e) => { e.stopPropagation(); addToCart(product); }}
+                        onClick={(e) => { e.stopPropagation(); addToCart(product, e); }}
                       >
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
                       </button>
@@ -816,67 +889,80 @@ const PublicMenu = () => {
             </motion.div>
           )}
         </main>
-      </div>
 
-      {/* Carrito lateral fijo (solo escritorio) */}
-      {isDesktop && !activeInvoice && !loading && (
-        <aside style={styles.cartSidebar}>
-          <h3 style={styles.sidebarTitle}>Tu pedido</h3>
-          {cart.length === 0 ? (
-            <p style={styles.sidebarEmpty}>
-              Aún no has agregado nada.<br />Toca un producto para empezar.
-            </p>
-          ) : (
-            <>
-              <div style={styles.sidebarItems}>
-                {cart.map(item => (
-                  <div key={item.id} style={styles.cartItem}>
-                    <div style={styles.cartItemText}>
-                      <span style={styles.itemName}>{item.name}</span>
-                      {item._optionsSummary && (
-                        <span style={{ fontSize: "11px", color: "#94a3b8", fontWeight: 500, lineHeight: 1.3 }}>{item._optionsSummary}</span>
-                      )}
-                      <span style={styles.itemPrice}>{formatCurrency(item.price)}</span>
+        </div>{/* /desktopContent */}
+
+        {/* Carrito integrado (columna pegajosa, solo escritorio) */}
+        {isDesktop && !activeInvoice && !loading && (
+          <aside id="pm-cart-target" style={styles.cartAside}>
+            <h3 style={styles.sidebarTitle}>Tu pedido</h3>
+            {cart.length === 0 ? (
+              <p style={styles.sidebarEmpty}>
+                Aún no has agregado nada.<br />Toca un producto para empezar.
+              </p>
+            ) : (
+              <>
+                <div style={styles.sidebarItems}>
+                  {cart.map(item => (
+                    <div key={item.id} style={styles.cartItem}>
+                      <div style={styles.cartItemText}>
+                        <span style={styles.itemName}>{item.name}</span>
+                        {item._optionsSummary && (
+                          <span style={{ fontSize: "11px", color: "#94a3b8", fontWeight: 500, lineHeight: 1.3 }}>{item._optionsSummary}</span>
+                        )}
+                        <span style={styles.itemPrice}>{formatCurrency(item.price)}</span>
+                      </div>
+                      <div style={styles.qtyControl}>
+                        <button style={styles.qtyBtn} aria-label="Quitar uno" onClick={() => updateQuantity(item.id, -1)}>−</button>
+                        <span style={styles.qtyVal}>{item.quantity}</span>
+                        <button style={styles.qtyBtn} aria-label="Agregar uno" onClick={() => updateQuantity(item.id, 1)}>+</button>
+                      </div>
                     </div>
-                    <div style={styles.qtyControl}>
-                      <button style={styles.qtyBtn} aria-label="Quitar uno" onClick={() => updateQuantity(item.id, -1)}>−</button>
-                      <span style={styles.qtyVal}>{item.quantity}</span>
-                      <button style={styles.qtyBtn} aria-label="Agregar uno" onClick={() => updateQuantity(item.id, 1)}>+</button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div style={styles.subtotalRow}>
-                <span>Total</span>
-                <strong style={styles.totalValue}>{formatCurrency(total)}</strong>
-              </div>
-              <motion.button
-                whileHover={{ scale: 1.01 }}
-                whileTap={{ scale: 0.99 }}
-                style={styles.primaryActionBtn}
-                onClick={() => setIsCheckoutOpen(true)}
-                disabled={!restaurant?.is_open}
-              >
-                {restaurant?.is_open ? "Continuar" : "Restaurante cerrado"}
-              </motion.button>
-            </>
-          )}
-        </aside>
-      )}
+                  ))}
+                </div>
+                <div style={styles.subtotalRow}>
+                  <span>Total</span>
+                  <strong style={styles.totalValue}>{formatCurrency(total)}</strong>
+                </div>
+                <motion.button
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.99 }}
+                  style={styles.primaryActionBtn}
+                  onClick={() => setIsCheckoutOpen(true)}
+                  disabled={!restaurant?.is_open}
+                >
+                  {restaurant?.is_open ? "Continuar" : "Restaurante cerrado"}
+                </motion.button>
+              </>
+            )}
+          </aside>
+        )}
+
+        </div>{/* /desktopGrid */}
+      </div>
 
       {/* Floating cart bar (solo móvil/tablet) */}
       <AnimatePresence>
         {!isDesktop && restaurant?.is_open && cart.length > 0 && !isCartOpen && !isCheckoutOpen && !activeInvoice && (
-          <div style={styles.cartBarWrapper}>
-            <motion.button 
+          <div style={styles.cartBarWrapper} id="pm-cart-target">
+            <motion.button
               initial={{ y: 80, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 80, opacity: 0 }}
-              style={styles.cartBar} 
+              style={styles.cartBar}
               onClick={() => setIsCartOpen(true)}
             >
               <div style={styles.cartInfo}>
-                <div style={styles.cartBadge}>{cart.reduce((a, b) => a + b.quantity, 0)}</div>
+                {/* key por cantidad: el contador rebota con cada producto nuevo */}
+                <motion.div
+                  key={cart.reduce((a, b) => a + b.quantity, 0)}
+                  initial={{ scale: 1.5 }}
+                  animate={{ scale: 1 }}
+                  transition={{ type: "spring", stiffness: 500, damping: 18 }}
+                  style={styles.cartBadge}
+                >
+                  {cart.reduce((a, b) => a + b.quantity, 0)}
+                </motion.div>
                 <span style={styles.cartLabel}>Ver mi pedido</span>
               </div>
               <strong style={styles.cartTotal}>{formatCurrency(total)}</strong>
@@ -1205,7 +1291,8 @@ const styles = {
   },
   
   mainContainer: {
-    backgroundColor: '#FFFFFF',
+    // Lienzo cálido (hueso), no blanco clínico: las cards blancas resaltan.
+    backgroundColor: '#F6F4F0',
     borderRadius: '32px 32px 0 0',
     marginTop: '-40px',
     position: 'relative',
@@ -1220,6 +1307,33 @@ const styles = {
     boxShadow: '0 -10px 40px rgba(0,0,0,0.1)'
   },
 
+  // Layout de escritorio: contenido + carrito integrado
+  desktopGrid: {
+    display: 'flex',
+    gap: 28,
+    alignItems: 'flex-start',
+  },
+  desktopContent: {
+    flex: 1,
+    minWidth: 0,
+  },
+  cartAside: {
+    position: 'sticky',
+    top: 20,
+    width: 320,
+    flexShrink: 0,
+    background: '#FFFFFF',
+    border: '1px solid #EBE7E0',
+    borderRadius: 18,
+    padding: 20,
+    boxShadow: '0 4px 18px rgba(15,23,42,0.06)',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 12,
+    maxHeight: 'calc(100vh - 40px)',
+    overflowY: 'auto',
+  },
+
   searchContainer: { marginBottom: '16px' },
   searchBox: {
     display: 'flex',
@@ -1227,8 +1341,8 @@ const styles = {
     backgroundColor: '#FFFFFF',
     borderRadius: '50px',
     padding: '4px 24px',
-    border: '1px solid #E2E8F0',
-    boxShadow: '0 4px 12px rgba(0,0,0,0.02)'
+    border: '1px solid #E8E4DC',
+    boxShadow: '0 4px 12px rgba(0,0,0,0.03)'
   },
   searchInput: {
     flex: 1,
@@ -1249,7 +1363,7 @@ const styles = {
     position: 'sticky',
     top: 0,
     zIndex: 30,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F6F4F0',
     paddingTop: '10px',
     boxShadow: '0 6px 12px -8px rgba(0,0,0,0.12)',
   },
@@ -1270,8 +1384,8 @@ const styles = {
     gap: '6px',
     padding: '9px 16px',
     borderRadius: '50px',
-    border: '1.5px solid #E2E8F0',
-    backgroundColor: '#F8FAFC',
+    border: '1.5px solid #E8E4DC',
+    backgroundColor: '#FFFFFF',
     color: '#475569',
     fontSize: '13px',
     fontWeight: '700',
@@ -1281,14 +1395,17 @@ const styles = {
     transition: 'all 0.2s ease',
     fontFamily: 'inherit',
   },
+  // El chip activo lleva el color de marca del restaurante (detalle Rappi)
   categoryChipActive: {
-    backgroundColor: '#0B132B',
-    borderColor: '#0B132B',
+    backgroundColor: 'var(--primary)',
+    borderColor: 'var(--primary)',
     color: '#FFFFFF',
-    boxShadow: '0 4px 12px rgba(11,19,43,0.2)',
+    boxShadow: '0 4px 12px rgba(15,23,42,0.18)',
   },
   categoryChipIcon: {
     fontSize: '15px',
+    color: 'var(--primary)',
+    display: 'flex',
   },
 
   sectionTitle: {
@@ -1309,13 +1426,13 @@ const styles = {
   productCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: '18px',
-    border: '1px solid #EEF2F6',
+    border: '1px solid #EBE7E0',
     cursor: 'pointer',
     display: 'flex',
     flexDirection: 'row',
     alignItems: 'stretch',
     padding: '14px',
-    boxShadow: '0 2px 12px rgba(15,23,42,0.04)',
+    boxShadow: '0 2px 12px rgba(15,23,42,0.05)',
     transition: 'transform 0.2s ease, box-shadow 0.2s ease'
   },
   cardImage: {
@@ -1353,23 +1470,24 @@ const styles = {
     overflow: 'hidden'
   },
   priceRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: "auto" },
-  priceTag: { fontSize: '16px', fontWeight: '800', color: '#0B132B', marginTop: 'auto' },
-  // Botón [+] superpuesto a la esquina de la foto (patrón Uber Eats)
+  // El precio en el color de marca: el dato que más mira el cliente
+  priceTag: { fontSize: '16px', fontWeight: '800', color: 'var(--primary-strong)', marginTop: 'auto' },
+  // Botón [+] superpuesto a la esquina de la foto, en color de marca
   addBtnSmall: {
     position: 'absolute',
     bottom: 6,
     right: 6,
     width: '32px',
     height: '32px',
-    backgroundColor: '#FFFFFF',
-    color: 'var(--primary)',
-    border: '1px solid var(--border)',
+    backgroundColor: 'var(--primary)',
+    color: '#FFFFFF',
+    border: 'none',
     borderRadius: '10px',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     cursor: 'pointer',
-    boxShadow: '0 2px 8px rgba(15,23,42,0.18)'
+    boxShadow: '0 3px 10px rgba(15,23,42,0.25)'
   },
 
   // Detalle de producto (bottom sheet)
@@ -1387,25 +1505,6 @@ const styles = {
   detailDescription: { margin: '0 0 20px 0', fontSize: 14, color: 'var(--text-muted)', lineHeight: 1.6, overflowY: 'auto' },
   detailFooterRow: { display: 'flex', alignItems: 'center', gap: 12 },
 
-  // Carrito lateral fijo (escritorio): vive en los 320px derechos del lienzo
-  // centrado de 1200px que deja libre el paddingRight del mainContainer.
-  cartSidebar: {
-    position: 'fixed',
-    top: 100,
-    right: 'max(40px, calc((100vw - 1200px) / 2))',
-    width: 320,
-    maxHeight: 'calc(100vh - 140px)',
-    overflowY: 'auto',
-    background: '#FFFFFF',
-    border: '1px solid #EEF2F6',
-    borderRadius: 18,
-    padding: 20,
-    boxShadow: '0 8px 30px rgba(15,23,42,0.10)',
-    zIndex: 50,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 12,
-  },
   sidebarTitle: {
     margin: 0,
     fontSize: 17,
