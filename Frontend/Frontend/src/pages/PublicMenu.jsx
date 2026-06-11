@@ -600,7 +600,8 @@ const PublicMenu = () => {
   const backdropStyle = {
     ...styles.modalBackdrop,
     alignItems: isDesktop ? "center" : "flex-end",
-    padding: isDesktop ? "0 20px" : 0,
+    paddingLeft: isDesktop ? 20 : 0,
+    paddingRight: isDesktop ? 20 : 0,
   };
   const sheetDesktop = isDesktop
     ? { borderRadius: 24, maxWidth: 520, margin: "0 auto", borderBottom: "1px solid var(--border)", height: "auto", maxHeight: "88vh" }
@@ -1210,7 +1211,12 @@ const styles = {
     position: 'relative',
     zIndex: 10,
     minHeight: 'calc(100vh - 170px)',
-    padding: '28px 20px',
+    // Longhand a propósito: el layout de escritorio sobreescribe left/right
+    // y React no permite mezclar el atajo `padding` con propiedades sueltas.
+    paddingTop: 28,
+    paddingBottom: 28,
+    paddingLeft: 20,
+    paddingRight: 20,
     boxShadow: '0 -10px 40px rgba(0,0,0,0.1)'
   },
 
