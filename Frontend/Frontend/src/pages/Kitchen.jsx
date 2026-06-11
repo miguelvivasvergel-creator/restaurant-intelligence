@@ -8,6 +8,7 @@ import { restaurantService } from "../services/restaurantService";
 import { toast } from "../store/useToastStore";
 import { useWebSocket } from "../hooks/useWebSocket";
 import { IconPizza } from "../components/ui/Icons";
+import { printComanda } from "../utils/printComanda";
 
 /* ═══════════════════════════════════════════════════════════════════
    SVG ICONS
@@ -24,10 +25,19 @@ const IconCheck = () => (
   </svg>
 );
 
+const IconPrinter = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="6 9 6 2 18 2 18 9" />
+    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+    <rect x="6" y="14" width="12" height="8" />
+  </svg>
+);
+
 const Kitchen = ({ isComponent = false }) => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [restaurantId, setRestaurantId] = useState(null);
+  const [restaurantName, setRestaurantName] = useState("");
   const [currentTime, setCurrentTime] = useState(new Date());
 
   // Estado para manejar los ítems tachados (persistente mientras no se cierre la pestaña)
@@ -37,6 +47,7 @@ const Kitchen = ({ isComponent = false }) => {
     try {
       const rest = await restaurantService.getFirst();
       setRestaurantId(rest.id);
+      setRestaurantName(rest.name || "");
 
       const allOrders = await salesService.getAll(rest.id);
       const pending = allOrders.filter(o =>
@@ -172,8 +183,28 @@ const Kitchen = ({ isComponent = false }) => {
                   <div style={styles.cardHeader}>
                     <div style={styles.headerTop}>
                       <span style={styles.invoiceNumber}>#{order.invoice_number.split('-').pop()}</span>
-                      <div style={{ ...styles.timerBadge, backgroundColor: urgency.bg, color: urgency.color, border: urgency.border }}>
-                        <IconClock /> {timer.formatted}
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <button
+                          title="Imprimir comanda"
+                          aria-label="Imprimir comanda"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!printComanda(order, restaurantName)) {
+                              toast.error("El navegador bloqueó la ventana de impresión");
+                            }
+                          }}
+                          style={{
+                            display: "flex", alignItems: "center", justifyContent: "center",
+                            width: 30, height: 30, borderRadius: 8, cursor: "pointer",
+                            border: "1px solid var(--border)", background: "var(--surface)",
+                            color: "var(--text-muted)",
+                          }}
+                        >
+                          <IconPrinter />
+                        </button>
+                        <div style={{ ...styles.timerBadge, backgroundColor: urgency.bg, color: urgency.color, border: urgency.border }}>
+                          <IconClock /> {timer.formatted}
+                        </div>
                       </div>
                     </div>
 

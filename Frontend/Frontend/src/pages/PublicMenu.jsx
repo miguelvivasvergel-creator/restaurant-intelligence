@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { productsService } from "../services/productsService";
 import { salesService } from "../services/salesService";
@@ -174,6 +174,10 @@ const MenuImage = ({ src, alt, category }) => {
 
 const PublicMenu = () => {
   const { restaurantId } = useParams();
+  // QR por mesa: /menu/:id?mesa=5 abre la carta con la mesa ya asignada.
+  // El pedido llega a cocina con el número de mesa sin pasar por el mesero.
+  const [searchParams] = useSearchParams();
+  const tableFromQR = (searchParams.get("mesa") || "").trim().slice(0, 20);
   const [products, setProducts] = useState([]);
   const [restaurant, setRestaurant] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -197,9 +201,9 @@ const PublicMenu = () => {
   const [successOrder, setSuccessOrder] = useState(null);
   
   const [orderInfo, setOrderInfo] = useState({
-    sale_type: "onsite", 
+    sale_type: "onsite",
     payment_method: "cash",
-    table_number: "",
+    table_number: tableFromQR,
     customer_name: "",
     customer_phone: "",
     delivery_address: "",
@@ -270,7 +274,7 @@ const PublicMenu = () => {
     toast.success(`${product.name} añadido`);
   };
 
-  const addPizzaToCart = ({ product, selectedFlavors, extras, finalPrice, optionsSummary, selectedOptions }) => {
+  const addPizzaToCart = ({ product, finalPrice, optionsSummary, selectedOptions }) => {
     const cartItem = {
       ...product,
       price: finalPrice,
@@ -614,6 +618,8 @@ const PublicMenu = () => {
               {filteredProducts.map(product => {
                 // "Agotado": el plato tiene receta pero no hay stock disponible
                 const soldOut = product.has_recipe && product.stock_disponible === 0;
+                // Configurable (pizza, etc.): el precio final depende de lo que arme el cliente
+                const isConfigurable = !!product.modifiers_config;
                 return (
                 <motion.div
                   variants={{
@@ -634,10 +640,17 @@ const PublicMenu = () => {
                     <h3 style={styles.productTitle}>{product.name}</h3>
                     <p style={styles.productDescription}>{product.description || "Ingredientes frescos y seleccionados del día."}</p>
                     <div style={styles.priceRow}>
-                      <span style={styles.priceTag}>{formatCurrency(product.price)}</span>
+                      <span style={styles.priceTag}>
+                        {isConfigurable && <span style={styles.priceFrom}>desde </span>}
+                        {formatCurrency(product.price)}
+                      </span>
                       {!soldOut && (
                         <button style={styles.addBtnSmall}>
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                          {isConfigurable ? (
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+                          ) : (
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                          )}
                         </button>
                       )}
                     </div>
@@ -795,9 +808,11 @@ const PublicMenu = () => {
 
                 {orderInfo.sale_type === 'onsite' && (
                   <div style={styles.inputWrap}>
-                    <label style={styles.inputLabel}>Número de Mesa (Opcional)</label>
-                    <input 
-                      style={styles.input} 
+                    <label style={styles.inputLabel}>
+                      {tableFromQR ? "Tu Mesa (detectada por QR)" : "Número de Mesa (Opcional)"}
+                    </label>
+                    <input
+                      style={styles.input}
                       placeholder="Mesa #"
                       value={orderInfo.table_number}
                       onChange={e => setOrderInfo({...orderInfo, table_number: e.target.value})}
@@ -1049,6 +1064,7 @@ const styles = {
     fontSize: 10, fontWeight: 800, letterSpacing: '0.04em',
     padding: '3px 8px', borderRadius: 999, textTransform: 'uppercase',
   },
+  priceFrom: { fontSize: '12px', fontWeight: 600, color: '#94a3b8' },
   productCardSoldOut: { opacity: 0.55, filter: 'grayscale(0.6)', cursor: 'default' },
   productPlaceholder: {
     fontSize: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%'
