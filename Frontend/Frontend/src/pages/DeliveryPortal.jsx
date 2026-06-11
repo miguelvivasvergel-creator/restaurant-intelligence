@@ -1,9 +1,8 @@
-import { useEffect, useState, useMemo, useRef } from "react";
-import { useParams, useNavigate, useLocation } from "react-router-dom";
+import { useEffect, useState, useRef } from "react";
+import { useParams, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { salesService } from "../services/salesService";
 import { restaurantService } from "../services/restaurantService";
-import { authService } from "../services/authService";
 import { toast } from "../store/useToastStore";
 
 /**
@@ -41,8 +40,7 @@ const IconPhone = () => (
 const DeliveryPortal = () => {
   const { restaurantId } = useParams();
   const navigate = useNavigate();
-  const location = useLocation();
-  
+
   const [restaurant, setRestaurant] = useState(null);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);

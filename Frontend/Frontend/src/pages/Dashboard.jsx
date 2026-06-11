@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import Layout from "../components/Layout";
@@ -66,7 +66,7 @@ const Dashboard = () => {
   const [topProducts, setTopProducts] = useState([]);
   const [dailySales, setDailySales] = useState([]);
   const [salesByPaymentMethod, setSalesByPaymentMethod] = useState([]);
-  const [ordersByStatus, setOrdersByStatus] = useState([]);
+  const [, setOrdersByStatus] = useState([]);
   const [lowStock, setLowStock] = useState([]);
   const [ingredientAlerts, setIngredientAlerts] = useState([]);
 
@@ -138,27 +138,6 @@ const Dashboard = () => {
   useEffect(() => {
     loadDashboardData();
   }, [dateFilter]);
-
-  const topProductsDistribution = useMemo(() => {
-    return topProducts.map((product) => ({
-      name: product.product_name,
-      value: Number(product.total_quantity_sold || 0),
-    }));
-  }, [topProducts]);
-
-  const paymentMethodChartData = useMemo(() => {
-    return salesByPaymentMethod.map((item) => ({
-      name: item.payment_method,
-      value: Number(item.total_amount || 0),
-    }));
-  }, [salesByPaymentMethod]);
-
-  const statusChartData = useMemo(() => {
-    return ordersByStatus.map((item) => ({
-      name: item.status,
-      value: Number(item.total_orders || 0),
-    }));
-  }, [ordersByStatus]);
 
   const handleDownloadPDF = () => {
     const doc = new jsPDF();

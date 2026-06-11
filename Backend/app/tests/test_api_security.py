@@ -558,14 +558,22 @@ class TestSecurityMiddlewareBehavior:
         bucket = _IPBucket()
         now = time.time()
 
+        # 40 req/s: supera el límite global (1000 req en 25s < ventana de 60s)
+        # sin disparar el burst (200 req/5s exactos, nunca 201). A 100ms entre
+        # requests el test anterior tardaba 100s simulados y la ventana
+        # deslizante expiraba los timestamps antes de acumular el límite.
         global_exceeded = False
+        burst_exceeded = False
         for i in range(GLOBAL_RATE_LIMIT + 5):
-            g, _ = bucket.record_request(now)
+            g, b = bucket.record_request(now)
             if g:
                 global_exceeded = True
-            now += 0.1  # 100ms entre requests (dentro de ventana global pero no burst)
+            if b:
+                burst_exceeded = True
+            now += 0.025
 
         assert global_exceeded, "El límite global debería haberse detectado"
+        assert not burst_exceeded, "El burst no debería dispararse a este ritmo"
 
     # ── 4.2 Request Validation ────────────────────────────────────────────
 

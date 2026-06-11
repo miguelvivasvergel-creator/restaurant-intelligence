@@ -4,7 +4,7 @@ import { salesService } from "../services/salesService";
 
 const OrderTracker = ({ invoiceNumber, onClose, inline = false }) => {
   const [status, setStatus] = useState("creada");
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
 
   const [saleType, setSaleType] = useState("delivery");
 

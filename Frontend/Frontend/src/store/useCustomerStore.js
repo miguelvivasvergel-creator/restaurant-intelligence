@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { customersService } from "../services/customersService";
 
-const useCustomerStore = create((set, get) => ({
+const useCustomerStore = create((set) => ({
   // ─── State ───────────────────────────────────────────────
   customers: [],
   selectedCustomer: null,

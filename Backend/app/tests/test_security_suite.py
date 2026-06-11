@@ -97,10 +97,9 @@ async def test_replay_attack_detection_and_revocation():
         revoked=False
     )
     
-    # Configurar el mock de consulta
-    mock_query = mock_db.query.return_value.filter.return_value.with_for_update.return_value.first
-    mock_query.return_value = db_token
-    
+    # Configurar el mock de consulta (el servicio usa .with_for_update().all())
+    mock_db.query.return_value.filter.return_value.with_for_update.return_value.all.return_value = [db_token]
+
     # Ejecutar rotación sobre el token usado
     with pytest.raises(ReplayAttackException):
         await AuthService.rotate_refresh_token(
@@ -109,13 +108,21 @@ async def test_replay_attack_detection_and_revocation():
             ip_address="127.0.0.1",
             user_agent="Pytest-Client"
         )
-        
-    # Verificar que se ordenó revocar a toda la familia en Oracle
+
+    # Verificar que se ordenó revocar a toda la familia en Oracle.
+    # Nota: las expresiones SQLAlchemy no soportan '==' booleano, por eso se
+    # comparan con .compare() en vez de assert_any_call.
     mock_db.query.assert_any_call(RefreshToken)
-    mock_db.query.return_value.filter.assert_any_call(
-        RefreshToken.session_id == "test-session-uuid"
-    )
+    expected_filter = RefreshToken.session_id == "test-session-uuid"
+    filter_calls = mock_db.query.return_value.filter.call_args_list
+    assert any(
+        len(c.args) == 1
+        and hasattr(c.args[0], "compare")
+        and c.args[0].compare(expected_filter)
+        for c in filter_calls
+    ), "No se filtró por session_id para revocar la familia de tokens"
     mock_db.query.return_value.filter.return_value.update.assert_called_with({"revoked": True})
+    mock_db.commit.assert_called()
 
 
 # ==========================================
@@ -188,14 +195,18 @@ async def test_account_lockout_flow():
     mock_redis = AsyncMock()
     limiter_instance = RedisRateLimiter()
     limiter_instance._redis = mock_redis
-    
-    # Mockear pipeline
-    mock_pipe = AsyncMock()
-    mock_redis.pipeline.return_value.__aenter__.return_value = mock_pipe
-    
-    # Simular que al hacer incr, el contador llega a 5 (límite de bloqueo)
-    mock_pipe.execute.return_value = [5]
-    
+
+    # Mockear pipeline: en redis.asyncio, pipeline() es una llamada SÍNCRONA que
+    # devuelve un async context manager; incr/expire encolan en sincrónico y
+    # solo execute() es awaitable. El mock debe replicar exactamente esa forma.
+    mock_pipe = MagicMock()
+    mock_pipe.execute = AsyncMock(return_value=[5, True])  # incr llega a 5 (límite)
+
+    pipeline_cm = MagicMock()
+    pipeline_cm.__aenter__ = AsyncMock(return_value=mock_pipe)
+    pipeline_cm.__aexit__ = AsyncMock(return_value=False)
+    mock_redis.pipeline = MagicMock(return_value=pipeline_cm)
+
     with patch.object(limiter_instance, "get_redis", return_value=mock_redis):
         failures, locked_now = await limiter_instance.increment_failures("test-user", max_attempts=5)
         assert failures == 5
@@ -261,10 +272,16 @@ async def test_concurrent_rotation_safety():
         restaurant_id=1
     )
     
-    # Asegurar que se llame con locking de fila bloqueante (.with_for_update)
+    # Asegurar que se llame con locking de fila bloqueante (.with_for_update).
+    # El servicio usa .all() tras el lock, y luego consulta el User para armar
+    # el nuevo access token; ambos caminos deben devolver objetos reales para
+    # que jwt.encode no reciba MagicMocks.
     query_chain = mock_db.query.return_value.filter.return_value.with_for_update.return_value
-    query_chain.first.return_value = db_token
-    
+    query_chain.all.return_value = [db_token]
+    mock_db.query.return_value.filter.return_value.first.return_value = User(
+        id=1, username="owner1", role="admin", restaurant_id=1
+    )
+
     # Ejecutar la rotación en el servicio
     response = await AuthService.rotate_refresh_token(
         refresh_token_str=refresh_token,

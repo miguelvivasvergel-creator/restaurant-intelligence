@@ -44,7 +44,7 @@ const Finances = ({ isComponent = false }) => {
   const navigate = useNavigate();
 
   const [restaurantId, setRestaurantId] = useState(null);
-  const [restaurantName, setRestaurantName] = useState("");
+  const [, setRestaurantName] = useState("");
   const [cashSession, setCashSession] = useState(null);
   const [sales, setSales] = useState([]);
   const [dashboardSummary, setDashboardSummary] = useState(null);

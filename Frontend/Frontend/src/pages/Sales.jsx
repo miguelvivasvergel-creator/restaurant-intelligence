@@ -1526,7 +1526,6 @@ const styles = {
     gap: 12,
   },
   primaryButton: {
-    border: "none",
     background: "rgba(255,255,255,0.03)",
     border: "1px solid var(--border)",
     color: "var(--text)",

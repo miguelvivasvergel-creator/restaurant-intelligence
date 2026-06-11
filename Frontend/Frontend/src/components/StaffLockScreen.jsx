@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { authService } from "../services/authService";
-import { decodeToken } from "../utils/authUtils";
 import { toast } from "../store/useToastStore";
 
 const StaffLockScreen = ({ onUnlock, restaurantId }) => {

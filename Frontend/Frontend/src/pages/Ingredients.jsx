@@ -56,7 +56,7 @@ const Ingredients = () => {
   const [saving, setSaving] = useState(false);
 
   const [search, setSearch] = useState("");
-  const [error, setError] = useState("");
+  const [, setError] = useState("");
 
   const [showRestockModal, setShowRestockModal] = useState(false);
   const [activeIngredient, setActiveIngredient] = useState(null);

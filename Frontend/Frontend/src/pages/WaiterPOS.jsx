@@ -1,5 +1,4 @@
 import { useEffect, useState, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import Layout from "../components/Layout";
 import { productsService } from "../services/productsService";
@@ -61,7 +60,6 @@ const IconClose = () => (
 );
 
 const WaiterPOS = ({ isComponent = false }) => {
-  const navigate = useNavigate();
   const [products, setProducts] = useState([]);
   const [restaurant, setRestaurant] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -137,7 +135,7 @@ const WaiterPOS = ({ isComponent = false }) => {
     toast.success(`${product.name} agregado al pedido`, { duration: 1000 });
   };
 
-  const addPizzaToCart = ({ product, selectedFlavors, extras, finalPrice, optionsSummary, selectedOptions }) => {
+  const addPizzaToCart = ({ product, finalPrice, optionsSummary, selectedOptions }) => {
     const cartItem = {
       ...product,
       price: finalPrice,
@@ -259,7 +257,7 @@ const WaiterPOS = ({ isComponent = false }) => {
       ) : (
         <div style={styles.mainGrid}>
           <AnimatePresence>
-            {filteredProducts.map((product, idx) => (
+            {filteredProducts.map((product) => (
               <motion.div 
                 key={product.id}
                 layout

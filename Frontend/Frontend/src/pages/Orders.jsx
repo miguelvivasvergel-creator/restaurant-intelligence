@@ -1917,7 +1917,6 @@ const styles = {
   successBadgeBtn: {
     padding: "8px 14px",
     borderRadius: 10,
-    border: "none",
     background: "var(--success-soft)",
     color: "var(--success)",
     border: "1px solid rgba(13,148,136,0.2)",
