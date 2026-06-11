@@ -134,6 +134,68 @@ const IconClose = () => (
   </svg>
 );
 
+/* Iconos de UI (sin emojis — set Lucide, trazo consistente) */
+const IconPin = ({ size = 14 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+    <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>
+  </svg>
+);
+const IconEye = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>
+  </svg>
+);
+const IconContrast = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="10"/><path d="M12 2v20a10 10 0 0 0 0-20z" fill="currentColor" stroke="none"/>
+  </svg>
+);
+const IconMoon = ({ size = 18 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+  </svg>
+);
+const IconChat = ({ size = 18 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+  </svg>
+);
+const IconBulb = ({ size = 18 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"/>
+  </svg>
+);
+const IconCheckCircle = ({ size = 34 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="10"/><path d="m8.5 12.5 2.5 2.5 5-5.5"/>
+  </svg>
+);
+const IconSend = ({ size = 34 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="m22 2-7 20-4-9-9-4 20-7z"/><path d="M22 2 11 13"/>
+  </svg>
+);
+const IconTable = ({ size = 20 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3 10h18"/><path d="M5 10v9M19 10v9"/><path d="M3 10l2-5h14l2 5"/>
+  </svg>
+);
+const IconBag = ({ size = 20 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M6 7h12l1 14H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/>
+  </svg>
+);
+const IconBike = ({ size = 20 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/><path d="M15 6h-4l-2 5h6l2.5 6.5"/><path d="M5.5 17.5 9 11"/>
+  </svg>
+);
+const IconUtensils = ({ size = 20 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3 2v7a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V2"/><path d="M6 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6a2 2 0 0 0 2 2h3zM18 15v7"/>
+  </svg>
+);
+
 /**
  * MenuImage — imagen con lazy loading + efecto blur-to-sharp y fallback elegante.
  * Mientras carga muestra un shimmer; al cargar, hace fade + desenfoque→nítido.
@@ -201,6 +263,9 @@ const PublicMenu = () => {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   // Pizza builder
   const [pizzaBuilderProduct, setPizzaBuilderProduct] = useState(null);
+  // Detalle de producto (bottom sheet estilo Uber Eats)
+  const [detailProduct, setDetailProduct] = useState(null);
+  const [detailQty, setDetailQty] = useState(1);
   
   const [successOrder, setSuccessOrder] = useState(null);
   
@@ -276,6 +341,38 @@ const PublicMenu = () => {
       return [...prev, { ...product, quantity: 1 }];
     });
     toast.success(`${product.name} añadido`);
+  };
+
+  // Tocar la fila abre el detalle; el botón [+] agrega directo (quick add).
+  const openProductDetail = (product) => {
+    if (restaurant && !restaurant.is_open) {
+      toast.error("El restaurante está cerrado en este momento.");
+      return;
+    }
+    if (product.modifiers_config) {
+      setPizzaBuilderProduct(product);
+      return;
+    }
+    setDetailQty(1);
+    setDetailProduct(product);
+  };
+
+  const addFromDetail = () => {
+    const product = detailProduct;
+    const qty = Math.max(1, detailQty);
+    if (!product) return;
+    setCart(prev => {
+      const existing = prev.find(item => item.id === product.id);
+      if (existing) {
+        return prev.map(item => item.id === product.id
+          ? { ...item, quantity: item.quantity + qty }
+          : item
+        );
+      }
+      return [...prev, { ...product, quantity: qty }];
+    });
+    toast.success(`${product.name} añadido`);
+    setDetailProduct(null);
   };
 
   const addPizzaToCart = ({ product, finalPrice, optionsSummary, selectedOptions }) => {
@@ -408,18 +505,18 @@ const PublicMenu = () => {
           animate={{ scale: 1, opacity: 1 }}
           style={styles.successCard}
         >
-          <div style={styles.successIconWrapper}>
-            <span style={styles.successIcon}>{isTransfer ? '📲' : '✨'}</span>
+          <div style={{ ...styles.successIconWrapper, color: 'var(--primary)' }}>
+            {isTransfer ? <IconSend /> : <IconCheckCircle />}
           </div>
-          <h1 style={styles.successTitle}>{isTransfer ? '¡Pedido Registrado!' : '¡Pedido Recibido!'}</h1>
+          <h1 style={styles.successTitle}>{isTransfer ? '¡Pedido registrado!' : '¡Pedido recibido!'}</h1>
           <p style={styles.successText}>
             {isTransfer
-              ? 'Tu pedido está en espera. Envía el comprobante de la transferencia para que el restaurante lo confirme.'
-              : 'Tu orden ha sido registrada y está en preparación.'}
+              ? 'Tu pedido quedó en espera. Envía el comprobante de la transferencia para que el restaurante lo confirme.'
+              : 'Tu pedido ya llegó a la cocina y está en preparación.'}
           </p>
-          
+
           <div style={styles.orderTicket}>
-            <div style={styles.ticketLabel}>ORDEN FACTURA</div>
+            <div style={styles.ticketLabel}>NÚMERO DE PEDIDO</div>
             <div style={styles.ticketValue}>{successOrder.invoice_number}</div>
           </div>
 
@@ -448,14 +545,14 @@ const PublicMenu = () => {
               rel="noopener noreferrer"
               style={styles.whatsappBtn}
             >
-              <span style={styles.waBtnIcon}>💬</span>
-              <span>Enviar Comprobante por WhatsApp</span>
+              <span style={styles.waBtnIcon}><IconChat /></span>
+              <span>Enviar comprobante por WhatsApp</span>
             </a>
           )}
 
 
           <div style={styles.waOrderTip}>
-            <span style={styles.waOrderTipIcon}>💡</span>
+            <span style={styles.waOrderTipIcon}><IconBulb /></span>
             <p style={styles.waOrderTipText}>
               <strong>¿Sabías que puedes pedir directamente por WhatsApp?</strong>{' '}
               Escríbenos y nuestro asistente virtual toma tu pedido sin necesidad de abrir la carta digital.
@@ -473,7 +570,7 @@ const PublicMenu = () => {
           </div>
 
           <button style={styles.primaryActionBtn} onClick={() => { setSuccessOrder(null); window.scrollTo(0,0); }}>
-            Volver a la Carta
+            Volver al menú
           </button>
         </motion.div>
         
@@ -506,24 +603,43 @@ const PublicMenu = () => {
         </AnimatePresence>
         <div style={styles.heroOverlay} />
         <div style={{...styles.heroContent, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end'}}>
-          <div>
-            <h1 style={styles.restaurantName}>{restaurant?.name || "Rivelis"}</h1>
-            <p style={styles.restaurantMeta}>
-              {restaurant?.address ? `📍 ${restaurant.address}` : "Café & Brunch • Abierto hasta 10pm"}
-            </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+            {restaurant?.logo_url && (
+              <img src={restaurant.logo_url} alt="" style={styles.heroLogo} />
+            )}
+            <div style={{ minWidth: 0 }}>
+              <h1 style={styles.restaurantName}>{restaurant?.name || "Rivelis"}</h1>
+              <p style={styles.restaurantMeta}>
+                {restaurant && (
+                  <span style={{
+                    ...styles.openBadge,
+                    background: restaurant.is_open ? 'rgba(22,163,74,0.9)' : 'rgba(220,38,38,0.9)',
+                  }}>
+                    {restaurant.is_open ? 'Abierto' : 'Cerrado'}
+                  </span>
+                )}
+                {restaurant?.address && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <IconPin /> {restaurant.address}
+                  </span>
+                )}
+              </p>
+            </div>
           </div>
-          
-          <div style={{display: 'flex', gap: '8px', marginBottom: '8px'}}>
-            <button 
+
+          <div style={{display: 'flex', gap: '8px', marginBottom: '4px', flexShrink: 0}}>
+            <button
               onClick={() => setColorBlind(!colorBlind)}
               style={{...styles.accBtn, background: colorBlind ? "var(--primary)" : "rgba(255,255,255,0.2)"}}
-              title="Modo Daltonismo"
-            >👁️</button>
-            <button 
+              title="Modo para daltonismo"
+              aria-label="Modo para daltonismo"
+            ><IconEye /></button>
+            <button
               onClick={() => setHighContrast(!highContrast)}
               style={{...styles.accBtn, background: highContrast ? "var(--primary)" : "rgba(255,255,255,0.2)"}}
-              title="Alto Contraste"
-            >🌓</button>
+              title="Alto contraste"
+              aria-label="Alto contraste"
+            ><IconContrast /></button>
           </div>
         </div>
       </header>
@@ -533,9 +649,11 @@ const PublicMenu = () => {
         {/* Closed Banner */}
         {restaurant && !restaurant.is_open && !activeInvoice && (
           <div style={styles.closedBanner}>
-            <h3 style={styles.closedBannerTitle}>Restaurante Cerrado 🌙</h3>
+            <h3 style={{ ...styles.closedBannerTitle, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+              <IconMoon /> Estamos cerrados
+            </h3>
             <p style={styles.closedBannerText}>
-              En este momento no estamos recibiendo pedidos. ¡Te esperamos en nuestro próximo turno de atención!
+              Por ahora no recibimos pedidos. Puedes mirar el menú y volver cuando abramos.
             </p>
           </div>
         )}
@@ -630,34 +748,33 @@ const PublicMenu = () => {
                     hidden: { opacity: 0, y: 20 },
                     visible: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 300, damping: 24 } }
                   }}
-                  whileHover={soldOut ? undefined : { scale: 1.02, y: -2 }}
-                  whileTap={soldOut ? undefined : { scale: 0.95 }}
+                  whileHover={soldOut ? undefined : { y: -2 }}
+                  whileTap={soldOut ? undefined : { scale: 0.99 }}
                   key={product.id}
                   style={{ ...styles.productCard, ...(soldOut ? styles.productCardSoldOut : {}) }}
-                  onClick={() => { if (!soldOut) addToCart(product); }}
+                  onClick={() => { if (!soldOut) openProductDetail(product); }}
                 >
+                  {/* Contenido a la izquierda, foto a la derecha (patrón Uber Eats) */}
+                  <div style={styles.cardBody}>
+                    <h3 style={styles.productTitle}>{product.name}</h3>
+                    <p style={styles.productDescription}>{product.description || "Preparado con ingredientes frescos del día."}</p>
+                    <span style={styles.priceTag}>
+                      {isConfigurable && <span style={styles.priceFrom}>desde </span>}
+                      {formatCurrency(product.price)}
+                    </span>
+                  </div>
                   <div style={styles.cardImage}>
                     <MenuImage src={product.image_url} alt={product.name} category={product.category} />
                     {soldOut && <span style={styles.soldOutBadge}>Agotado</span>}
-                  </div>
-                  <div style={styles.cardBody}>
-                    <h3 style={styles.productTitle}>{product.name}</h3>
-                    <p style={styles.productDescription}>{product.description || "Ingredientes frescos y seleccionados del día."}</p>
-                    <div style={styles.priceRow}>
-                      <span style={styles.priceTag}>
-                        {isConfigurable && <span style={styles.priceFrom}>desde </span>}
-                        {formatCurrency(product.price)}
-                      </span>
-                      {!soldOut && (
-                        <button style={styles.addBtnSmall}>
-                          {isConfigurable ? (
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
-                          ) : (
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
-                          )}
-                        </button>
-                      )}
-                    </div>
+                    {!soldOut && (
+                      <button
+                        style={styles.addBtnSmall}
+                        aria-label={`Agregar ${product.name}`}
+                        onClick={(e) => { e.stopPropagation(); addToCart(product); }}
+                      >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                      </button>
+                    )}
                   </div>
                 </motion.div>
                 );
@@ -702,7 +819,7 @@ const PublicMenu = () => {
             >
               <div style={styles.sheetHandle} />
               <div style={styles.sheetHeader}>
-                <h2 style={styles.sheetTitle}>Mi Carrito</h2>
+                <h2 style={styles.sheetTitle}>Tu pedido</h2>
                 <button style={styles.closeBtn} onClick={() => setIsCartOpen(false)}>
                   <IconClose />
                 </button>
@@ -712,7 +829,7 @@ const PublicMenu = () => {
                 {cart.map(item => (
                   <div key={item.id} style={styles.cartItem}>
                     <div style={styles.cartItemImg}>
-                      {item.image_url ? <img src={item.image_url} alt={item.name} style={styles.itemImg} /> : <span>🍴</span>}
+                      {item.image_url ? <img src={item.image_url} alt={item.name} style={styles.itemImg} /> : <IconUtensils size={18} />}
                     </div>
                     <div style={styles.cartItemText}>
                        <span style={styles.itemName}>{item.name}</span>
@@ -732,16 +849,16 @@ const PublicMenu = () => {
 
               <div style={styles.sheetFooter}>
                 <div style={styles.subtotalRow}>
-                  <span>Total estimado</span>
+                  <span>Total</span>
                   <strong style={styles.totalValue}>{formatCurrency(total)}</strong>
                 </div>
-                <motion.button 
+                <motion.button
                   whileHover={{ scale: 1.01 }}
                   whileTap={{ scale: 0.99 }}
-                  style={styles.primaryActionBtn} 
+                  style={styles.primaryActionBtn}
                   onClick={() => { setIsCartOpen(false); setIsCheckoutOpen(true); }}
                 >
-                  Continuar Pedido
+                  Continuar
                 </motion.button>
               </div>
             </motion.div>
@@ -771,14 +888,14 @@ const PublicMenu = () => {
 
               <div style={styles.formContent}>
                 <div style={styles.formSection}>
-                  <label style={styles.inputLabel}>¿Dónde vas a consumir?</label>
+                  <label style={styles.inputLabel}>¿Cómo quieres tu pedido?</label>
                   <div style={styles.typeSelector}>
                     {[
-                      {id: 'onsite', icon: '🏠', label: 'Aquí'},
-                      {id: 'pickup', icon: '🥡', label: 'Para llevar'},
-                      {id: 'delivery', icon: '🛵', label: 'Domicilio'}
+                      {id: 'onsite', icon: <IconTable />, label: 'En el local'},
+                      {id: 'pickup', icon: <IconBag />, label: 'Para llevar'},
+                      {id: 'delivery', icon: <IconBike />, label: 'Domicilio'}
                     ].map(type => (
-                      <button 
+                      <button
                         key={type.id}
                         style={{...styles.typeChip, ...(orderInfo.sale_type === type.id ? styles.typeChipActive : {})}}
                         onClick={() => setOrderInfo({...orderInfo, sale_type: type.id})}
@@ -791,9 +908,9 @@ const PublicMenu = () => {
                 </div>
 
                 <div style={styles.inputWrap}>
-                  <label style={styles.inputLabel}>Nombre Completo *</label>
-                  <input 
-                    style={styles.input} 
+                  <label style={styles.inputLabel}>Tu nombre *</label>
+                  <input
+                    style={styles.input}
                     placeholder="Ej. Juan Pérez"
                     value={orderInfo.customer_name}
                     onChange={e => setOrderInfo({...orderInfo, customer_name: e.target.value})}
@@ -813,7 +930,7 @@ const PublicMenu = () => {
                 {orderInfo.sale_type === 'onsite' && (
                   <div style={styles.inputWrap}>
                     <label style={styles.inputLabel}>
-                      {tableFromQR ? "Tu Mesa (detectada por QR)" : "Número de Mesa (Opcional)"}
+                      {tableFromQR ? "Tu mesa (detectada por el QR)" : "Número de mesa (opcional)"}
                     </label>
                     <input
                       style={styles.input}
@@ -826,10 +943,10 @@ const PublicMenu = () => {
 
                 {orderInfo.sale_type === 'delivery' && (
                   <div style={styles.inputWrap}>
-                    <label style={styles.inputLabel}>Dirección de Entrega *</label>
-                    <input 
-                      style={styles.input} 
-                      placeholder="Ej. Calle 123 # 45-67 Apt 201"
+                    <label style={styles.inputLabel}>¿Dónde te lo llevamos? *</label>
+                    <input
+                      style={styles.input}
+                      placeholder="Ej. Calle 123 # 45-67, Apto 201"
                       value={orderInfo.delivery_address}
                       onChange={e => setOrderInfo({...orderInfo, delivery_address: e.target.value})}
                     />
@@ -852,10 +969,10 @@ const PublicMenu = () => {
                 </div>
 
                 <div style={styles.inputWrap}>
-                  <label style={styles.inputLabel}>Indicaciones Especiales (Opcional)</label>
-                  <textarea 
-                    style={styles.textarea} 
-                    placeholder="Ej. Término 3/4, aderezos aparte..."
+                  <label style={styles.inputLabel}>Notas para la cocina (opcional)</label>
+                  <textarea
+                    style={styles.textarea}
+                    placeholder="Ej. Sin cebolla, aderezos aparte..."
                     value={orderInfo.notes}
                     onChange={e => setOrderInfo({...orderInfo, notes: e.target.value})}
                   />
@@ -870,8 +987,51 @@ const PublicMenu = () => {
                   onClick={handleSendOrder}
                   disabled={orderLoading}
                 >
-                  {orderLoading ? "Procesando..." : `Confirmar Orden - ${formatCurrency(total)}`}
+                  {orderLoading ? "Enviando tu pedido..." : `Confirmar pedido · ${formatCurrency(total)}`}
                 </motion.button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Detalle de producto (bottom sheet) */}
+      <AnimatePresence>
+        {detailProduct && (
+          <div style={styles.modalBackdrop} onClick={() => setDetailProduct(null)}>
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", damping: 25, stiffness: 200 }}
+              style={styles.bottomSheet}
+              onClick={e => e.stopPropagation()}
+            >
+              <div style={styles.sheetHandle} />
+              <div style={styles.detailImageWrap}>
+                <MenuImage src={detailProduct.image_url} alt={detailProduct.name} category={detailProduct.category} />
+              </div>
+              <h2 style={styles.detailTitle}>{detailProduct.name}</h2>
+              <p style={styles.detailDescription}>
+                {detailProduct.description || "Preparado con ingredientes frescos del día."}
+              </p>
+
+              <div style={styles.sheetFooter}>
+                <div style={styles.detailFooterRow}>
+                  <div style={styles.qtyControl}>
+                    <button style={styles.qtyBtn} aria-label="Quitar uno" onClick={() => setDetailQty(q => Math.max(1, q - 1))}>−</button>
+                    <span style={styles.qtyVal}>{detailQty}</span>
+                    <button style={styles.qtyBtn} aria-label="Agregar uno" onClick={() => setDetailQty(q => Math.min(20, q + 1))}>+</button>
+                  </div>
+                  <motion.button
+                    whileHover={{ scale: 1.01 }}
+                    whileTap={{ scale: 0.99 }}
+                    style={{ ...styles.primaryActionBtn, flex: 1 }}
+                    onClick={addFromDetail}
+                  >
+                    Agregar · {formatCurrency((detailProduct.price || 0) * detailQty)}
+                  </motion.button>
+                </div>
               </div>
             </motion.div>
           </div>
@@ -901,17 +1061,38 @@ const styles = {
     overflowX: 'hidden'
   },
   
-  // Hero Section
+  // Hero Section (compacto: la carta es la protagonista, no la portada)
   hero: {
     position: 'relative',
-    height: '350px',
+    height: '210px',
     backgroundColor: '#0B132B',
     textAlign: 'center',
     color: '#FFFFFF',
     display: 'flex',
     alignItems: 'flex-end',
     justifyContent: 'center',
-    paddingBottom: '60px'
+    paddingBottom: '52px'
+  },
+  heroLogo: {
+    width: 54,
+    height: 54,
+    borderRadius: 14,
+    objectFit: 'cover',
+    border: '2px solid rgba(255,255,255,0.85)',
+    background: '#fff',
+    flexShrink: 0,
+    boxShadow: '0 4px 14px rgba(0,0,0,0.3)',
+  },
+  openBadge: {
+    display: 'inline-block',
+    padding: '2px 10px',
+    borderRadius: 999,
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: 800,
+    letterSpacing: '0.04em',
+    textTransform: 'uppercase',
+    marginRight: 8,
   },
   heroBackground: {
     position: 'absolute',
@@ -927,8 +1108,8 @@ const styles = {
     background: 'linear-gradient(to top, rgba(11, 19, 43, 0.95) 0%, rgba(11, 19, 43, 0.2) 100%)',
   },
   heroContent: { position: 'relative', zIndex: 1, padding: '0 20px', width: '100%', textAlign: 'left' },
-  restaurantName: { fontSize: '42px', fontWeight: '900', margin: '0 0 5px 0', letterSpacing: '-0.03em', color: '#FFFFFF' },
-  restaurantMeta: { fontSize: '15px', fontWeight: '500', color: 'rgba(255,255,255,0.9)', margin: 0 },
+  restaurantName: { fontSize: '28px', fontWeight: '900', margin: '0 0 6px 0', letterSpacing: '-0.02em', color: '#FFFFFF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+  restaurantMeta: { fontSize: '13px', fontWeight: '500', color: 'rgba(255,255,255,0.92)', margin: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
   accBtn: {
     border: 'none',
     borderRadius: '50%',
@@ -949,8 +1130,8 @@ const styles = {
     marginTop: '-40px',
     position: 'relative',
     zIndex: 10,
-    minHeight: 'calc(100vh - 310px)',
-    padding: '32px 20px',
+    minHeight: 'calc(100vh - 170px)',
+    padding: '28px 20px',
     boxShadow: '0 -10px 40px rgba(0,0,0,0.1)'
   },
 
@@ -1033,29 +1214,30 @@ const styles = {
     letterSpacing: '-0.02em'
   },
 
-  // Product Grid
-  main: { margin: '0 auto', paddingBottom: '100px' },
+  // Lista de productos (filas estilo Uber Eats: contenido izq., foto der.)
+  main: { margin: '0 auto', paddingBottom: '100px', maxWidth: 760 },
   productGrid: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '16px'
+    gap: '12px'
   },
   productCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: '24px',
-    border: '1px solid #F1F5F9',
+    borderRadius: '18px',
+    border: '1px solid #EEF2F6',
     cursor: 'pointer',
     display: 'flex',
     flexDirection: 'row',
-    padding: '16px',
-    boxShadow: '0 4px 20px rgba(0,0,0,0.03)',
+    alignItems: 'stretch',
+    padding: '14px',
+    boxShadow: '0 2px 12px rgba(15,23,42,0.04)',
     transition: 'transform 0.2s ease, box-shadow 0.2s ease'
   },
   cardImage: {
-    width: '100px',
-    height: '100px',
+    width: '104px',
+    height: '104px',
     backgroundColor: 'var(--surface-muted)',
-    borderRadius: '16px',
+    borderRadius: '14px',
     overflow: 'hidden',
     flexShrink: 0,
     position: 'relative',
@@ -1073,8 +1255,8 @@ const styles = {
   productPlaceholder: {
     fontSize: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%'
   },
-  cardBody: { padding: '0 0 0 16px', flex: 1, display: "flex", flexDirection: "column", position: 'relative' },
-  productTitle: { fontSize: '18px', fontWeight: '800', margin: '0 0 6px 0', color: '#0B132B', letterSpacing: '-0.01em' },
+  cardBody: { padding: '2px 14px 2px 2px', flex: 1, display: "flex", flexDirection: "column", minWidth: 0 },
+  productTitle: { fontSize: '16px', fontWeight: '800', margin: '0 0 4px 0', color: '#0B132B', letterSpacing: '-0.01em' },
   productDescription: { 
     fontSize: '13px', 
     color: '#64748B', 
@@ -1086,22 +1268,39 @@ const styles = {
     overflow: 'hidden'
   },
   priceRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: "auto" },
-  priceTag: { fontSize: '18px', fontWeight: '800', color: 'var(--primary)' },
+  priceTag: { fontSize: '16px', fontWeight: '800', color: '#0B132B', marginTop: 'auto' },
+  // Botón [+] superpuesto a la esquina de la foto (patrón Uber Eats)
   addBtnSmall: {
     position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: '36px',
-    height: '36px',
-    backgroundColor: 'var(--primary)',
-    color: '#FFFFFF',
-    border: 'none',
-    borderRadius: '12px',
+    bottom: 6,
+    right: 6,
+    width: '32px',
+    height: '32px',
+    backgroundColor: '#FFFFFF',
+    color: 'var(--primary)',
+    border: '1px solid var(--border)',
+    borderRadius: '10px',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    cursor: 'pointer'
+    cursor: 'pointer',
+    boxShadow: '0 2px 8px rgba(15,23,42,0.18)'
   },
+
+  // Detalle de producto (bottom sheet)
+  detailImageWrap: {
+    width: '100%',
+    height: '190px',
+    borderRadius: '18px',
+    overflow: 'hidden',
+    position: 'relative',
+    backgroundColor: 'var(--surface-muted)',
+    marginBottom: '16px',
+    flexShrink: 0,
+  },
+  detailTitle: { margin: '0 0 8px 0', fontSize: 22, fontWeight: 800, color: 'var(--text)', letterSpacing: '-0.01em' },
+  detailDescription: { margin: '0 0 20px 0', fontSize: 14, color: 'var(--text-muted)', lineHeight: 1.6, overflowY: 'auto' },
+  detailFooterRow: { display: 'flex', alignItems: 'center', gap: 12 },
 
   // Floating Cart Bar
   cartBarWrapper: {
