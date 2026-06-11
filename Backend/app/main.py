@@ -32,12 +32,13 @@ from app.models import (
     staff_model,
     refresh_token_model,
     revoked_token_model,
+    audit_model,
 )
 
 # Routers
 from app.routers import (
     auth, restaurants, products, sales, ai, reports, customers, expenses, staff,
-    ingredients, owner, whatsapp, delivery_services
+    ingredients, owner, whatsapp, delivery_services, subscriptions, audit
 )
 
 # Core: seguridad y excepciones
@@ -382,6 +383,8 @@ app.include_router(ingredients.router)
 app.include_router(owner.router)
 app.include_router(whatsapp.router)
 app.include_router(delivery_services.router)
+app.include_router(subscriptions.router)
+app.include_router(audit.router)
 
 
 # ──────────────────────────────────────────────────────────────────────────────

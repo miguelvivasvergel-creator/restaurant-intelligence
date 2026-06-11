@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import ToastContainer from "./ui/ToastContainer";
 import GlobalOrderAlert from "./GlobalOrderAlert";
+import SubscriptionBanner from "./SubscriptionBanner";
 import { decodeToken } from "../utils/authUtils";
 import StaffLockScreen from "./StaffLockScreen";
 import api from "../api/api";
@@ -41,16 +42,6 @@ const IconChevronRight = () => (
     <polyline points="9 18 15 12 9 6"/>
   </svg>
 );
-
-/* ═══════════════════════════════════════════════════════════════════
-   PAGE TRANSITION VARIANTS
-   ═══════════════════════════════════════════════════════════════════ */
-const pageVariants = {
-  initial: { opacity: 0, y: 12 },
-  animate: { opacity: 1, y: 0 },
-  exit: { opacity: 0, y: -8 },
-};
-const pageTransition = { duration: 0.25, ease: [0.25, 0.1, 0.25, 1] };
 
 /* ═══════════════════════════════════════════════════════════════════
    ROLE LABEL MAP
@@ -149,7 +140,7 @@ const Layout = ({ children }) => {
 
 
 
-  const handleUnlock = (staffInfo) => {
+  const handleUnlock = () => {
     // Al desbloquear, el token ya se guardó en sessionStorage dentro del modal
     const token = sessionStorage.getItem("staff_token") || localStorage.getItem("token");
     setUser(decodeToken(token));
@@ -300,6 +291,30 @@ const Layout = ({ children }) => {
           </svg>
         ),
         description: "Base de datos y fidelización de clientes."
+      },
+      {
+        label: "Auditoría",
+        path: "/audit",
+        roles: ["admin", "manager"],
+        icon: (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        ),
+        description: "Quién canceló ventas, manejó la caja o cambió precios."
+      },
+      {
+        label: "Suscripción",
+        path: "/subscription",
+        roles: ["admin"],
+        icon: (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="2" y="5" width="20" height="14" rx="2"/>
+            <line x1="2" y1="10" x2="22" y2="10"/>
+          </svg>
+        ),
+        description: "Plan de Rivelis de tu restaurante y opciones de mejora."
       },
       {
         label: "Ajustes",
@@ -593,6 +608,7 @@ const Layout = ({ children }) => {
 
         {/* Page content with transition */}
         <section style={styles.contentWrapper}>
+          <SubscriptionBanner />
           <motion.div
             key={location.pathname}
             initial={{ opacity: 0, y: 15 }}

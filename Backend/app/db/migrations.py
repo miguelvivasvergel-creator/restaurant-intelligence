@@ -83,6 +83,28 @@ def run_manual_migrations(engine):
             "table": "RESTAURANTS",
             "column": "THEME_CONFIG",
             "sql": "ALTER TABLE restaurants ADD theme_config CLOB"
+        },
+        # Suscripción SaaS (app/core/plans.py). Defaults 'fundador'/'active'
+        # para que los restaurantes existentes conserven acceso completo.
+        {
+            "table": "RESTAURANTS",
+            "column": "PLAN",
+            "sql": "ALTER TABLE restaurants ADD plan VARCHAR2(30) DEFAULT 'fundador'"
+        },
+        {
+            "table": "RESTAURANTS",
+            "column": "PLAN_STATUS",
+            "sql": "ALTER TABLE restaurants ADD plan_status VARCHAR2(20) DEFAULT 'active'"
+        },
+        {
+            "table": "RESTAURANTS",
+            "column": "TRIAL_ENDS_AT",
+            "sql": "ALTER TABLE restaurants ADD trial_ends_at DATE NULL"
+        },
+        {
+            "table": "RESTAURANTS",
+            "column": "PLAN_PERIOD_END",
+            "sql": "ALTER TABLE restaurants ADD plan_period_end DATE NULL"
         }
     ]
 

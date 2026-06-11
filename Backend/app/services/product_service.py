@@ -5,6 +5,11 @@ from datetime import datetime
 
 from app.models.product_model import Product
 from app.models.restaurant_model import Restaurant
+from app.services.audit_service import (
+    log_event,
+    ACTION_PRICE_CHANGED,
+    ACTION_PRODUCT_DELETED,
+)
 
 
 def _verify_product_permissions(db: Session, restaurant_id: int, current_user):
@@ -53,6 +58,18 @@ def update_product_service(db: Session, product_id: int, product_data, current_u
 
     _verify_product_permissions(db, product.restaurant_id, current_user)
 
+    # Auditoría: el cambio de precio queda registrado ANTES de pisarlo
+    # (atómico con el commit de la actualización).
+    old_price = float(product.price or 0)
+    new_price = float(product_data.price or 0)
+    if round(old_price, 2) != round(new_price, 2):
+        log_event(
+            db, product.restaurant_id, ACTION_PRICE_CHANGED, actor=current_user,
+            entity="producto", entity_id=product.id,
+            detail=f"'{product.name}': precio ${old_price:,.0f} -> ${new_price:,.0f}",
+            commit=False,
+        )
+
     product.name = product_data.name
     product.description = product_data.description
     product.price = product_data.price
@@ -92,6 +109,12 @@ def delete_product_service(db: Session, product_id: int, current_user):
     _verify_product_permissions(db, product.restaurant_id, current_user)
 
     product.active = False
+    log_event(
+        db, product.restaurant_id, ACTION_PRODUCT_DELETED, actor=current_user,
+        entity="producto", entity_id=product.id,
+        detail=f"Producto '{product.name}' eliminado del catálogo",
+        commit=False,
+    )
     db.commit()
 
     return {"message": "Producto eliminado correctamente"}

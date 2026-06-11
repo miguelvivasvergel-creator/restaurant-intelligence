@@ -17,6 +17,22 @@ from app.models.user_model import User
 from app.schemas.sale_schema import SaleCreate, CashOpenCreate, CashCloseCreate, AddPaymentRequest
 from app.core.websocket_manager import manager
 from app.core.tenant_policy import assert_restaurant_access, assert_object_belongs_to_tenant
+# Motor de precios de productos configurables (Pilar 1 — universalidad). El cálculo
+# vive en `pricing_engine` para testearlo aislado y reutilizarlo. Se conserva el
+# nombre histórico `_compute_configurable_product_price` como alias porque es la
+# API que consumen los tests de regresión y el resto de este servicio.
+# SEGURIDAD (C1): jamás se confía en el precio enviado por el cliente; el motor lo
+# reconstruye desde `modifiers_config` (servidor) + `selected_options`. Devuelve
+# None si el producto no es configurable -> el llamador usa product.price.
+from app.services.pricing_engine import compute_configurable_price as _compute_configurable_product_price
+# Auditoría anti-fraude: registra quién canceló ventas y abrió/cerró caja.
+# log_event jamás propaga errores (la operación principal nunca se rompe).
+from app.services.audit_service import (
+    log_event,
+    ACTION_SALE_CANCELLED,
+    ACTION_CASH_OPENED,
+    ACTION_CASH_CLOSED,
+)
 
 PAYMENT_METHOD_MAP = {
     "efectivo": "cash", "cash": "cash",
@@ -35,6 +51,21 @@ async def _broadcast_safe(restaurant_id: int, data: dict):
         logger.warning(f"Error broadcasting a restaurante {restaurant_id}: {e}")
 
 
+def _lock_ingredient(db: Session, ingredient_id: int):
+    """SELECT ... FOR UPDATE de un ingrediente, compatible con Oracle.
+
+    Nunca usar .first() junto a with_for_update(): .first() emite
+    FETCH FIRST 1 ROWS ONLY y Oracle no permite FOR UPDATE sobre esa
+    subconsulta (ORA-02014). Se filtra por PK, así que .all() devuelve a lo
+    sumo una fila.
+    """
+    rows = db.query(Ingredient).filter(
+        Ingredient.id == ingredient_id,
+        Ingredient.active == True
+    ).with_for_update().all()
+    return rows[0] if rows else None
+
+
 def _generate_invoice_number(restaurant_id: int):
     timestamp = datetime.now().strftime("%Y%m%d%H%M")
     random_str = ''.join(random.choices(string.ascii_uppercase + string.digits, k=4))
@@ -46,108 +77,6 @@ def _compute_margin_pct(price: float, cost: float) -> float | None:
     if price and cost and float(price) > 0 and float(cost) > 0:
         return round(((float(price) - float(cost)) / float(price)) * 100, 2)
     return None
-
-
-def _compute_configurable_product_price(product, selected_options) -> Optional[float]:
-    """
-    Recalcula en el SERVIDOR el precio de un producto configurable (Pizza Builder),
-    espejando exactamente la lógica de `PizzaBuilderModal.jsx`.
-
-    SEGURIDAD (C1): nunca se debe confiar en el precio enviado por el cliente
-    (`custom_unit_price`). El precio se reconstruye a partir de:
-      - `product.modifiers_config` (fuente de verdad, almacenada en el servidor)
-      - `selected_options` (sabores y extras elegidos por el cliente)
-
-    Devuelve None si el producto no es configurable o no hay datos suficientes,
-    en cuyo caso el llamador debe caer en `product.price`.
-    """
-    import json
-
-    cfg_raw = getattr(product, "modifiers_config", None)
-    if not cfg_raw or not selected_options:
-        return None
-
-    try:
-        cfg = json.loads(cfg_raw) if isinstance(cfg_raw, str) else cfg_raw
-        opts = json.loads(selected_options) if isinstance(selected_options, str) else selected_options
-    except Exception:
-        return None
-
-    if not isinstance(cfg, dict) or not isinstance(opts, dict):
-        return None
-
-    base = float(product.price or 0)
-    flavor_groups = cfg.get("flavor_groups", []) or []
-    free_flavors = cfg.get("free_flavors_count", 2)
-    extra_flavor_price = float(cfg.get("extra_flavor_price", 0) or 0)
-    mix_logic = cfg.get("mix_logic", "highest_tier")
-
-    used_flavors = list({f for f in (opts.get("flavors", []) or [])})
-    used_extras = opts.get("extras", []) or []
-
-    # Mapa nombre_sabor -> {groupIndex, priceImpact, groupName} (sobre TODOS los grupos)
-    flavor_index = {}
-    for gi, g in enumerate(flavor_groups):
-        for fname in (g.get("flavors", []) or []):
-            flavor_index[fname] = {
-                "groupIndex": gi,
-                "priceImpact": float(g.get("price_impact", 0) or 0),
-                "groupName": g.get("name") or "",
-            }
-
-    flavor_objs = [flavor_index[n] for n in used_flavors if n in flavor_index]
-
-    # ── CÁLCULO DEL NIVEL DE PRECIO (3 modos, en orden de prioridad) ──────────
-    promotions = cfg.get("promotions") or []
-    if promotions:
-        # MODELO DINÁMICO (configurable por el admin):
-        #   base = nivel más caro entre los sabores elegidos
-        #   + reglas de promoción por NOMBRE de grupo: "si hay >= min_count
-        #     sabores del grupo X, cobrar como el grupo Y".
-        impact = max([0.0] + [f["priceImpact"] for f in flavor_objs])
-        impact_by_group = {(g.get("name") or ""): float(g.get("price_impact", 0) or 0)
-                           for g in flavor_groups}
-        for promo in promotions:
-            grp = promo.get("group")
-            target = promo.get("charge_as")
-            min_count = int(promo.get("min_count", 2) or 2)
-            cnt = sum(1 for f in flavor_objs if f["groupName"] == grp)
-            if grp and target and cnt >= min_count and target in impact_by_group:
-                impact = max(impact, impact_by_group[target])
-        base += impact
-    elif mix_logic == "special_to_additional_promotion":
-        # LEGACY (índices fijos) — preserva el comportamiento de configs antiguas
-        special_count = sum(1 for f in flavor_objs if f["groupIndex"] == 1)
-        adicional_count = sum(1 for f in flavor_objs if f["groupIndex"] == 2)
-        impact_1 = float(flavor_groups[1].get("price_impact", 0) or 0) if len(flavor_groups) > 1 else 0
-        impact_2 = float(flavor_groups[2].get("price_impact", 0) or 0) if len(flavor_groups) > 2 else 0
-        if adicional_count > 0:
-            base += impact_2
-        elif special_count >= 2:
-            base += impact_2
-        elif special_count == 1:
-            base += impact_1
-    else:
-        # highest_tier: gana el mayor impacto de los sabores usados
-        impacts = [f["priceImpact"] for f in flavor_objs]
-        base += max([0.0] + impacts)
-
-    # Sabores extra más allá de la cuota gratuita
-    extra_flavor_count = max(0, len(used_flavors) - int(free_flavors))
-    base += extra_flavor_count * extra_flavor_price
-
-    # Extras / adicionales (borde de queso, etc.): cada uno suma el price_impact del grupo de extras
-    extras_group = None
-    for g in flavor_groups:
-        n = (g.get("name") or "").lower()
-        if n in ("adicionales", "adicional", "extras") or "borde" in n:
-            extras_group = g
-            break
-    if extras_group and used_extras:
-        ep = float(extras_group.get("price_impact", 0) or 0)
-        base += len(used_extras) * ep
-
-    return round(base, 2)
 
 
 def _descontar_stock_ingredientes(db: Session, product_id: int, quantity: int, sale_id: int):
@@ -293,10 +222,7 @@ def _descontar_pizza_ingredientes(
         flavor_product = db.query(Product).filter(Product.id == flavor_product_id).first()
 
         for ri in recipe_items:
-            ingredient = db.query(Ingredient).filter(
-                Ingredient.id == ri.ingredient_id,
-                Ingredient.active == True
-            ).with_for_update().first()
+            ingredient = _lock_ingredient(db, ri.ingredient_id)
 
             if not ingredient or not ingredient.track_inventory:
                 continue
@@ -352,10 +278,7 @@ def _descontar_pizza_ingredientes(
             continue
 
         for ri in recipe_items:
-            ingredient = db.query(Ingredient).filter(
-                Ingredient.id == ri.ingredient_id,
-                Ingredient.active == True
-            ).with_for_update().first()
+            ingredient = _lock_ingredient(db, ri.ingredient_id)
 
             if not ingredient or not ingredient.track_inventory:
                 continue
@@ -421,10 +344,7 @@ def _devolver_pizza_ingredientes(
             continue
 
         for ri in recipe_items:
-            ingredient = db.query(Ingredient).filter(
-                Ingredient.id == ri.ingredient_id,
-                Ingredient.active == True
-            ).with_for_update().first()
+            ingredient = _lock_ingredient(db, ri.ingredient_id)
 
             if not ingredient or not ingredient.track_inventory:
                 continue
@@ -474,10 +394,7 @@ def _devolver_pizza_ingredientes(
                 continue
 
             for ri in recipe_items:
-                ingredient = db.query(Ingredient).filter(
-                    Ingredient.id == ri.ingredient_id,
-                    Ingredient.active == True
-                ).with_for_update().first()
+                ingredient = _lock_ingredient(db, ri.ingredient_id)
 
                 if not ingredient or not ingredient.track_inventory:
                     continue
@@ -924,11 +841,22 @@ def open_cash_session_service(db: Session, data: CashOpenCreate, current_user):
         db.add(new_session)
         db.commit()
         db.refresh(new_session)
+        log_event(
+            db, data.restaurant_id, ACTION_CASH_OPENED, actor=current_user,
+            entity="caja", entity_id=new_session.id,
+            detail=f"Apertura de caja con base ${float(data.opening_amount):,.0f}",
+        )
         return new_session
 
     new_session = db.query(CashSession).filter(
         CashSession.restaurant_id == data.restaurant_id
     ).order_by(CashSession.id.desc()).first()
+    if new_session:
+        log_event(
+            db, data.restaurant_id, ACTION_CASH_OPENED, actor=current_user,
+            entity="caja", entity_id=new_session.id,
+            detail=f"Apertura de caja con base ${float(data.opening_amount):,.0f}",
+        )
     return new_session
 
 
@@ -979,6 +907,17 @@ def close_cash_session_service(db: Session, cash_session_id: int, data: CashClos
         db.commit()
 
     db.refresh(session)
+
+    # Auditoría: el cierre con el monto declarado permite al dueño detectar
+    # descuadres comparando contra las ventas de la sesión.
+    log_event(
+        db, session.restaurant_id, ACTION_CASH_CLOSED, actor=current_user,
+        entity="caja", entity_id=session.id,
+        detail=(
+            f"Cierre de caja #{session.id} | declarado ${float(data.closing_amount):,.0f} | "
+            f"base inicial ${float(session.opening_amount or 0):,.0f}"
+        ),
+    )
     return session
 
 
@@ -1139,6 +1078,24 @@ async def update_sale_status_service(db: Session, sale_id: int, status: str, cur
 
     old_status = sale.status
     sale.status = status
+
+    # Auditoría: las cancelaciones son el evento anti-fraude #1 (atómico con
+    # la transacción de cancelación: si esto se revierte, el evento también).
+    if status == "cancelada":
+        log_event(
+            db,
+            sale.restaurant_id,
+            ACTION_SALE_CANCELLED,
+            actor=current_user,
+            entity="venta",
+            entity_id=sale.id,
+            detail=(
+                f"Factura {sale.invoice_number} cancelada | total ${float(sale.total):,.0f} | "
+                f"estado previo '{old_status}'"
+            ),
+            commit=False,
+        )
+
     db.commit()
 
     # Si pasa a confirmada, avisar por WhatsApp al cliente que ya está en cocina

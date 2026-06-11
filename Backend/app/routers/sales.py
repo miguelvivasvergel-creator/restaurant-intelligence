@@ -87,6 +87,12 @@ async def create_sale(
     db: Session = Depends(get_db),
     current_user = Depends(require_employee)
 ):
+    # Modo solo-lectura: una suscripción vencida/suspendida puede consultar
+    # todo pero no registrar ventas (402). No-op para suscripciones activas.
+    from app.core import plans
+    from app.core.feature_gate import assert_feature
+    assert_feature(db, sale.restaurant_id, plans.FEATURE_POS)
+
     return await create_sale_service(db, sale, current_user)
 
 
@@ -189,6 +195,12 @@ async def create_public_sale(
     ).first()
     if not restaurant:
         raise HTTPException(status_code=404, detail="Restaurante no encontrado o inactivo")
+
+    # Gating por plan: los pedidos online del menú público son feature de pago.
+    # Las cuentas existentes (plan 'fundador') la tienen incluida.
+    from app.core import plans
+    from app.core.feature_gate import assert_feature
+    assert_feature(db, sale.restaurant_id, plans.FEATURE_ONLINE_ORDERS)
 
     # 2. Buscar un usuario para asignar la venta pública
     #    Primero el owner, luego cualquier admin, luego cualquier usuario

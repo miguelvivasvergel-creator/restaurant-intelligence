@@ -23,6 +23,8 @@ import WaiterPOS from "./pages/WaiterPOS";
 import PublicMenu from "./pages/PublicMenu";
 import FinancesHub from "./pages/FinancesHub";
 import OperationsHub from "./pages/OperationsHub";
+import Subscription from "./pages/Subscription";
+import AuditLog from "./pages/AuditLog";
 
 import WaiterPortal from "./pages/WaiterPortal";
 import DeliveryPortal from "./pages/DeliveryPortal";
@@ -187,6 +189,24 @@ function App() {
           element={
             <ProtectedRoute>
               <FinancesHub />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/subscription"
+          element={
+            <ProtectedRoute>
+              <Subscription />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/audit"
+          element={
+            <ProtectedRoute>
+              <AuditLog />
             </ProtectedRoute>
           }
         />

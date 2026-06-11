@@ -26,6 +26,13 @@ class Restaurant(Base):
     # Sistema de personalización visual (Apariencia): JSON con colores, fuentes,
     # radio, escala y densidad. Ver Frontend/src/theme. Null = valores por defecto.
     theme_config = Column(Text, nullable=True)
+
+    # Suscripción SaaS (ver app/core/plans.py). 'fundador' = acceso completo,
+    # default de las cuentas existentes para que el gating no rompa nada.
+    plan = Column(String(30), nullable=True, default="fundador")
+    plan_status = Column(String(20), nullable=True, default="active")
+    trial_ends_at = Column(DateTime, nullable=True)
+    plan_period_end = Column(DateTime, nullable=True)
     
     @property
     def has_whatsapp_token(self) -> bool:
