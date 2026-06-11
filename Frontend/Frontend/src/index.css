@@ -73,8 +73,15 @@ html {
 
 body {
   margin: 0;
-  background: var(--bg);
+  /* Gradiente imperceptible: el canvas "respira" sin cambiar la paleta */
+  background: linear-gradient(180deg, var(--bg-soft) 0%, var(--bg) 240px);
+  background-attachment: fixed;
   color: var(--text);
+}
+
+/* Números alineados en tablas y KPIs (no saltan al cambiar dígitos) */
+table, td, th {
+  font-variant-numeric: tabular-nums;
 }
 
 #root {

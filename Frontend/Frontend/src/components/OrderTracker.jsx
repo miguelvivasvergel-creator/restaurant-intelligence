@@ -1,6 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { salesService } from "../services/salesService";
+import {
+  IconInbox,
+  IconChefHat,
+  IconBike,
+  IconShoppingBag,
+  IconCheckOutline,
+  IconBan,
+} from "./ui/Icons";
 
 const OrderTracker = ({ invoiceNumber, onClose, inline = false }) => {
   const [status, setStatus] = useState("creada");
@@ -43,17 +51,17 @@ const OrderTracker = ({ invoiceNumber, onClose, inline = false }) => {
   // Variantes
   const isDelivery = saleType === "delivery";
   const steps = [
-    { key: "step0", label: "Recibido", icon: "📥" },
-    { key: "step1", label: "En preparación", icon: "🍳" },
-    { 
-      key: "step2", 
-      label: isDelivery ? "En Camino" : "Listo para recoger", 
-      icon: isDelivery ? "🛵" : "🛍️" 
+    { key: "step0", label: "Recibido", icon: <IconInbox size={15} /> },
+    { key: "step1", label: "En preparación", icon: <IconChefHat size={15} /> },
+    {
+      key: "step2",
+      label: isDelivery ? "En camino" : "Listo para recoger",
+      icon: isDelivery ? <IconBike size={15} /> : <IconShoppingBag size={15} />
     },
-    { 
-      key: "step3", 
-      label: "Entregado", 
-      icon: isDelivery ? "🚀" : "✅" 
+    {
+      key: "step3",
+      label: "Entregado",
+      icon: <IconCheckOutline size={15} />
     }
   ];
 
@@ -70,8 +78,8 @@ const OrderTracker = ({ invoiceNumber, onClose, inline = false }) => {
       </div>
 
       {status === "cancelada" ? (
-        <div style={styles.canceladoBox}>
-          🚫 Tu pedido ha sido cancelado.
+        <div style={{ ...styles.canceladoBox, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+          <IconBan size={16} /> Tu pedido fue cancelado.
         </div>
       ) : (
         <div style={styles.stepper}>

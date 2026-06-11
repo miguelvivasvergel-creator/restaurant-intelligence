@@ -13,6 +13,16 @@ import { salesService } from "../services/salesService";
 import { staffService } from "../services/staffService";
 import { deliveryService } from "../services/deliveryService";
 import { toast } from "../store/useToastStore";
+import {
+  IconUserOutline,
+  IconChat,
+  IconEyeOpen,
+  IconBike,
+  IconSiren,
+  IconMapPin,
+  IconPackage,
+  IconSmartphone,
+} from "../components/ui/Icons";
 import { useWebSocket } from "../hooks/useWebSocket";
 import { IconPizza } from "../components/ui/Icons";
 import { decodeToken } from "../utils/authUtils";
@@ -632,8 +642,8 @@ const Orders = ({ isComponent = false }) => {
       {pausedPhones.length > 0 && (
         <div style={styles.supportAlertBanner}>
           <div style={styles.supportAlertHeader}>
-            <span style={{ fontSize: "16px" }}>🙋‍♂️</span>
-            <span style={{ fontWeight: "700", color: "#DC2626" }}>Clientes esperando soporte humano en WhatsApp:</span>
+            <span style={{ display: "flex", color: "#DC2626" }}><IconUserOutline size={16} /></span>
+            <span style={{ fontWeight: "700", color: "#DC2626" }}>Clientes esperando que una persona los atienda en WhatsApp:</span>
           </div>
           <div style={styles.supportAlertList}>
             {pausedPhones.map((phone) => {
@@ -649,7 +659,7 @@ const Orders = ({ isComponent = false }) => {
                       rel="noopener noreferrer"
                       style={styles.chatSupportBtn}
                     >
-                      💬 Chatear
+                      <IconChat size={13} style={{ verticalAlign: "-2px", marginRight: 4 }} />Chatear
                     </a>
                     <button
                       onClick={async () => {
@@ -904,7 +914,7 @@ const Orders = ({ isComponent = false }) => {
                                     }}
                                     title="Abrir chat en WhatsApp"
                                   >
-                                    💬 {order.customer_phone}
+                                    <IconChat size={12} style={{ verticalAlign: "-2px", marginRight: 3 }} />{order.customer_phone}
                                   </a>
                                   {pausedPhones.includes(order.customer_phone.replace(/\D/g, "")) && (
                                     <button
@@ -986,7 +996,7 @@ const Orders = ({ isComponent = false }) => {
                               style={styles.proofBtn}
                               onClick={() => setProofModalImage(order.payment_proof)}
                             >
-                              👁️ Ver Comprobante
+                              <IconEyeOpen size={14} style={{ verticalAlign: "-2px", marginRight: 5 }} />Ver comprobante
                             </motion.button>
                           )}
 
@@ -1003,7 +1013,7 @@ const Orders = ({ isComponent = false }) => {
                                 setDispatchModalOpen(true);
                               }}
                             >
-                              🛵 Despachar
+                              <IconBike size={14} style={{ verticalAlign: "-2px", marginRight: 5 }} />Despachar
                             </motion.button>
                           )}
 
@@ -1040,7 +1050,7 @@ const Orders = ({ isComponent = false }) => {
                                   }
                                 }}
                               >
-                                🚨 Forzar Cancelación
+                                <IconSiren size={14} style={{ verticalAlign: "-2px", marginRight: 5 }} />Forzar cancelación
                               </motion.button>
                             )}
                           </div>
@@ -1266,12 +1276,14 @@ const Orders = ({ isComponent = false }) => {
             >
               <div style={styles.modalHeader}>
                 <div>
-                  <h2 style={styles.modalTitle}>🛵 Despachar Domicilio</h2>
+                  <h2 style={{ ...styles.modalTitle, display: "flex", alignItems: "center", gap: 8 }}>
+                    <IconBike size={18} /> Despachar domicilio
+                  </h2>
                   <p style={styles.modalText}>
-                    Factura: <strong>{dispatchOrder.invoice_number}</strong> ·{" "}
+                    Pedido: <strong>{dispatchOrder.invoice_number}</strong> ·{" "}
                     <strong style={{ color: "var(--text-muted)" }}>{dispatchOrder.customer_name}</strong>
                     {dispatchOrder.delivery_address && (
-                      <> · 📍 {dispatchOrder.delivery_address}</>
+                      <> · <IconMapPin size={12} style={{ verticalAlign: "-1px" }} /> {dispatchOrder.delivery_address}</>
                     )}
                   </p>
                 </div>
@@ -1295,7 +1307,7 @@ const Orders = ({ isComponent = false }) => {
                   }}
                   onClick={() => setDispatchTab("interno")}
                 >
-                  🏍️ Domiciliario de Planta
+                  <IconBike size={14} style={{ verticalAlign: "-2px", marginRight: 5 }} />Domiciliario propio
                 </button>
                 <button
                   style={{
@@ -1304,7 +1316,7 @@ const Orders = ({ isComponent = false }) => {
                   }}
                   onClick={() => setDispatchTab("externo")}
                 >
-                  📦 Mensajería Externa
+                  <IconPackage size={14} style={{ verticalAlign: "-2px", marginRight: 5 }} />Mensajería externa
                 </button>
               </div>
 
@@ -1394,7 +1406,7 @@ const Orders = ({ isComponent = false }) => {
                           <div style={{ flex: 1 }}>
                             <strong style={{ fontSize: 14, color: "var(--text)" }}>{svc.name}</strong>
                             <p style={{ margin: 0, fontSize: 11, color: "var(--text-muted)" }}>
-                              📱 {svc.phone}
+                              <IconSmartphone size={11} style={{ verticalAlign: "-1px", marginRight: 3 }} />{svc.phone}
                             </p>
                           </div>
                           <span

@@ -809,7 +809,7 @@ const Login = () => {
 
       {/* Mobile-only: bottom brand */}
       <p style={styles.mobileCredit}>
-        Hecho con ❤️ por <strong>Rivelys</strong>
+        Hecho por <strong>Rivelis</strong>
       </p>
     </div>
   );

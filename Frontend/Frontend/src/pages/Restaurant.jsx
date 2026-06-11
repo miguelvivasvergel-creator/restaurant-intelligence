@@ -10,6 +10,7 @@ import { toast } from "../store/useToastStore";
 import AppearancePanel from "../components/AppearancePanel";
 import TableQRSection from "../components/ui/TableQRSection";
 import BillingSettings from "../components/ui/BillingSettings";
+import { IconBot } from "../components/ui/Icons";
 
 /* ═══════════════════════════════════════════════════════════════════
    SVG ICONS
@@ -497,7 +498,7 @@ const Restaurant = () => {
                     <div style={styles.infoRow}>
                       <span style={styles.infoLabel}>Bot WhatsApp</span>
                       <strong style={{...styles.infoValue, color: restaurant.has_whatsapp_token ? "#0F766E" : "var(--text-muted)"}}>
-                        {restaurant.has_whatsapp_token ? "🤖 Conectado" : "No configurado"}
+                        {restaurant.has_whatsapp_token ? (<><IconBot size={13} style={{ verticalAlign: "-2px", marginRight: 4 }} />Conectado</>) : "No configurado"}
                       </strong>
                     </div>
 
@@ -717,12 +718,12 @@ const Restaurant = () => {
               >
                 <div style={styles.statusGrid}>
                   <div style={styles.statusCard}>
-                    <span style={styles.statusLabel}>Identificador UUID</span>
+                    <span style={styles.statusLabel}>Código de tu restaurante</span>
                     <span style={styles.uuidText}>{restaurant.id}</span>
                   </div>
 
                   <div style={styles.statusCard}>
-                    <span style={styles.statusLabel}>Estatus Técnico</span>
+                    <span style={styles.statusLabel}>Estado</span>
                     <div style={styles.statusBadgeWrapper}>
                       <span
                         style={{
@@ -746,7 +747,7 @@ const Restaurant = () => {
                 </div>
 
                 <div style={styles.noteBox}>
-                  Este registro vincula de forma única tu punto de venta físico con los módulos inteligentes de Rivelis. No compartas el Identificador UUID.
+                  Este código identifica tu restaurante dentro de Rivelis (aparece en los enlaces del menú y los portales). No necesitas compartirlo con nadie.
                 </div>
               </SectionCard>
 

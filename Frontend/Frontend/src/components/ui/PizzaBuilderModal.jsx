@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { productsService } from "../../services/productsService";
+import { IconPizza } from "./Icons";
 
 /**
  * PizzaBuilderModal — Constructor de pizzas "estilo Rappi".
@@ -432,7 +433,7 @@ export default function PizzaBuilderModal({ product, isOpen, onClose, onAddToCar
             {(cfg?.image_url || product?.image_url) ? (
               <img src={cfg?.image_url || product?.image_url} alt={product?.name} style={s.heroImg} />
             ) : (
-              <div style={{ ...s.heroImg, ...s.heroPlaceholder }}>🍕</div>
+              <div style={{ ...s.heroImg, ...s.heroPlaceholder }}><IconPizza size={42} /></div>
             )}
             <div style={s.heroOverlay} />
             <button style={s.closeBtn} onClick={onClose}>

@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { salesService } from "../services/salesService";
 import { restaurantService } from "../services/restaurantService";
 import { toast } from "../store/useToastStore";
+import { IconBike, IconWarningOutline, IconCash, IconCheckOutline } from "../components/ui/Icons";
 
 /**
  * DeliveryPortal - Interfaz independiente para domiciliarios.
@@ -52,7 +53,7 @@ const DeliveryPortal = () => {
   useEffect(() => {
     if (orders.length > previousOrdersCount.current) {
       if (previousOrdersCount.current > 0) { // No alertar en la carga inicial
-        toast.success("¡Te han asignado un nuevo pedido! 🏍️");
+        toast.success("¡Te asignaron un nuevo pedido!");
         // Intentar reproducir un sonido de notificación usando Web Audio API
         try {
           const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -159,7 +160,7 @@ const DeliveryPortal = () => {
         <div style={styles.headerTop}>
            <h1 style={styles.brandTitle}>{restaurant?.name}</h1>
            <div style={styles.headerMeta}>
-             <span style={styles.staffName}>🏍️ {currentStaff?.name}</span>
+             <span style={{ ...styles.staffName, display: "inline-flex", alignItems: "center", gap: 5 }}><IconBike size={14} /> {currentStaff?.name}</span>
              <button onClick={() => { 
                setIsAuthenticated(false); 
                setCurrentStaff(null); 
@@ -181,7 +182,7 @@ const DeliveryPortal = () => {
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} 
               style={styles.emptyState}
             >
-              <div style={styles.emptyIcon}>🏍️</div>
+              <div style={styles.emptyIcon}><IconBike size={36} /></div>
               <h3>No tienes pedidos asignados</h3>
               <p>Esperando a que la cocina despache nuevos pedidos a tu nombre...</p>
             </motion.div>
@@ -233,11 +234,11 @@ const DeliveryPortal = () => {
                   </div>
                   <div style={styles.paymentMethod}>
                     {order.payment_method === 'pending' ? (
-                      <span style={{ color: "var(--warning)" }}>⚠️ PAGO PENDIENTE (COBRAR)</span>
+                      <span style={{ color: "var(--warning)", display: "inline-flex", alignItems: "center", gap: 5 }}><IconWarningOutline size={13} /> PAGO PENDIENTE (COBRAR)</span>
                     ) : order.payment_method === 'cash' || order.payment_method === 'efectivo' ? (
-                      <span style={{ color: "var(--warning)" }}>💵 EFECTIVO (COBRAR AL ENTREGAR)</span>
+                      <span style={{ color: "var(--warning)", display: "inline-flex", alignItems: "center", gap: 5 }}><IconCash size={13} /> EFECTIVO (COBRAR AL ENTREGAR)</span>
                     ) : (
-                      <span style={{ color: "var(--success)" }}>✅ YA PAGADO ({order.payment_method})</span>
+                      <span style={{ color: "var(--success)", display: "inline-flex", alignItems: "center", gap: 5 }}><IconCheckOutline size={13} /> YA PAGADO ({order.payment_method})</span>
                     )}
                   </div>
                 </div>

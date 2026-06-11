@@ -5,6 +5,7 @@ import PageHeader from "../components/ui/PageHeader";
 import { staffService } from "../services/staffService";
 import { restaurantService } from "../services/restaurantService";
 import { toast } from "../store/useToastStore";
+import { IconShuffle } from "../components/ui/Icons";
 
 /* ═══════════════════════════════════════════════════════════════════
    SVG ICONS
@@ -104,7 +105,7 @@ const Staff = ({ isComponent = false }) => {
     if (!window.confirm(`¿Confirmar pago de nómina para ${name}? Esto generará un gasto.`)) return;
     try {
       await staffService.paySalary(id);
-      toast.success(`Pago registrado para ${name} 💸`);
+      toast.success(`Pago registrado para ${name}`);
     } catch (err) {
       toast.error("Error al registrar pago");
     }
@@ -252,7 +253,7 @@ const Staff = ({ isComponent = false }) => {
                           value={form.pin}
                           onChange={e => setForm({...form, pin: e.target.value.replace(/\D/g, "").slice(0,6)})}
                         />
-                        <button type="button" onClick={generatePin} style={styles.genBtn}>🎲</button>
+                        <button type="button" onClick={generatePin} style={styles.genBtn} title="Generar PIN al azar" aria-label="Generar PIN al azar"><IconShuffle size={15} /></button>
                       </div>
                     </div>
                   </div>

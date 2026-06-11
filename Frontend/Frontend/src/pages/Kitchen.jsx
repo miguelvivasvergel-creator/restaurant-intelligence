@@ -144,7 +144,7 @@ const Kitchen = ({ isComponent = false }) => {
       {loading ? (
         <div style={styles.loadingContainer}>
           <span style={styles.spinner} />
-          <p>Sincronizando fogones de cocina...</p>
+          <p>Cargando los pedidos de cocina...</p>
         </div>
       ) : orders.length === 0 ? (
         <div style={{ padding: "40px 0" }}>
@@ -314,7 +314,7 @@ const Kitchen = ({ isComponent = false }) => {
                         style={{ ...styles.actionBtnPrimary, background: "#6b7280", cursor: "not-allowed", opacity: 0.7 }}
                         disabled
                       >
-                        ⏳ Esperando Confirmación de Caja
+                        <IconClock /> Esperando confirmación de caja
                       </button>
                     ) : order.status === "confirmada" ? (
                       <motion.button

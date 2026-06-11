@@ -164,7 +164,7 @@ const GlobalOrderAlert = ({ restaurantId: propId = null }) => {
               : isReady 
               ? `El pedido #${activeAlert.invoice_number?.split('-').pop()} ya salió de cocina.` 
               : activeAlert.payment_method === 'transfer' 
-                ? "🔴 ¡Verificar comprobante de transferencia! Nuevo pedido digital."
+                ? "Nuevo pedido digital: verifica el comprobante de la transferencia."
                 : "Acaban de realizar un pedido desde el menú digital."
             }
           </p>

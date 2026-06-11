@@ -53,7 +53,7 @@ export const useWebSocket = (restaurantId, onMessage) => {
       };
 
       ws.onopen = () => {
-        console.log("WebSocket conectado ✅");
+        console.log("WebSocket conectado");
         reconnectAttemptsRef.current = 0; // Reset del backoff tras conexión exitosa
         if (reconnectTimeoutRef.current) {
           clearTimeout(reconnectTimeoutRef.current);
@@ -63,7 +63,7 @@ export const useWebSocket = (restaurantId, onMessage) => {
 
       ws.onclose = async () => {
         const delay = getBackoffDelay();
-        console.log(`WebSocket desconectado ❌. Reintentando en ${Math.round(delay)}ms...`);
+        console.log(`WebSocket desconectado. Reintentando en ${Math.round(delay)}ms...`);
         // Si el token está expirado, forzar un refresh usando el interceptor HTTP.
         try {
             await api.get("/auth/me");

@@ -11,7 +11,7 @@ import { productsService } from "../services/productsService";
 import { ingredientsService } from "../services/ingredientsService";
 import { imageService } from "../services/imageService";
 import { toast } from "../store/useToastStore";
-import { IconPizza, IconWarningOutline } from "../components/ui/Icons";
+import { IconPizza, IconWarningOutline, IconPackage } from "../components/ui/Icons";
 
 const emptyForm = {
   name: "",
@@ -245,7 +245,7 @@ function PizzaConfiguratorTab({ value, onChange, onSave, saving, availableFlavor
           {/* Aviso: cobro por sabor extra inalcanzable (máximo <= gratis) */}
           {cfg.extra_flavor_price > 0 && cfg.max_flavors > 0 && cfg.max_flavors <= cfg.free_flavors_count && (
             <div style={{ padding: "10px 14px", background: "rgba(217,119,6,0.08)", border: "1px solid rgba(217,119,6,0.3)", borderRadius: 10, fontSize: 12.5, color: "#B45309", lineHeight: 1.5 }}>
-              ⚠️ El <strong>precio por sabor extra</strong> nunca se cobrará: el <strong>máximo de sabores ({cfg.max_flavors})</strong> no supera los <strong>sabores gratis ({cfg.free_flavors_count})</strong>. Sube el máximo (o ponlo en 0 = sin límite) para que el cliente pueda agregar un sabor de pago.
+              <IconWarningOutline size={13} style={{ verticalAlign: "-2px", marginRight: 4 }} /> El <strong>precio por sabor extra</strong> nunca se cobrará: el <strong>máximo de sabores ({cfg.max_flavors})</strong> no supera los <strong>sabores gratis ({cfg.free_flavors_count})</strong>. Sube el máximo (o ponlo en 0 = sin límite) para que el cliente pueda agregar un sabor de pago.
             </div>
           )}
 
@@ -926,7 +926,7 @@ const Products = () => {
 
               <div style={{ padding: "12px 16px", background: "var(--bg-soft)", borderRadius: "12px", border: "1px solid var(--border)", marginBottom: "16px" }}>
                 <p style={{ margin: 0, fontSize: "13px", color: "var(--text-muted)", lineHeight: 1.6 }}>
-                  📦 <strong>El stock se calcula automáticamente</strong> según los ingredientes disponibles y la receta del plato.
+                  <IconPackage size={13} style={{ verticalAlign: "-2px", marginRight: 4 }} /> <strong>El stock se calcula solo</strong> según los ingredientes disponibles y la receta del plato.
                   {editingProductId ? " Configura la receta en la pestaña \"Receta\"." : " Después de crear el producto, configura su receta."}
                 </p>
               </div>
@@ -1083,11 +1083,11 @@ const Products = () => {
                             style={styles.thumbImg} 
                             onError={(e) => {
                               e.target.onerror = null; 
-                              e.target.src = "https://placehold.co/100x100/1e293b/white?text=📦";
+                              e.target.src = "https://placehold.co/100x100/1e293b/white?text=Sin+foto";
                             }}
                           />
                         ) : (
-                          <div style={styles.thumbPlaceholder}>📦</div>
+                          <div style={styles.thumbPlaceholder}><IconPackage size={18} /></div>
                         )}
                       </div>
                       <div style={styles.productInfo}>

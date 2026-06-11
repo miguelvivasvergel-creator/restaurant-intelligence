@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { authService } from "../services/authService";
 import { toast } from "../store/useToastStore";
+import { IconLock } from "./ui/Icons";
 
 const StaffLockScreen = ({ onUnlock, restaurantId }) => {
   const [pin, setPin] = useState("");
@@ -65,9 +66,9 @@ const StaffLockScreen = ({ onUnlock, restaurantId }) => {
         animate={{ scale: 1, y: 0 }}
         style={styles.card}
       >
-        <div style={styles.logoCircle}>🔐</div>
-        <h2 style={styles.title}>Estación Protegida</h2>
-        <p style={styles.subtitle}>Ingresa tu PIN para desbloquear la consola</p>
+        <div style={styles.logoCircle}><IconLock size={24} /></div>
+        <h2 style={styles.title}>Pantalla bloqueada</h2>
+        <p style={styles.subtitle}>Ingresa tu PIN para continuar</p>
         
         <div style={styles.pinDisplay}>
           {[0, 1, 2, 3].map((i) => (

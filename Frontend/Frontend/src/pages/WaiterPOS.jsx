@@ -6,7 +6,7 @@ import { salesService } from "../services/salesService";
 import { restaurantService } from "../services/restaurantService";
 import { toast } from "../store/useToastStore";
 import PizzaBuilderModal from "../components/ui/PizzaBuilderModal";
-import { IconPizza, IconBurger, IconDrink, IconDish } from "../components/ui/Icons";
+import { IconPizza, IconBurger, IconDrink, IconDish, IconClock, IconCash, IconCreditCard, IconSmartphone, IconChefHat } from "../components/ui/Icons";
 
 /**
  * WaiterPOS - Comandero Premium para Meseros
@@ -448,30 +448,31 @@ const WaiterPOS = ({ isComponent = false }) => {
                 <label style={styles.inputLabel}>Método de Pago inicial</label>
                 <div style={styles.paymentGrid}>
                   {[
-                    { id: "pending", label: "Pendiente (Cobrar luego) 🕒", color: "#D97706" },
-                    { id: "cash", label: "Efectivo 💵", color: "#0D9488" },
-                    { id: "card", label: "Tarjetas 💳", color: "#2563EB" },
-                    { id: "transfer", label: "Transferencia 📱", color: "#8b5cf6" }
+                    { id: "pending", label: "Cobrar después", icon: <IconClock size={14} />, color: "#D97706" },
+                    { id: "cash", label: "Efectivo", icon: <IconCash size={14} />, color: "#0D9488" },
+                    { id: "card", label: "Tarjeta", icon: <IconCreditCard size={14} />, color: "#2563EB" },
+                    { id: "transfer", label: "Transferencia", icon: <IconSmartphone size={14} />, color: "#8b5cf6" }
                   ].map(method => (
-                    <motion.button 
+                    <motion.button
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
                       key={method.id}
                       style={{
+                        display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
                         ...styles.paymentBtn,
                         ...(orderInfo.payment_method === method.id ? { ...styles.paymentBtnActive, borderColor: method.color, color: method.color } : {})
                       }}
                       onClick={() => setOrderInfo({...orderInfo, payment_method: method.id})}
                     >
-                      {method.label}
+                      {method.icon}{method.label}
                     </motion.button>
                   ))}
                 </div>
               </div>
 
               <div style={styles.inputGroup}>
-                <label style={styles.inputLabel}>Indicaciones Especiales (Cocina)</label>
-                <textarea 
+                <label style={styles.inputLabel}>Notas para la cocina</label>
+                <textarea
                   style={styles.areaInput}
                   placeholder="Ej. Término 3/4, sin cebolla, hielo aparte..."
                   value={orderInfo.notes}
@@ -495,7 +496,7 @@ const WaiterPOS = ({ isComponent = false }) => {
                   onClick={handleSendOrder}
                   disabled={submitting}
                 >
-                  {submitting ? "Enviando..." : "Mandar a Cocina 🚀"}
+                  {submitting ? "Enviando..." : (<><IconChefHat size={15} style={{ verticalAlign: "-2px", marginRight: 6 }} />Enviar a cocina</>)}
                 </motion.button>
               </div>
             </motion.div>

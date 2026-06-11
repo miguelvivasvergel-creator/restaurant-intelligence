@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
+import { IconCrown, IconChefHat } from "../components/ui/Icons";
 
 const Welcome = () => {
   const navigate = useNavigate();
@@ -38,7 +39,7 @@ const Welcome = () => {
               navigate("/login");
             }}
           >
-            <div style={styles.btnIcon}>👑</div>
+            <div style={styles.btnIcon}><IconCrown size={22} /></div>
             <div style={styles.btnText}>
               <span style={styles.btnTitle}>Acceso Administrativo</span>
               <span style={styles.btnDesc}>Para Dueños y Gerentes</span>
@@ -51,7 +52,7 @@ const Welcome = () => {
             style={styles.secondaryBtn}
             onClick={handleStaffEntry}
           >
-            <div style={styles.btnIcon}>👨‍🍳</div>
+            <div style={styles.btnIcon}><IconChefHat size={22} /></div>
             <div style={styles.btnText}>
               <span style={styles.btnTitle}>Portal de Personal</span>
               <span style={styles.btnDesc}>Meseros, Cocina y Domicilios</span>
