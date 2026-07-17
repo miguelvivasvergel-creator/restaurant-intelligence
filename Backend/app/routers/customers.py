@@ -8,7 +8,7 @@ from app.models.customer_model import Customer
 from app.models.restaurant_model import Restaurant
 from app.models.user_model import User
 from app.schemas.customer_schema import CustomerCreate, CustomerUpdate, CustomerResponse
-from app.core.security import require_employee
+from app.core.security import require_sales_staff
 
 router = APIRouter(prefix="/customers", tags=["Customers"])
 
@@ -39,7 +39,7 @@ def _get_restaurant(db: Session, current_user) -> Restaurant:
 @router.get("", response_model=List[CustomerResponse])
 def get_customers(
     db: Session = Depends(get_db),
-    current_user = Depends(require_employee)
+    current_user = Depends(require_sales_staff)
 ):
     restaurant = _get_restaurant(db, current_user)
     return db.query(Customer).filter(
@@ -54,7 +54,7 @@ def get_customers(
 def get_customer(
     customer_id: int,
     db: Session = Depends(get_db),
-    current_user = Depends(require_employee)
+    current_user = Depends(require_sales_staff)
 ):
     restaurant = _get_restaurant(db, current_user)
     customer = db.query(Customer).filter(
@@ -73,7 +73,7 @@ def get_customer(
 def get_customer_sales(
     customer_id: int,
     db: Session = Depends(get_db),
-    current_user = Depends(require_employee)
+    current_user = Depends(require_sales_staff)
 ):
     from app.models.sale_model import Sale
     restaurant = _get_restaurant(db, current_user)
@@ -101,7 +101,7 @@ def create_customer(
     customer_data: CustomerCreate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user = Depends(require_employee)
+    current_user = Depends(require_sales_staff)
 ):
     restaurant = _get_restaurant(db, current_user)
 
@@ -153,7 +153,7 @@ def update_customer(
     customer_id: int,
     customer_data: CustomerUpdate,
     db: Session = Depends(get_db),
-    current_user = Depends(require_employee)
+    current_user = Depends(require_sales_staff)
 ):
     restaurant = _get_restaurant(db, current_user)
     customer = db.query(Customer).filter(
@@ -182,7 +182,7 @@ def update_customer(
 def delete_customer(
     customer_id: int,
     db: Session = Depends(get_db),
-    current_user = Depends(require_employee)
+    current_user = Depends(require_sales_staff)
 ):
     restaurant = _get_restaurant(db, current_user)
     customer = db.query(Customer).filter(

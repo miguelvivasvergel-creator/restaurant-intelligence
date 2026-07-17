@@ -41,6 +41,8 @@ const StaffPortalLogin = () => {
       try {
         const response = await authService.staffLogin(restaurantId, p);
         sessionStorage.setItem("staff_token", response.access_token);
+        // Marca la sesión como desbloqueada para que Layout no vuelva a pedir el PIN
+        sessionStorage.setItem("staff_unlocked", "true");
       } catch (tokenErr) {
         console.warn("No se pudo obtener token JWT. Continuamos con sesión local de mesero.", tokenErr);
         // Algunos roles (como mesero antiguo) pueden no tener login JWT configurado

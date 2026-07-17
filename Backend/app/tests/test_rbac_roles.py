@@ -53,7 +53,20 @@ def test_cajero_alcance():
     assert subject_has_role(cashier, "waiter") is False
 
 
+def test_domicilio_aislado():
+    # Domicilio (delivery) no debe tocar ventas/clientes (FOH) ni caja ni cocina.
+    delivery = FakeSubject("domicilio")
+    assert subject_has_role(delivery, "delivery") is True
+    assert subject_has_role(delivery, "employee") is True
+    assert subject_has_role(delivery, "cashier") is False
+    assert subject_has_role(delivery, "waiter") is False
+    assert subject_has_role(delivery, "manager") is False
+
+
 def test_cocina_no_ve_caja():
     kitchen = FakeSubject("cocina")
     assert subject_has_role(kitchen, "kitchen") is True
     assert subject_has_role(kitchen, "cashier") is False
+    # Cocina tampoco es "front of house": no crea ventas ni ve clientes.
+    assert subject_has_role(kitchen, "waiter") is False
+    assert subject_has_role(kitchen, "manager") is False

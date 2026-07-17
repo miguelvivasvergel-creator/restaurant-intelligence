@@ -27,6 +27,11 @@ class Restaurant(Base):
     # radio, escala y densidad. Ver Frontend/src/theme. Null = valores por defecto.
     theme_config = Column(Text, nullable=True)
 
+    # Configuración del bot de WhatsApp (ver app/core/bot_config.py): JSON con
+    # domicilio (modo/tarifas/hora pico), tiempo de entrega, moneda y saludo.
+    # Null = valores por defecto, para no alterar el comportamiento existente.
+    bot_config = Column(Text, nullable=True)
+
     # Suscripción SaaS (ver app/core/plans.py). 'fundador' = acceso completo,
     # default de las cuentas existentes para que el gating no rompa nada.
     plan = Column(String(30), nullable=True, default="fundador")

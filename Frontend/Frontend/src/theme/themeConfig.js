@@ -51,7 +51,7 @@ export const RADIUS_OPTIONS = [
   { key: "cuadrado", label: "Cuadrado", sm: "0px", md: "0px", lg: "0px" },
   { key: "suave", label: "Suave", sm: "8px", md: "12px", lg: "16px" },
   { key: "redondeado", label: "Redondeado", sm: "12px", md: "16px", lg: "20px" },
-  { key: "pill", label: "Pill", sm: "999px", md: "999px", lg: "999px" },
+  { key: "pill", label: "Píldora", sm: "999px", md: "999px", lg: "999px" },
 ];
 
 export const SCALE_OPTIONS = [

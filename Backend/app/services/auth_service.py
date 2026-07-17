@@ -278,6 +278,20 @@ class AuthService:
         db.add(db_token)
         db.commit()
 
+        # Registro de acceso en la bitácora de auditoría: queda QUIÉN entró, con qué
+        # rol y desde dónde. El dueño/gerente lo ve en la página de Auditoría.
+        # Nunca rompe el login (log_event traga sus propios errores).
+        from app.services.audit_service import log_event
+        log_event(
+            db,
+            selected_staff.restaurant_id,
+            "acceso",
+            actor=selected_staff,
+            entity="sesion",
+            entity_id=selected_staff.id,
+            detail=f"{selected_staff.name} ({selected_staff.role}) ingresó con su PIN desde {ip_address}",
+        )
+
         logger.info(f"AUTH: Empleado '{selected_staff.name}' inició sesión. Sesión: {session_id}")
 
         return {

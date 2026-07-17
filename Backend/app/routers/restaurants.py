@@ -10,7 +10,7 @@ from app.schemas.restaurant_schema import (
     RestaurantResponse,
     RestaurantPublic
 )
-from app.core.security import require_employee
+from app.core.security import require_employee, require_manager
 
 router = APIRouter(prefix="/restaurants", tags=["Restaurants"])
 
@@ -22,7 +22,7 @@ router = APIRouter(prefix="/restaurants", tags=["Restaurants"])
 def create_restaurant(
     restaurant: RestaurantCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_employee)
+    current_user: User = Depends(require_manager)
 ):
     restaurant_data = restaurant.dict()
     

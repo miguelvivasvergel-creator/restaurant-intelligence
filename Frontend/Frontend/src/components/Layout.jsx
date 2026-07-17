@@ -77,6 +77,10 @@ const Layout = ({ children }) => {
     if (token) {
       const decoded = decodeToken(token);
       const r = decoded?.role?.toLowerCase() || "";
+      // Un User autenticado por contraseña (tiene user_id en el JWT) NO usa PIN:
+      // ya probó su identidad con credenciales. La pantalla de PIN es solo para
+      // sesiones de staff (staff_id), que se desbloquean desde su portal.
+      if (decoded?.user_id) return false;
       if (["admin", "administrador", "owner", "propietario"].includes(r)) return false;
       if (sessionStorage.getItem("staff_unlocked") === "true") return false;
     }
@@ -88,7 +92,10 @@ const Layout = ({ children }) => {
     if (token) {
       const decoded = decodeToken(token);
       const r = decoded?.role?.toLowerCase() || "";
+      if (decoded?.user_id) return false;
       if (["admin", "administrador", "owner", "propietario"].includes(r)) return false;
+      // Ya identificado por PIN en el portal: no re-consultamos ni parpadeamos.
+      if (sessionStorage.getItem("staff_unlocked") === "true") return false;
     }
     return true;
   });
@@ -293,6 +300,19 @@ const Layout = ({ children }) => {
         description: "Base de datos y fidelización de clientes."
       },
       {
+        label: "Mensajerías",
+        path: "/mensajerias",
+        roles: ["admin", "manager"],
+        icon: (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/>
+            <path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/>
+            <circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>
+          </svg>
+        ),
+        description: "Empresas de domicilio que el bot puede despachar por WhatsApp."
+      },
+      {
         label: "Auditoría",
         path: "/audit",
         roles: ["admin", "manager"],
@@ -361,9 +381,11 @@ const Layout = ({ children }) => {
     menuItems.find((item) => location.pathname.startsWith(item.path)) || null;
 
   const userRole = user?.role?.toLowerCase() || "";
-  const isKitchen = (userRole === "cocina" || userRole === "kitchen" || userRole === "cocinero") && location.pathname === "/kitchen";
+  // El KDS se aísla por RUTA, no por rol: quien entre a /kitchen (cocina o el
+  // dueño monitoreando) ve el monitor limpio, nunca el panel de administración.
+  const isKitchen = location.pathname === "/kitchen";
 
-  // REGLA 2: Aislamiento total de Cocina (KDS) solo si están en su ruta
+  // REGLA 2: Aislamiento total de Cocina (KDS) en su ruta
   if (isKitchen && !isLocked && !isCheckingStaff) {
     return (
       <div style={{ background: "var(--bg)", minHeight: "100vh", color: "var(--text)" }}>

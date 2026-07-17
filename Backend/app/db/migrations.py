@@ -84,6 +84,14 @@ def run_manual_migrations(engine):
             "column": "THEME_CONFIG",
             "sql": "ALTER TABLE restaurants ADD theme_config CLOB"
         },
+        # Configuración del bot de WhatsApp por restaurante (app/core/bot_config.py):
+        # JSON con domicilio (modo/tarifas/hora pico), tiempo de entrega, moneda y
+        # saludo. Null = valores por defecto, así el bot existente no cambia.
+        {
+            "table": "RESTAURANTS",
+            "column": "BOT_CONFIG",
+            "sql": "ALTER TABLE restaurants ADD bot_config CLOB"
+        },
         # Suscripción SaaS (app/core/plans.py). Defaults 'fundador'/'active'
         # para que los restaurantes existentes conserven acceso completo.
         {

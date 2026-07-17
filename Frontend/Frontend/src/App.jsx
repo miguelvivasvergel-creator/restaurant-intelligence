@@ -25,13 +25,18 @@ import FinancesHub from "./pages/FinancesHub";
 import OperationsHub from "./pages/OperationsHub";
 import Subscription from "./pages/Subscription";
 import AuditLog from "./pages/AuditLog";
+import MensajeriasExternas from "./pages/MensajeriasExternas";
 
 import WaiterPortal from "./pages/WaiterPortal";
 import DeliveryPortal from "./pages/DeliveryPortal";
 import Staff from "./pages/Staff";
 
-import ProtectedRoute from "./components/ProtectedRoute";
+import RoleProtectedRoute from "./components/RoleProtectedRoute";
 import PublicRoute from "./components/PublicRoute";
+
+// Matriz de acceso por rol (espeja el backend). "admin" siempre pasa, por eso
+// no se lista. Los roles de piso (mesero, domicilio, cocina) usan sus portales.
+const OFFICE = ["manager", "cashier"]; // panel de gestión: gerente + cajero
 
 function App() {
   // Carga el tema personalizado del restaurante (si hay sesión) y lo aplica en vivo.
@@ -70,153 +75,162 @@ function App() {
         <Route
           path="/dashboard"
           element={
-            <ProtectedRoute>
+            <RoleProtectedRoute allow={OFFICE}>
               <Dashboard />
-            </ProtectedRoute>
+            </RoleProtectedRoute>
           }
         />
 
         <Route
           path="/restaurant"
           element={
-            <ProtectedRoute>
+            <RoleProtectedRoute allow={[]}>
               <Restaurant />
-            </ProtectedRoute>
+            </RoleProtectedRoute>
           }
         />
 
         <Route
           path="/products"
           element={
-            <ProtectedRoute>
+            <RoleProtectedRoute allow={OFFICE}>
               <Products />
-            </ProtectedRoute>
+            </RoleProtectedRoute>
           }
         />
 
         <Route
           path="/ingredients"
           element={
-            <ProtectedRoute>
+            <RoleProtectedRoute allow={OFFICE}>
               <Ingredients />
-            </ProtectedRoute>
+            </RoleProtectedRoute>
           }
         />
 
         <Route
           path="/pos"
           element={
-            <ProtectedRoute>
+            <RoleProtectedRoute allow={OFFICE}>
               <Sales />
-            </ProtectedRoute>
+            </RoleProtectedRoute>
           }
         />
 
         <Route
           path="/operations-hub"
           element={
-            <ProtectedRoute>
+            <RoleProtectedRoute allow={OFFICE}>
               <OperationsHub />
-            </ProtectedRoute>
+            </RoleProtectedRoute>
           }
         />
 
         <Route
           path="/orders"
           element={
-            <ProtectedRoute>
+            <RoleProtectedRoute allow={OFFICE}>
               <Orders />
-            </ProtectedRoute>
+            </RoleProtectedRoute>
           }
         />
 
         <Route
           path="/finances"
           element={
-            <ProtectedRoute>
+            <RoleProtectedRoute allow={OFFICE}>
               <Finances />
-            </ProtectedRoute>
+            </RoleProtectedRoute>
           }
         />
 
         <Route
           path="/analytics"
           element={
-            <ProtectedRoute>
+            <RoleProtectedRoute allow={OFFICE}>
               <Analytics />
-            </ProtectedRoute>
+            </RoleProtectedRoute>
           }
         />
 
         <Route
           path="/clientes"
           element={
-            <ProtectedRoute>
+            <RoleProtectedRoute allow={OFFICE}>
               <Customers />
-            </ProtectedRoute>
+            </RoleProtectedRoute>
           }
         />
  
         <Route
           path="/kitchen"
           element={
-            <ProtectedRoute>
+            <RoleProtectedRoute allow={["kitchen"]}>
               <Kitchen />
-            </ProtectedRoute>
+            </RoleProtectedRoute>
           }
         />
 
         <Route
           path="/expenses"
           element={
-            <ProtectedRoute>
+            <RoleProtectedRoute allow={["manager"]}>
               <Expenses />
-            </ProtectedRoute>
+            </RoleProtectedRoute>
           }
         />
 
         <Route
           path="/staff"
           element={
-            <ProtectedRoute>
+            <RoleProtectedRoute allow={[]}>
               <Staff />
-            </ProtectedRoute>
+            </RoleProtectedRoute>
           }
         />
 
         <Route
           path="/finances-hub"
           element={
-            <ProtectedRoute>
+            <RoleProtectedRoute allow={OFFICE}>
               <FinancesHub />
-            </ProtectedRoute>
+            </RoleProtectedRoute>
           }
         />
 
         <Route
           path="/subscription"
           element={
-            <ProtectedRoute>
+            <RoleProtectedRoute allow={[]}>
               <Subscription />
-            </ProtectedRoute>
+            </RoleProtectedRoute>
           }
         />
 
         <Route
           path="/audit"
           element={
-            <ProtectedRoute>
+            <RoleProtectedRoute allow={["manager"]}>
               <AuditLog />
-            </ProtectedRoute>
+            </RoleProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/mensajerias"
+          element={
+            <RoleProtectedRoute allow={["manager"]}>
+              <MensajeriasExternas />
+            </RoleProtectedRoute>
           }
         />
 
         <Route
           path="/waiter"
           element={
-            <ProtectedRoute>
+            <RoleProtectedRoute allow={OFFICE}>
               <WaiterPOS />
-            </ProtectedRoute>
+            </RoleProtectedRoute>
           }
         />
 

@@ -283,35 +283,33 @@ def validate_tenant(
 # ==========================================
 def require_role(roles: List[str]):
     """
-    Validador de roles compatible con la lógica preexistente en español e inglés,
-    pero endurecido con validación activa de base de datos.
+    Validador de roles con jerarquía centralizada.
+
+    Usa una ÚNICA fuente de verdad (`tenant_policy.ROLE_HIERARCHY`) para resolver
+    qué puede hacer cada rol, incluyendo herencia: un gerente hereda cajero/mesero/
+    cocina/domicilio; un administrador lo hereda todo. La normalización español↔inglés
+    también vive en `tenant_policy`, evitando mapas duplicados que se desincronizan.
+
+    El sujeto pasa si CUALQUIERA de sus roles efectivos (según la jerarquía) está
+    dentro de los roles permitidos por el endpoint.
     """
+    # Import local para evitar cualquier ciclo de importación en el arranque.
+    from app.core.tenant_policy import normalize_role, ROLE_HIERARCHY
+
+    required_set = set(roles)
+
     def role_checker(current_user = Depends(get_current_user)):
-        raw_role = current_user.role.lower() if current_user.role else ""
-        
-        # Mapeo unificado para compatibilidad español-inglés
-        role_map = {
-            "cajero": "cashier",
-            "mesero": "waiter",
-            "cocina": "kitchen",
-            "domicilio": "delivery",
-            "gerente": "manager",
-            "administrador": "admin",
-            "admin": "admin",
-            "manager": "manager",
-            "cashier": "cashier",
-            "waiter": "waiter",
-            "kitchen": "kitchen",
-            "delivery": "delivery"
-        }
-        
-        normalized_role = role_map.get(raw_role, raw_role)
-        
-        # El administrador general siempre tiene acceso a todas las operaciones
+        raw_role = current_user.role if current_user.role else ""
+        normalized_role = normalize_role(raw_role)
+
+        # El administrador general siempre tiene acceso a todas las operaciones.
         if normalized_role == "admin":
             return current_user
 
-        if normalized_role not in roles:
+        # Roles efectivos del sujeto (él mismo + lo que hereda hacia abajo).
+        effective_roles = ROLE_HIERARCHY.get(normalized_role, {normalized_role})
+
+        if effective_roles.isdisjoint(required_set):
             logger.warning(
                 f"AUTH_DENIED: Usuario '{getattr(current_user, 'username', getattr(current_user, 'name', ''))}' "
                 f"con rol '{normalized_role}' intentó ejecutar acción que requiere: {roles}."
@@ -340,4 +338,13 @@ def require_employee(user = Depends(require_role(["admin", "manager", "employee"
 
 
 def require_cashier(user = Depends(require_role(["admin", "manager", "cashier"]))):
+    return user
+
+
+def require_sales_staff(user = Depends(require_role(["admin", "manager", "cashier", "waiter"]))):
+    """
+    Personal de atención al cliente / "front of house": admin, gerente, cajero y mesero.
+    Excluye explícitamente cocina y domicilio, que NO deben tocar datos de clientes,
+    cobros ni creación de ventas. Usar en endpoints con PII o dinero.
+    """
     return user

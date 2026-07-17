@@ -176,7 +176,8 @@ const Restaurant = () => {
         active: !!form.active,
         transfer_instructions: form.transfer_instructions.trim() || null,
         whatsapp_phone_number_id: form.whatsapp_phone_number_id.trim() || null,
-        primary_color: form.primary_color || "#FF5733",
+        // El color de marca lo gobierna el panel de Apariencia (theme_config);
+        // no lo enviamos aquí para no pisar lo que se guardó allí.
         gallery_urls: form.gallery_urls || null,
       };
 
@@ -522,14 +523,6 @@ const Restaurant = () => {
                         {restaurant.transfer_instructions || "No configuradas"}
                       </p>
                     </div>
-
-                    <div style={styles.infoRow}>
-                      <span style={styles.infoLabel}>Color Principal</span>
-                      <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
-                        <div style={{width: 20, height: 20, borderRadius: '4px', backgroundColor: restaurant.primary_color || "#FF5733"}} />
-                        <strong style={styles.infoValue}>{restaurant.primary_color || "#FF5733"}</strong>
-                      </div>
-                    </div>
                   </motion.div>
                 ) : (
                   <motion.div
@@ -620,9 +613,14 @@ const Restaurant = () => {
                     </div>
 
                     <div style={styles.fullWidth}>
-                      <h4 style={{ margin: "16px 0 8px 0", color: "var(--text)" }}>Integración WhatsApp (Meta)</h4>
+                      <h4 style={styles.sectionHeading}>Conectar WhatsApp (opcional)</h4>
+                      <p style={styles.sectionHint}>
+                        Solo si quieres recibir y responder pedidos por WhatsApp. Puedes dejarlo vacío.
+                        Este es el número dedicado de WhatsApp Business que verán tus clientes (vía Meta),
+                        distinto al teléfono de contacto del restaurante.
+                      </p>
                     </div>
-                    
+
                     <div style={styles.fullWidth}>
                       <label style={styles.label}>WhatsApp Phone Number ID</label>
                       <input
@@ -645,21 +643,14 @@ const Restaurant = () => {
                     </div>
 
                     <div style={styles.fullWidth}>
-                      <h4 style={{ margin: "16px 0 8px 0", color: "var(--text)" }}>Personalización Menú Público</h4>
-                    </div>
-
-                    <div>
-                      <label style={styles.label}>Color Principal (Hex)</label>
-                      <input
-                        type="color"
-                        style={{...styles.input, padding: '4px', height: '42px', cursor: 'pointer'}}
-                        value={form.primary_color}
-                        onChange={(e) => handleChange("primary_color", e.target.value)}
-                      />
+                      <h4 style={styles.sectionHeading}>Imágenes del menú público</h4>
+                      <p style={styles.sectionHint}>
+                        Los colores y la letra de tu marca se configuran abajo, en el panel de Apariencia.
+                      </p>
                     </div>
 
                     <div style={styles.fullWidth}>
-                      <label style={styles.label}>Carrusel de Imágenes del Menú</label>
+                      <label style={styles.label}>Galería del carrusel</label>
                       {galleryList.length > 0 && (
                         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
                           {galleryList.map((url, i) => (
@@ -713,8 +704,8 @@ const Restaurant = () => {
             {/* Right: Technical info and Portal Link */}
             <div style={styles.rightColumn}>
               <SectionCard
-                title="Estado del Sistema"
-                description="Parámetros e identificadores clave de base de datos para la plataforma."
+                title="Datos de tu restaurante"
+                description="Tu código de identificación y el estado actual de tu cuenta."
               >
                 <div style={styles.statusGrid}>
                   <div style={styles.statusCard}>
@@ -933,6 +924,20 @@ const styles = {
     fontWeight: 700,
     textTransform: "uppercase",
     letterSpacing: "0.05em",
+  },
+  sectionHeading: {
+    margin: "20px 0 2px 0",
+    color: "var(--text)",
+    fontSize: 15,
+    fontWeight: 700,
+    paddingTop: 16,
+    borderTop: "1px solid var(--border)",
+  },
+  sectionHint: {
+    margin: "0 0 4px 0",
+    color: "var(--text-muted)",
+    fontSize: 12,
+    lineHeight: 1.5,
   },
   input: {
     width: "100%",

@@ -10,12 +10,14 @@ WebSocket Manager con seguridad completa:
 - Limpieza automática de conexiones muertas
 """
 import hashlib
+import json
 import logging
 import asyncio
 from typing import Dict, List, Optional, Set
 from datetime import datetime
 
 import jwt
+import redis.asyncio as aioredis
 from fastapi import WebSocket, WebSocketDisconnect, status
 
 from app.core.config import settings
@@ -197,11 +199,23 @@ class SecureConnectionManager:
     - Limpeza de conexiones zombi
     """
 
+    # Canal Redis Pub/Sub por el que viajan los broadcasts entre workers/instancias.
+    PUBSUB_CHANNEL: str = "ws:broadcast"
+
     def __init__(self):
         # Mapa: restaurant_id → lista de conexiones autenticadas
         self._connections: Dict[int, List[WebSocketConnection]] = {}
         self._rate_limiter = _WSRateLimiter()
         self._lock = asyncio.Lock()
+        # ── FAN-OUT MULTI-WORKER VÍA REDIS ──────────────────────────────────
+        # Cada worker tiene su propio dict de conexiones en memoria. Para que un
+        # broadcast emitido en un worker llegue a las conexiones de TODOS los
+        # workers, publicamos el mensaje en un canal Redis y cada worker se
+        # suscribe y reparte localmente.
+        self._redis: Optional[aioredis.Redis] = None      # cliente para PUBLISH
+        self._pubsub_task: Optional[asyncio.Task] = None   # tarea del listener
+        self._stopping: bool = False
+        self._redis_unavailable_logged: bool = False
 
     # ── CONEXIÓN AUTENTICADA ─────────────────────────────────────────────────
     async def connect(
@@ -301,7 +315,119 @@ class SecureConnectionManager:
 
         logger.info(f"WS_DISCONNECTED: {conn}")
 
-    # ── BROADCAST SEGURO AL TENANT ────────────────────────────────────────────
+    # ── REDIS PUB/SUB: CONEXIÓN, LISTENER Y CICLO DE VIDA ─────────────────────
+    async def _get_redis(self) -> Optional[aioredis.Redis]:
+        """
+        Cliente Redis (lazy) usado para PUBLICAR broadcasts. Fail-safe: si Redis
+        no responde, retorna None y el broadcast cae a entrega local degradada.
+        """
+        if self._redis is None:
+            try:
+                self._redis = aioredis.from_url(
+                    settings.REDIS_URL,
+                    socket_connect_timeout=2.0,
+                    socket_timeout=2.0,
+                    decode_responses=True,
+                )
+                await self._redis.ping()
+                logger.info("WS_PUBSUB: Conexión Redis para broadcast establecida.")
+                self._redis_unavailable_logged = False
+            except Exception as exc:
+                self._redis = None
+                if not self._redis_unavailable_logged:
+                    logger.warning(
+                        f"WS_PUBSUB: Redis no disponible para broadcast en "
+                        f"'{settings.REDIS_URL}': {exc}. Modo DEGRADADO: los broadcasts "
+                        "solo llegan a las conexiones del worker que los emite."
+                    )
+                    self._redis_unavailable_logged = True
+        return self._redis
+
+    async def start_pubsub_listener(self) -> None:
+        """
+        Arranca el listener de Redis Pub/Sub para este worker. Debe llamarse una
+        vez en el startup de la app (lifespan). Cada worker se suscribe al canal
+        compartido y reparte a sus conexiones locales lo que cualquier worker
+        publique. Idempotente.
+        """
+        if self._pubsub_task is None or self._pubsub_task.done():
+            self._stopping = False
+            self._pubsub_task = asyncio.create_task(self._pubsub_loop())
+            logger.info("WS_PUBSUB: Listener de broadcast iniciado para este worker.")
+
+    async def stop_pubsub_listener(self) -> None:
+        """Detiene el listener de Pub/Sub de forma limpia (shutdown de la app)."""
+        self._stopping = True
+        if self._pubsub_task is not None:
+            self._pubsub_task.cancel()
+            try:
+                await self._pubsub_task
+            except asyncio.CancelledError:
+                pass
+            self._pubsub_task = None
+        if self._redis is not None:
+            try:
+                await self._redis.aclose()
+            except Exception:
+                pass
+            self._redis = None
+        logger.info("WS_PUBSUB: Listener de broadcast detenido.")
+
+    async def _pubsub_loop(self) -> None:
+        """
+        Bucle resiliente: se suscribe al canal y entrega localmente cada mensaje.
+        Usa un cliente Redis DEDICADO sin socket_timeout (una suscripción hace
+        lecturas bloqueantes de larga duración). Reconecta ante cualquier fallo.
+        """
+        while not self._stopping:
+            sub_redis: Optional[aioredis.Redis] = None
+            pubsub = None
+            try:
+                sub_redis = aioredis.from_url(
+                    settings.REDIS_URL,
+                    socket_connect_timeout=2.0,
+                    decode_responses=True,
+                )
+                pubsub = sub_redis.pubsub()
+                await pubsub.subscribe(self.PUBSUB_CHANNEL)
+                logger.info(
+                    f"WS_PUBSUB: Suscrito al canal '{self.PUBSUB_CHANNEL}'."
+                )
+                async for raw in pubsub.listen():
+                    if self._stopping:
+                        break
+                    if not raw or raw.get("type") != "message":
+                        continue  # ignora confirmaciones de subscribe/unsubscribe
+                    try:
+                        envelope = json.loads(raw["data"])
+                        await self._deliver_local(
+                            envelope["restaurant_id"],
+                            envelope["message"],
+                            envelope.get("exclude_jti"),
+                        )
+                    except Exception as exc:
+                        logger.warning(f"WS_PUBSUB: Mensaje inválido descartado: {exc}")
+            except asyncio.CancelledError:
+                break
+            except Exception as exc:
+                if not self._stopping:
+                    logger.warning(
+                        f"WS_PUBSUB: Listener caído ({exc}). Reintentando en 3s..."
+                    )
+                    await asyncio.sleep(3)
+            finally:
+                if pubsub is not None:
+                    try:
+                        await pubsub.aclose()
+                    except Exception:
+                        pass
+                if sub_redis is not None:
+                    try:
+                        await sub_redis.aclose()
+                    except Exception:
+                        pass
+
+    # ── BROADCAST SEGURO AL TENANT (FAN-OUT MULTI-WORKER) ─────────────────────
     async def broadcast_to_restaurant(
         self,
         restaurant_id: int,
@@ -309,11 +435,52 @@ class SecureConnectionManager:
         sender_conn: Optional[WebSocketConnection] = None,
     ) -> int:
         """
-        Emite un mensaje JSON a TODAS las conexiones del restaurante indicado.
-        Solo envía dentro del tenant correcto (aislamiento garantizado).
-        Retorna el número de mensajes enviados exitosamente.
+        Emite un mensaje JSON a TODAS las conexiones del restaurante, en CUALQUIER
+        worker o instancia, publicándolo en Redis. El reparto real lo hace el
+        listener de cada worker vía `_deliver_local` (incluido este mismo worker,
+        que también recibe su propia publicación). Aislamiento multi-tenant
+        garantizado: solo se entrega a conexiones del restaurant_id indicado.
 
-        Nota: sender_conn puede excluirse del broadcast si se desea.
+        - Si Redis está disponible: publica y retorna 0 (la entrega es asíncrona
+          y distribuida; el conteo por-worker dejó de ser representativo).
+        - Si Redis NO está disponible (fail-safe): entrega solo a las conexiones
+          locales de este worker y retorna cuántas recibieron (modo degradado).
+
+        Nota: `sender_conn` se excluye por su `jti` para poder viajar por Redis.
+        """
+        exclude_jti = sender_conn.jti if sender_conn else None
+        redis = await self._get_redis()
+
+        if redis is not None:
+            try:
+                await redis.publish(
+                    self.PUBSUB_CHANNEL,
+                    json.dumps({
+                        "restaurant_id": restaurant_id,
+                        "message": message,
+                        "exclude_jti": exclude_jti,
+                    }),
+                )
+                return 0  # la entrega ocurre en el listener de cada worker
+            except Exception as exc:
+                logger.warning(
+                    f"WS_PUBSUB: publish falló ({exc}). Entrega local directa."
+                )
+
+        # Fallback degradado: Redis caído → solo conexiones de este worker.
+        return await self._deliver_local(restaurant_id, message, exclude_jti)
+
+    async def _deliver_local(
+        self,
+        restaurant_id: int,
+        message: dict,
+        exclude_jti: Optional[str] = None,
+    ) -> int:
+        """
+        Entrega un mensaje a las conexiones de ESTE worker para el restaurante
+        indicado. Es el único punto que toca los sockets locales; lo invocan el
+        listener de Pub/Sub (caso normal) y el fallback degradado.
+        Retorna el número de envíos exitosos en este worker.
         """
         async with self._lock:
             connections = list(self._connections.get(restaurant_id, []))
@@ -325,8 +492,8 @@ class SecureConnectionManager:
         dead_conns: List[WebSocketConnection] = []
 
         for conn in connections:
-            if sender_conn and conn is sender_conn:
-                continue  # No hacer echo al emisor si es necesario
+            if exclude_jti and conn.jti == exclude_jti:
+                continue  # No hacer echo al emisor si se solicitó
             try:
                 await conn.websocket.send_json(message)
                 sent += 1

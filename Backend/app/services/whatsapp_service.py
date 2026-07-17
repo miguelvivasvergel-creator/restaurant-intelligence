@@ -19,6 +19,7 @@ from app.models.customer_model import Customer
 from app.schemas.sale_schema import SaleCreate, SaleItemCreate, SalePaymentCreate
 from app.services.sale_service import create_sale_service
 from app.core.rate_limiter import RedisRateLimiter
+from app.core.bot_config import get_bot_config, compute_delivery_fee, format_money
 
 logger = logging.getLogger("app.services.whatsapp_service")
 
@@ -342,29 +343,9 @@ def get_customer_habitual_address(db: Session, phone: str, restaurant_id: int) -
     return None
 
 
-def calculate_delivery_fee(zone: str) -> float:
-    """
-    Calcula el costo del domicilio según la zona y añade recargo de $1,500 COP
-    si está en horas pico (19:00 a 22:30).
-    """
-    # Tarifas base
-    fees = {
-        "cerca": 5000.0,
-        "medio": 7000.0,
-        "lejos": 9000.0,
-        "desconocido": 6000.0
-    }
-    
-    base_fee = fees.get(zone.lower().strip(), 6000.0)
-    
-    # Recargo de hora pico (19:00 a 22:30)
-    now = datetime.now()
-    is_peak_hour = (19 <= now.hour <= 22)
-    if now.hour == 22 and now.minute > 30:
-        is_peak_hour = False
-        
-    surcharge = 1500.0 if is_peak_hour else 0.0
-    return base_fee + surcharge
+# El cálculo del costo de domicilio (tarifa por zona o única + recargo de hora
+# pico) vive ahora en app/core/bot_config.compute_delivery_fee, configurable por
+# restaurante.
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -548,17 +529,46 @@ async def process_whatsapp_message(
     from app.core.whatsapp_security import decrypt_whatsapp_token
 
     # 0. Resolver el Restaurante y sus Credenciales
+    #
+    # Identificación multi-tenant: cada restaurante tiene su propio
+    # whatsapp_phone_number_id. Meta lo envía en cada webhook, así que es la
+    # llave de ruteo. NUNCA adivinamos con un número desconocido: hacerlo
+    # mezclaría el pedido de un cliente con el restaurante equivocado.
     restaurant = None
     if phone_number_id:
-        restaurant = db.query(Restaurant).filter(Restaurant.whatsapp_phone_number_id == phone_number_id).first()
+        restaurant = db.query(Restaurant).filter(
+            Restaurant.whatsapp_phone_number_id == phone_number_id
+        ).first()
 
     if not restaurant:
-        restaurant = db.query(Restaurant).filter(Restaurant.id == settings.WHATSAPP_RESTAURANT_ID).first()
-        if not restaurant:
-            restaurant = db.query(Restaurant).filter(Restaurant.active == True).first()
+        # Fallback permitido SOLO en modo single-tenant con credenciales
+        # globales (.env): el mensaje llegó al número global configurado, o
+        # Meta no envió phone_number_id. Cualquier otro número desconocido se
+        # ignora para no asignar el pedido a un restaurante que no es.
+        is_global_number = (
+            not phone_number_id
+            or (
+                settings.WHATSAPP_PHONE_NUMBER_ID
+                and phone_number_id == settings.WHATSAPP_PHONE_NUMBER_ID
+            )
+        )
+        if is_global_number and settings.WHATSAPP_RESTAURANT_ID:
+            restaurant = db.query(Restaurant).filter(
+                Restaurant.id == settings.WHATSAPP_RESTAURANT_ID
+            ).first()
 
-    restaurant_id = restaurant.id if restaurant else 1
-    restaurant_name = restaurant.name if restaurant else "nuestro restaurante"
+    if not restaurant:
+        logger.error(
+            "No se pudo resolver el restaurante para el mensaje de WhatsApp "
+            "(phone_number_id=%r). Mensaje ignorado para no asignarlo a un "
+            "restaurante equivocado.",
+            phone_number_id,
+        )
+        return
+
+    restaurant_id = restaurant.id
+    restaurant_name = restaurant.name
+    bot_cfg = get_bot_config(restaurant)
 
     wa_token = None
     wa_phone_id = None
@@ -709,9 +719,9 @@ async def process_whatsapp_message(
 
     if not cash_session:
         closed_msg = (
-            "Hola 👋. Lo sentimos, pero en este momento nos encontramos cerrados "
+            "Hola. Lo sentimos, pero en este momento nos encontramos cerrados "
             "(fuera de horario o caja inactiva). No estamos recibiendo pedidos.\n\n"
-            "¡Te esperamos pronto! 🍔"
+            "¡Te esperamos pronto!"
         )
         await send_whatsapp_message(from_phone, closed_msg, wa_token, wa_phone_id)
         return
@@ -847,6 +857,28 @@ async def process_whatsapp_message(
     menu_desc = "\n".join(menu_lines)
 
     # 6. Procesar texto con Gemini
+    # Reglas de domicilio y tiempos tomadas de la config del restaurante (no
+    # quemadas para una sola ciudad). La zona la clasifica Gemini en relación a
+    # la dirección del restaurante; no hay lista de barrios que mantener.
+    eta_min = bot_cfg.get("eta_min_minutes", 30)
+    eta_max = bot_cfg.get("eta_max_minutes", 50)
+    # Saludo neutro y configurable: sin emojis de comida que asuman el tipo de
+    # negocio (una cafetería o sushi no debería saludar con hamburguesa).
+    greeting_line = bot_cfg.get("greeting") or f"Soy el asistente virtual de *{restaurant_name}*."
+    restaurant_address = restaurant.address or "la dirección registrada del restaurante"
+    if bot_cfg.get("delivery", {}).get("mode") == "flat":
+        zone_instructions = (
+            "Este restaurante cobra una TARIFA ÚNICA de domicilio (sin zonas). "
+            'Devuelve siempre zone="desconocido".'
+        )
+    else:
+        zone_instructions = (
+            f"El restaurante está ubicado en: {restaurant_address}.\n"
+            "    Clasifica la dirección de entrega del cliente como 'cerca', 'medio' o "
+            "'lejos' RELATIVA a esa ubicación, según tu conocimiento de la ciudad "
+            "(distancia aproximada). Si no tienes información suficiente, usa 'desconocido'."
+        )
+
     system_instruction = f"""
     Eres el asistente oficial de toma de pedidos y atención al cliente en WhatsApp para el restaurante "{restaurant_name}".
     Tu tono DEBE SER extremadamente profesional, decente, educado y formal. Aunque entiendas lenguaje coloquial o jerga de los clientes, NUNCA debes responder de forma informal. Usa un lenguaje claro, respetuoso y corporativo.
@@ -864,7 +896,7 @@ async def process_whatsapp_message(
     ### VALIDACIÓN Y ALUCINACIONES:
     - NO puedes inventar productos que no estén en el Menú de hoy.
     - NO puedes inventar precios diferentes a los indicados.
-    - NO prometas descuentos o tiempos de entrega falsos. El tiempo estimado es de 30 a 50 minutos.
+    - NO prometas descuentos o tiempos de entrega falsos. El tiempo estimado es de {eta_min} a {eta_max} minutos.
 
     Analiza el mensaje del cliente y responde ÚNICAMENTE con un JSON con la siguiente estructura:
     {{
@@ -887,11 +919,8 @@ async def process_whatsapp_message(
     Menú de hoy en "{restaurant_name}":
     {menu_desc}
     
-    Instrucciones de Zonas (sectores de Medellín):
-    - cerca: Laureles, Belén, Conquistadores, Estadio, Suramericana.
-    - medio: El Poblado, Envigado, Centro, Sabaneta, Guayabal, Robledo.
-    - lejos: Bello, Copacabana, Itagüí, La Estrella, San Cristóbal, Caldas.
-    - desconocido: Cualquier otro sector.
+    Instrucciones de Zonas de domicilio:
+    {zone_instructions}
     
     Reglas de Negocio:
     - Si el usuario pide hablar con una persona real, soporte o hace un reclamo, clasifica intent="support" y respóndele que lo conectarás con un asesor de la caja de inmediato.
@@ -977,7 +1006,7 @@ async def process_whatsapp_message(
                 "intent": "other",
                 "items": [],
                 "response": (
-                    f"¡Hola! 👋 Soy el asistente virtual de *{restaurant_name}*. 🍔🍟\n"
+                    f"{greeting_line}\n"
                     f"Temporalmente mi sistema de inteligencia artificial principal está experimentando una alta demanda, "
                     f"pero puedo ayudarte a tomar tu pedido por aquí.\n\n"
                     f"📋 *Nuestro Menú de hoy:* \n{menu_desc}\n\n"
@@ -1156,7 +1185,7 @@ async def process_whatsapp_message(
                     restaurant_name = restaurant.name if restaurant else "nuestro restaurante"
                     # Responder amablemente con el menú o ayuda
                     menu_prompt = (
-                        f"¡Hola! 👋 Soy el asistente virtual de *{restaurant_name}*. 🍔🍟\n"
+                        f"{greeting_line}\n"
                         f"Escríbeme lo que deseas ordenar y te ayudaré a tomar tu pedido de forma rápida.\n\n"
                         f"📋 *Nuestro Menú de hoy:* \n{menu_desc}\n\n"
                         f"⚠️ *Nota:* Recuerda que una vez tu pedido empieza a prepararse en cocina, no podrá ser cancelado.\n\n"
@@ -1175,7 +1204,7 @@ async def process_whatsapp_message(
             zone_res = await _ai_call(db, f"Clasifica esta dirección en una zona (cerca/medio/lejos): {address}", system_instruction)
             zone = zone_res.get("zone", "desconocido")
             
-            fee = calculate_delivery_fee(zone)
+            fee = compute_delivery_fee(bot_cfg, zone)
             session["delivery_address"] = address
             session["delivery_fee"] = fee
             session["step"] = "CONFIRMING_CART"
@@ -1194,7 +1223,7 @@ async def process_whatsapp_message(
             addr_text = gemini_res.get("address") or msg_body
             zone = gemini_res.get("zone", "desconocido")
             
-            fee = calculate_delivery_fee(zone)
+            fee = compute_delivery_fee(bot_cfg, zone)
             session["delivery_address"] = addr_text
             session["delivery_fee"] = fee
             session["step"] = "CONFIRMING_CART"

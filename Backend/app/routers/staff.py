@@ -21,7 +21,16 @@ def create_staff(
 ):
     if current_user.restaurant_id and current_user.restaurant_id != restaurant_id:
         raise HTTPException(status_code=403, detail="No autorizado para este restaurante")
-        
+
+    # Anti-escalada de roles: solo un administrador puede crear personal con rol admin.
+    # Sin esto, un gerente (require_manager) podría crear un PIN con privilegios totales.
+    raw_role = (current_user.role or "").lower()
+    if (staff.role or "").lower() in ("admin", "administrador") and raw_role not in ("admin", "administrador"):
+        raise HTTPException(
+            status_code=403,
+            detail="Solo administradores pueden crear personal con rol administrativo"
+        )
+
     staff_dict = staff.dict()
     pin = staff_dict.pop("pin")
     pin_hash = hash_password(pin)
@@ -124,8 +133,11 @@ def update_staff(
     if current_user.restaurant_id and staff.restaurant_id != current_user.restaurant_id:
         raise HTTPException(status_code=403, detail="No autorizado para editar este personal")
 
-    # Anti-escalada de roles
-    if staff_data.role == "admin" and current_user.role != "admin":
+    # Anti-escalada de roles (case-insensitive y compatible español/inglés).
+    # El frontend envía "Admin" con mayúscula, por eso normalizamos antes de comparar.
+    new_role = (staff_data.role or "").lower()
+    current_role = (current_user.role or "").lower()
+    if new_role in ("admin", "administrador") and current_role not in ("admin", "administrador"):
         raise HTTPException(status_code=403, detail="Solo administradores pueden asignar roles administrativos")
 
     update_data = staff_data.dict(exclude_unset=True)

@@ -716,7 +716,7 @@ const PublicMenu = () => {
   return (
     <div style={{ ...styles.page, ...pageThemeStyles }}>
       {/* Hero header */}
-      <header style={{ ...styles.hero, ...(isDesktop ? { height: 250 } : {}) }}>
+      <header style={{ ...styles.hero, ...(isDesktop ? { height: 380 } : {}) }}>
         <AnimatePresence mode="wait">
           {/* Ken Burns: zoom lento y continuo de la foto (vida sin distraer) */}
           <motion.div
@@ -1275,7 +1275,7 @@ const styles = {
   // Hero Section (compacto: la carta es la protagonista, no la portada)
   hero: {
     position: 'relative',
-    height: '210px',
+    height: '290px',
     backgroundColor: '#0B132B',
     textAlign: 'center',
     color: '#FFFFFF',

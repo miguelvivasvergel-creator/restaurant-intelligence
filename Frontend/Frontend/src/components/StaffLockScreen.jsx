@@ -76,7 +76,7 @@ const StaffLockScreen = ({ onUnlock, restaurantId }) => {
               key={i} 
               animate={{ 
                 scale: pin.length > i ? 1.2 : 1,
-                backgroundColor: pin.length > i ? "var(--primary)" : "rgba(255,255,255,0.1)" 
+                backgroundColor: pin.length > i ? "var(--primary)" : "var(--border)"
               }}
               style={styles.pinDot} 
             />
@@ -146,8 +146,7 @@ const styles = {
   overlay: {
     position: "fixed",
     inset: 0,
-    background: "rgba(15, 23, 42, 0.95)",
-    backdropFilter: "blur(12px)",
+    background: "var(--bg)",
     zIndex: 9999,
     display: "flex",
     alignItems: "center",
@@ -161,7 +160,7 @@ const styles = {
     maxWidth: "380px",
     textAlign: "center",
     border: "1px solid var(--border)",
-    boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.5)",
+    boxShadow: "var(--shadow-lg)",
   },
   logoCircle: {
     width: "64px",

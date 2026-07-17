@@ -671,7 +671,7 @@ const Login = () => {
                       <FormInput
                         id="field-phone"
                         icon={<IconPhone />}
-                        label="Teléfono"
+                        label="Teléfono del restaurante"
                         type="tel"
                         autoComplete="tel"
                         placeholder="300 123 4567"

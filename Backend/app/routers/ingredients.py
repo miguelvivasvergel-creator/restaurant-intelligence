@@ -25,7 +25,7 @@ from app.schemas.ingredient_schema import (
     RestockRequest, IngredientMovementResponse,
     InventoryAlertResponse, InventoryStatusResponse
 )
-from app.core.security import require_employee, require_manager
+from app.core.security import require_cashier, require_manager
 
 router = APIRouter(prefix="/ingredients", tags=["Ingredients & Inventory"])
 
@@ -99,7 +99,7 @@ def create_ingredient(
 def get_ingredients(
     restaurant_id: int = Query(...),
     db: Session = Depends(get_db),
-    current_user=Depends(require_employee)
+    current_user=Depends(require_cashier)
 ):
     """
     Lista el inventario de ingredientes con semáforo de estado.
@@ -170,7 +170,7 @@ def get_ingredients(
 def get_ingredient(
     ingredient_id: int,
     db: Session = Depends(get_db),
-    current_user=Depends(require_employee)
+    current_user=Depends(require_cashier)
 ):
     ingredient = db.query(Ingredient).filter(
         Ingredient.id == ingredient_id,
@@ -316,7 +316,7 @@ def get_movements(
     ingredient_id: int,
     limit: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
-    current_user=Depends(require_employee)
+    current_user=Depends(require_cashier)
 ):
     """Historial completo de movimientos de un ingrediente (ventas, restock, mermas, etc.)."""
     return db.query(IngredientMovement).filter(
@@ -332,7 +332,7 @@ def get_movements(
 def get_active_alerts(
     restaurant_id: int = Query(...),
     db: Session = Depends(get_db),
-    current_user=Depends(require_employee)
+    current_user=Depends(require_cashier)
 ):
     """
     Lista alertas de stock activas (no resueltas).
@@ -369,7 +369,7 @@ def resolve_alert(
 def get_recipe(
     product_id: int,
     db: Session = Depends(get_db),
-    current_user=Depends(require_employee)
+    current_user=Depends(require_cashier)
 ):
     """
     Devuelve la receta completa de un plato con el costo real calculado

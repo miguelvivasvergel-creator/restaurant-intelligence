@@ -30,7 +30,7 @@ from app.schemas.sale_schema import (
     CashSessionResponse,
     AddPaymentRequest
 )
-from app.core.security import require_employee, require_cashier
+from app.core.security import require_employee, require_cashier, require_sales_staff
 
 router = APIRouter(prefix="/sales", tags=["Sales"])
 
@@ -85,7 +85,7 @@ def close_cash_session(
 async def create_sale(
     sale: SaleCreate,
     db: Session = Depends(get_db),
-    current_user = Depends(require_employee)
+    current_user = Depends(require_sales_staff)
 ):
     # Modo solo-lectura: una suscripción vencida/suspendida puede consultar
     # todo pero no registrar ventas (402). No-op para suscripciones activas.
@@ -307,7 +307,7 @@ def add_product_to_sale(
     product_id: int,
     quantity: int,
     db: Session = Depends(get_db),
-    current_user = Depends(require_employee)
+    current_user = Depends(require_sales_staff)
 ):
     sale = add_product_to_sale_service(
         db=db,
@@ -349,7 +349,7 @@ def add_payment_to_sale(
     sale_id: int,
     data: AddPaymentRequest,
     db: Session = Depends(get_db),
-    current_user = Depends(require_employee)
+    current_user = Depends(require_sales_staff)
 ):
     sale = add_payment_to_sale_service(
         db=db,

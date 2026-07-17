@@ -14,6 +14,7 @@ class RestaurantBase(BaseModel):
     primary_color: Optional[str] = "#FF5733"
     gallery_urls: Optional[str] = None
     theme_config: Optional[str] = None
+    bot_config: Optional[str] = None  # JSON string; ver app/core/bot_config.py
     # Datos de facturación (documento equivalente POS). Todo opcional.
     legal_name: Optional[str] = None
     nit: Optional[str] = None
@@ -41,6 +42,7 @@ class RestaurantUpdate(BaseModel):
     primary_color: Optional[str] = None
     gallery_urls: Optional[str] = None
     theme_config: Optional[str] = None
+    bot_config: Optional[str] = None  # JSON string; ver app/core/bot_config.py
     # Datos de facturación
     legal_name: Optional[str] = None
     nit: Optional[str] = None

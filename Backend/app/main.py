@@ -168,6 +168,10 @@ async def lifespan(app: FastAPI):
         TokenCleanupService.start_periodic_cleanup_loop(interval_hours=24)
     )
     logger.info("DAEMON - CLEANUP: Demonio de limpieza automática iniciado.")
+
+    # Listener de Redis Pub/Sub para fan-out de WebSocket entre workers.
+    # Cada worker se suscribe al canal compartido y reparte a sus conexiones.
+    await manager.start_pubsub_listener()
     logger.info(
         f"STARTUP: Aplicación iniciada | env={ENVIRONMENT} | "
         f"cors_origins={len(ALLOWED_ORIGINS)} origins configurados"
@@ -175,6 +179,7 @@ async def lifespan(app: FastAPI):
 
     yield
     # ── SHUTDOWN ──────────────────────────────────────────────────────────────
+    await manager.stop_pubsub_listener()
     logger.info("SHUTDOWN: Aplicación finalizando.")
 
 
