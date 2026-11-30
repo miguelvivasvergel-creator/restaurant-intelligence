@@ -24,6 +24,8 @@ import app.models.refresh_token_model
 import app.models.revoked_token_model
 import app.models.customer_model
 import app.models.delivery_service_model
+import app.models.ingredient_model
+import app.models.audit_model
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -39,8 +41,10 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 def get_url():
-    # Use the application's config URL directly
-    return settings.DATABASE_URL
+    # DATABASE_URL_DIRECT: conexión directa a Neon (host sin "-pooler").
+    # Las migraciones usan DDL y advisory locks que no van bien a través de
+    # PgBouncer en modo transacción. Si no está definida, se usa DATABASE_URL.
+    return os.getenv("DATABASE_URL_DIRECT") or settings.DATABASE_URL
 
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode."""

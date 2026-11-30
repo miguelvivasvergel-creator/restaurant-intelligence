@@ -272,40 +272,45 @@ def format_cop(value: float) -> str:
 def get_active_menu(db: Session, restaurant_id: int) -> List[Dict[str, Any]]:
     """
     Retorna la lista de productos activos del restaurante con stock disponible > 0.
-    Optimizado: Ejecuta una sola consulta N+1 evitando llamar a PKG_INVENTARIO en bucle.
+    (Fase 2 Postgres — sin llamadas a PKG_INVENTARIO.)
+
+    Calcula stock_disponible por receta: floor(stock_ingrediente / qty_requerida)
+    para cada ingrediente de la receta y toma el mínimo (ingrediente más escaso).
     """
+    from app.models.ingredient_model import RecipeItem, Ingredient
+
     menu = []
-    try:
-        query = text(
-            "SELECT id, name, price, stock, "
-            "PKG_INVENTARIO.FN_CALCULAR_STOCK_DISPONIBLE(id) as stock_dispon, modifiers_config "
-            "FROM products "
-            "WHERE restaurant_id = :rid AND active = 1"
-        )
-        res = db.execute(query, {"rid": restaurant_id}).fetchall()
-        for row in res:
-            p_id, p_name, p_price, p_stock, p_stock_dispon, p_modifiers_config = row
-            stock_final = int(p_stock_dispon) if p_stock_dispon is not None else (p_stock or 0)
-            if stock_final > 0:
-                menu.append({
-                    "id": p_id,
-                    "name": p_name,
-                    "price": float(p_price),
-                    "stock": stock_final,
-                    "modifiers_config": p_modifiers_config
-                })
-    except Exception as e:
-        logger.error(f"Error consultando menú optimizado en Oracle: {e}")
-        # Fallback a SQLAlchemy puro si el paquete PL/SQL falla
-        products = db.query(Product).filter(
-            Product.restaurant_id == restaurant_id,
-            Product.active == True
+
+    products = db.query(Product).filter(
+        Product.restaurant_id == restaurant_id,
+        Product.active == True
+    ).all()
+
+    for p in products:
+        recipe_items = db.query(RecipeItem).filter(
+            RecipeItem.product_id == p.id
         ).all()
-        for p in products:
-            if (p.stock or 0) > 0:
-                menu.append({
-                    "id": p.id, "name": p.name, "price": float(p.price), "stock": p.stock or 0, "modifiers_config": p.modifiers_config
-                })
+
+        if not recipe_items:
+            stock_final = 0  # Sin receta no se puede vender
+        else:
+            from app.services.inventory_service import porciones_posibles
+            ingredientes = {
+                ing.id: ing for ing in db.query(Ingredient).filter(
+                    Ingredient.id.in_([it.ingredient_id for it in recipe_items])
+                ).all()
+            }
+            stock_final = porciones_posibles(recipe_items, ingredientes)
+
+        if stock_final > 0:
+            menu.append({
+                "id": p.id,
+                "name": p.name,
+                "price": float(p.price),
+                "stock": stock_final,
+                "modifiers_config": p.modifiers_config
+            })
+
     return menu
 
 

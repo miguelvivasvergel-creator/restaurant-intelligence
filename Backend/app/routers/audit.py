@@ -14,6 +14,7 @@ from app.core.feature_gate import assert_feature
 from app.core.security import require_manager, validate_tenant
 from app.db.session import get_db
 from app.models.audit_model import AuditLog
+from app.core.business_time import normalize_range
 
 router = APIRouter(prefix="/audit", tags=["Audit"])
 
@@ -29,6 +30,8 @@ def list_audit_events(
     current_user=Depends(require_manager),
     _tenant: int = Depends(validate_tenant),
 ):
+    # Fechas del cliente (hora local del negocio) -> UTC naive [inicio, fin)
+    start_date, end_date = normalize_range(start_date, end_date)
     assert_feature(db, restaurant_id, plans.FEATURE_AUDIT)
 
     query = db.query(AuditLog).filter(AuditLog.restaurant_id == restaurant_id)
@@ -37,7 +40,7 @@ def list_audit_events(
     if start_date:
         query = query.filter(AuditLog.created_at >= start_date)
     if end_date:
-        query = query.filter(AuditLog.created_at <= end_date)
+        query = query.filter(AuditLog.created_at < end_date)
 
     events = query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(limit).all()
 

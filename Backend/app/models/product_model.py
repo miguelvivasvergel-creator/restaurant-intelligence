@@ -37,7 +37,7 @@ class Product(Base):
     # Factor de escala geométrica para ingredientes (Ej. Mediana=1.0, Mega=2.04)
     scale_factor = Column(Numeric(12, 4), nullable=False, default=1.0)
 
-    restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=False)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=False, index=True)
 
     restaurant = relationship("Restaurant", back_populates="products")
     sale_details = relationship("SaleDetail", back_populates="product")

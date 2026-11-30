@@ -11,7 +11,6 @@ WORKDIR /app
 # Instalar dependencias base de compilación
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
-    libaio1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Crear entorno virtual para aislar librerías y evitar contaminar el SO base
@@ -35,10 +34,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Instalar solo dependencias estrictamente runtime (libaio1 para Oracledb thin driver)
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libaio1 \
-    && rm -rf /var/lib/apt/lists/*
+# Runtime sin paquetes extra del SO: psycopg2-binary trae libpq empaquetada.
 
 # ── HARDENING: USUARIO NON-ROOT ──────────────────────────────────────────────
 # Crear usuario y grupo del sistema sin privilegios

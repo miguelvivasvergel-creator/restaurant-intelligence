@@ -1,8 +1,13 @@
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from datetime import datetime
+from decimal import Decimal, ROUND_HALF_UP
 from fastapi import HTTPException
 from typing import Optional
+from starlette.concurrency import run_in_threadpool
+import asyncio
+import json
 import logging
 import random
 import string
@@ -35,6 +40,7 @@ from app.services.audit_service import (
     ACTION_CASH_CLOSED,
 )
 from app.core.fiscal import format_fiscal_number
+from app.services.inventory_service import registrar_alertas_stock, resolver_alertas_si_repuesto
 
 PAYMENT_METHOD_MAP = {
     "efectivo": "cash", "cash": "cash",
@@ -53,19 +59,79 @@ async def _broadcast_safe(restaurant_id: int, data: dict):
         logger.warning(f"Error broadcasting a restaurante {restaurant_id}: {e}")
 
 
-def _lock_ingredient(db: Session, ingredient_id: int):
-    """SELECT ... FOR UPDATE de un ingrediente, compatible con Oracle.
 
-    Nunca usar .first() junto a with_for_update(): .first() emite
-    FETCH FIRST 1 ROWS ONLY y Oracle no permite FOR UPDATE sobre esa
-    subconsulta (ORA-02014). Se filtra por PK, así que .all() devuelve a lo
-    sumo una fila.
+def _build_payments(sale_id: int, payments: list, saldo_pendiente: float) -> list:
     """
-    rows = db.query(Ingredient).filter(
-        Ingredient.id == ingredient_id,
-        Ingredient.active == True
-    ).with_for_update().all()
-    return rows[0] if rows else None
+    Construye y valida los SalePayment de una venta (antes TRG_VALIDATE_PAYMENT_DETAIL).
+
+    - Normaliza el método (efectivo→cash, tarjeta→card, ...).
+    - Efectivo: si el monto supera el saldo (la cajera digitó lo que le
+      entregaron), se registra como pagado solo el saldo y el resto queda en
+      cash_received / cash_change. Así ingresos y arqueo de caja no se inflan.
+    - Otros métodos: un pago mayor al saldo se rechaza (no hay "cambio" en
+      una tarjeta o transferencia).
+    - Limpia datos: last4 solo dígitos, marca en Title Case, teléfono solo
+      dígitos (Nequi/DaviPlata), referencia de transferencia en mayúsculas.
+    """
+    import re
+
+    TOL = 0.01
+    restante = round(float(saldo_pendiente), 2)
+    result = []
+
+    for p in payments:
+        raw = (p.payment_method or "").lower().strip()
+        method = PAYMENT_METHOD_MAP.get(raw, raw)
+        amount = round(float(p.amount), 2)
+        cash_received = p.cash_received
+        cash_change = p.cash_change
+
+        if amount > restante + TOL:
+            if method != "cash":
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"El pago con {method} (${amount:,.0f}) excede el saldo pendiente (${restante:,.0f}).",
+                )
+            cash_received = cash_received if cash_received is not None else amount
+            amount = restante
+
+        if amount <= 0:
+            continue  # la venta ya quedó cubierta; no se registra un pago en cero
+
+        if method == "cash":
+            if cash_received is not None and float(cash_received) + TOL < amount:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"El efectivo recibido (${float(cash_received):,.0f}) es menor al monto cobrado (${amount:,.0f}).",
+                )
+            if cash_received is not None:
+                cash_change = round(float(cash_received) - amount, 2)
+
+        card_last4 = p.card_last4
+        if card_last4 is not None and not re.fullmatch(r"\d{4}", card_last4):
+            raise HTTPException(status_code=400, detail="card_last4 debe ser exactamente 4 dígitos.")
+
+        sender_phone = re.sub(r"\D", "", p.sender_phone) if p.sender_phone else p.sender_phone
+        transaction_ref = p.transaction_ref.strip().upper() if p.transaction_ref else p.transaction_ref
+
+        result.append(SalePayment(
+            sale_id=sale_id,
+            payment_method=method,
+            amount=amount,
+            card_last4=card_last4,
+            card_brand=p.card_brand.strip().title() if p.card_brand else p.card_brand,
+            card_type=p.card_type.strip().lower() if p.card_type else p.card_type,
+            bank_name=p.bank_name,
+            auth_code=p.auth_code,
+            terminal_id=p.terminal_id,
+            transaction_ref=transaction_ref,
+            sender_phone=sender_phone,
+            cash_received=cash_received,
+            cash_change=cash_change,
+        ))
+        restante = round(restante - amount, 2)
+
+    return result
 
 
 def _generate_invoice_number(restaurant_id: int):
@@ -81,434 +147,331 @@ def _compute_margin_pct(price: float, cost: float) -> float | None:
     return None
 
 
-def _descontar_stock_ingredientes(db: Session, product_id: int, quantity: int, sale_id: int):
+_QTY_STEP = Decimal("0.0001")  # misma escala que Numeric(12, 4) en ingredientes
+
+
+def _qty(value) -> Decimal:
+    """Cuantiza una cantidad de inventario a 4 decimales (una sola vez)."""
+    return Decimal(str(value)).quantize(_QTY_STEP, rounding=ROUND_HALF_UP)
+
+
+def _plan_pizza(selected_options, modifiers_config, scale_factor) -> Optional[list]:
     """
-    Descuenta ingredientes del inventario según la receta del plato.
-    Si el plato no tiene receta, lanza error (todo producto debe tener receta).
-    Intenta usar PRC_DESCONTAR_INGREDIENTES (Oracle). Si no está disponible,
-    realiza el descuento equivalente directamente con SQLAlchemy.
+    Interpreta las opciones de una pizza armable SIN tocar la BD.
+
+    Devuelve una lista de (product_id, factor) donde factor es la porción de
+    la receta de ese producto que consume UNA pizza:
+      - sabor:     slice_count / total_slices * scale_factor
+      - adicional: 1
+    Devuelve None si la línea no es una pizza armable o si el JSON es
+    inválido; en ese caso el llamador descuenta la receta base del producto.
+    Es una función pura a propósito: si falla, no deja nada a medias.
     """
-    from app.models.ingredient_model import RecipeItem, Ingredient, IngredientMovement
-
-    # Verificar si el plato tiene receta registrada
-    has_recipe = db.execute(
-        text("SELECT COUNT(*) FROM recipe_items WHERE product_id = :pid"),
-        {"pid": product_id}
-    ).scalar()
-
-    if not has_recipe or int(has_recipe) == 0:
-        raise HTTPException(
-            status_code=400,
-            detail=f"El producto {product_id} no tiene receta configurada. "
-                   "Todos los productos deben tener receta para poder venderse."
-        )
-
-    # Intentar con Oracle primero
+    if not selected_options or not modifiers_config:
+        return None
     try:
-        # Verificar stock de ingredientes ANTES de descontar
-        stock_ok = db.execute(
-            text("SELECT PKG_INVENTARIO.FN_VERIFICAR_STOCK_INGREDIENTES(:pid, :qty) FROM DUAL"),
-            {"pid": product_id, "qty": quantity}
-        ).scalar()
+        opts = json.loads(selected_options) if isinstance(selected_options, str) else selected_options
+        cfg = json.loads(modifiers_config) if isinstance(modifiers_config, str) else modifiers_config
+        if not isinstance(opts, dict) or not isinstance(cfg, dict):
+            return None
 
-        if stock_ok != 1:
+        slice_assignments = opts.get("slice_assignments") or {}
+        extras_assignments = opts.get("extras_assignments") or {}
+        if not slice_assignments and not extras_assignments:
+            return None
+
+        total_slices = Decimal(str(cfg.get("slice_count", 8)))
+        if total_slices <= 0:
+            raise ValueError("slice_count debe ser mayor a 0")
+        scale = Decimal(str(scale_factor or 1))
+
+        plan = []
+        for info in slice_assignments.values():
+            flavor_id = info.get("product_id")
+            slices = Decimal(str(info.get("slice_count", 0)))
+            if flavor_id and slices > 0:
+                plan.append((int(flavor_id), slices / total_slices * scale))
+        # Extras solos también son pizza: nunca se suma la receta base.
+        for info in extras_assignments.values():
+            extra_id = info.get("product_id")
+            if extra_id:
+                plan.append((int(extra_id), Decimal(1)))
+        return plan
+    except (ValueError, TypeError, AttributeError, ArithmeticError) as e:
+        logger.warning(f"Opciones de pizza inválidas; se usa la receta base: {e}")
+        return None
+
+
+def _descontar_stock_ingredientes(db: Session, detail_rows: list, sale_id: int, restaurant_id: int):
+    """
+    Descuenta ingredientes del inventario de forma consolidada.
+
+    - Todo lo que viene del cliente (sabores y adicionales de la pizza) se
+      valida contra `restaurant_id`: un restaurante nunca descuenta inventario
+      de otro.
+    - Productos y recetas se cargan en lote (sin N+1 bajo bloqueo).
+    - Los ingredientes se bloquean UNA vez, por ID ascendente (mismo orden que
+      la reversión y el restock) para no generar deadlocks.
+    - Cada cantidad se cuantiza una sola vez y el mismo valor va al stock y al
+      movimiento, así la cancelación devuelve exactamente lo descontado.
+    No hace commit.
+    """
+    product_ids = {row["product_id"] for row in detail_rows}
+    products = {
+        p.id: p for p in db.query(Product).filter(
+            Product.id.in_(product_ids),
+            Product.restaurant_id == restaurant_id,
+        ).all()
+    }
+
+    # 1. Qué recetas consume cada línea: [(product_id, factor_por_unidad)]
+    lineas = []
+    for row in detail_rows:
+        product = products.get(row["product_id"])
+        if product is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Producto {row['product_id']} no encontrado en este restaurante",
+            )
+        plan = _plan_pizza(row.get("selected_options"), product.modifiers_config, product.scale_factor)
+        lineas.append((product.id, Decimal(row["quantity"]), plan))
+
+    # 2. Sabores/adicionales: deben ser productos de ESTE restaurante.
+    componentes = {pid for _, _, plan in lineas if plan for pid, _ in plan}
+    if componentes:
+        validos = {
+            pid for (pid,) in db.query(Product.id).filter(
+                Product.id.in_(componentes),
+                Product.restaurant_id == restaurant_id,
+            ).all()
+        }
+        ajenos = componentes - validos
+        if ajenos:
             raise HTTPException(
                 status_code=400,
-                detail=f"Ingredientes insuficientes para preparar este plato"
+                detail=f"Sabores o adicionales no válidos para este restaurante: {sorted(ajenos)}",
             )
 
-        # Descontar ingredientes según la receta
-        db.execute(
-            text("BEGIN PKG_INVENTARIO.PRC_DESCONTAR_INGREDIENTES(:pid, :qty, :sid); END;"),
-            {"pid": product_id, "qty": quantity, "sid": sale_id}
-        )
+    # 3. Recetas en lote.
+    receta_ids = componentes | {pid for pid, _, plan in lineas if plan is None}
+    recetas: dict[int, list] = {}
+    for ri in db.query(RecipeItem).filter(RecipeItem.product_id.in_(receta_ids)).all():
+        recetas.setdefault(ri.product_id, []).append(ri)
+
+    ingredient_reqs: dict[int, Decimal] = {}
+
+    def _sumar(pid: int, factor: Decimal) -> None:
+        for ri in recetas.get(pid, []):
+            qty = Decimal(ri.quantity_needed) * factor
+            ingredient_reqs[ri.ingredient_id] = ingredient_reqs.get(ri.ingredient_id, Decimal(0)) + qty
+
+    for product_id, quantity, plan in lineas:
+        if plan is None:
+            if not recetas.get(product_id):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"El producto {product_id} no tiene receta configurada. "
+                           "Todos los productos deben tener receta para poder venderse."
+                )
+            _sumar(product_id, quantity)
+        else:
+            for comp_id, factor in plan:
+                _sumar(comp_id, factor * quantity)
+
+    if not ingredient_reqs:
         return
 
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.debug(f"Oracle proc no disponible, usando fallback Python: {e}")
+    # 4. Bloqueo único y ordenado de ingredientes de ESTE restaurante.
+    sorted_ids = sorted(ingredient_reqs)
+    ing_map = {
+        ing.id: ing for ing in db.query(Ingredient).filter(
+            Ingredient.id.in_(sorted_ids),
+            Ingredient.restaurant_id == restaurant_id,
+            Ingredient.active == True,  # noqa: E712
+        ).order_by(Ingredient.id).with_for_update().all()
+    }
 
-    # Fallback Python: descuento directo via SQLAlchemy
-    recipe_items = db.query(RecipeItem).filter(
-        RecipeItem.product_id == product_id
-    ).order_by(RecipeItem.ingredient_id).all()
-
-    product = db.query(Product).filter(Product.id == product_id).first()
-    rest_id = product.restaurant_id if product else None
-
-    for ri in recipe_items:
-        _ingredients = db.query(Ingredient).filter(
-            Ingredient.id == ri.ingredient_id,
-            Ingredient.active == True
-        ).with_for_update().all()
-        ingredient = _ingredients[0] if _ingredients else None
-
+    now = datetime.utcnow()
+    movements = []
+    for ing_id in sorted_ids:
+        ingredient = ing_map.get(ing_id)
         if not ingredient:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Ingrediente ID {ri.ingredient_id} no encontrado o inactivo"
-            )
+            raise HTTPException(status_code=400, detail=f"Ingrediente ID {ing_id} no encontrado o inactivo")
 
         if not ingredient.track_inventory:
             continue
 
-        qty_needed = float(ri.quantity_needed) * quantity
-        qty_before = float(ingredient.stock_qty)
+        qty_needed = _qty(ingredient_reqs[ing_id])
+        if qty_needed <= 0:
+            continue
+        qty_before = Decimal(ingredient.stock_qty or 0)
         qty_after = qty_before - qty_needed
 
         if qty_after < 0:
             raise HTTPException(
                 status_code=400,
                 detail=f"Ingrediente '{ingredient.name}' insuficiente. "
-                       f"Disponible: {qty_before} {ingredient.unit}, "
-                       f"Necesario: {qty_needed} {ingredient.unit}"
+                       f"Disponible: {qty_before:f} {ingredient.unit}, "
+                       f"Necesario: {qty_needed:f} {ingredient.unit}"
             )
 
         ingredient.stock_qty = qty_after
+        ingredient.last_updated = now
+        registrar_alertas_stock(db, ingredient, float(qty_before), float(qty_after))
 
-        # Registrar movimiento
-        movement = IngredientMovement(
-            restaurant_id=rest_id,
-            ingredient_id=ingredient.id,
-            sale_id=sale_id,
-            movement_type='VENTA',
-            quantity_delta=-qty_needed,
-            qty_before=qty_before,
-            qty_after=qty_after,
-            unit_cost=ingredient.cost_per_unit,
-            notes=f"Descuento venta. Plato ID: {product_id}, Porciones: {quantity}"
+        movements.append(
+            IngredientMovement(
+                restaurant_id=restaurant_id,
+                ingredient_id=ingredient.id,
+                sale_id=sale_id,
+                movement_type='VENTA',
+                quantity_delta=-qty_needed,
+                qty_before=qty_before,
+                qty_after=qty_after,
+                unit_cost=ingredient.cost_per_unit,
+                notes="Descuento venta consolidada"
+            )
         )
-        db.add(movement)
+
+    db.add_all(movements)
 
 
-def _descontar_pizza_ingredientes(
-    db: Session,
-    config: dict,
-    slice_assignments: dict,
-    total_slices: int,
-    sale_id: int,
-    restaurant_id: int,
-    scale_factor: float = 1.0,
-    extras_assignments: dict = None
-):
+def _revertir_stock_venta(db: Session, sale: Sale, is_merma: bool = False) -> None:
     """
-    Descuenta ingredientes de manera fraccional para pizzas construidas por porciones.
-    Por ejemplo: si el cliente pidió 3 de 8 porciones del 'Sabor Hawaiana' (product_id=101),
-    se descuenta 3/8 = 0.375 de la receta del producto Hawaiana, multiplicado por el scale_factor.
+    Revierte el inventario de una venta cancelada usando el libro de
+    movimientos (ingredient_movements) como única fuente de verdad.
 
-    slice_assignments: dict de {flavorName: {product_id, slice_count}}
-    extras_assignments: dict de {extraName: {product_id}} — proviene de selected_options.
+    Por qué así y no recalculando recetas: lo que se devuelve es EXACTAMENTE
+    lo que se descontó (pizzas por fracción, extras, scale_factor, productos
+    agregados después con add_product...). Si la receta cambió entre la venta
+    y la cancelación, el resultado sigue siendo correcto.
+
+    - is_merma=False → DEVOLUCION: el stock vuelve al inventario.
+    - is_merma=True  → MERMA: el insumo ya se usó en cocina; el stock NO
+      vuelve. Se deja un movimiento con delta 0 y la cantidad perdida en la
+      nota, para que el reporte de mermas la vea.
+
+    Bloquea los ingredientes por ID ascendente (mismo orden que el descuento)
+    para no generar deadlocks con ventas concurrentes. No hace commit.
     """
-    import json
+    from sqlalchemy import func
 
-    if not slice_assignments or total_slices <= 0:
+    rows = db.query(
+        IngredientMovement.ingredient_id,
+        func.sum(IngredientMovement.quantity_delta),
+    ).filter(
+        IngredientMovement.sale_id == sale.id,
+        IngredientMovement.movement_type.in_(["VENTA", "DEVOLUCION"]),
+    ).group_by(IngredientMovement.ingredient_id).all()
+
+    # Neto consumido por ingrediente (VENTA es negativo; DEVOLUCION positivo).
+    consumido = {ing_id: -Decimal(total) for ing_id, total in rows if total is not None and Decimal(total) < 0}
+
+    if not consumido:
+        logger.warning(
+            f"Venta {sale.id} marcada con stock descontado pero sin movimientos "
+            "VENTA pendientes; no hay inventario que revertir."
+        )
         return
 
-    for flavor_name, info in slice_assignments.items():
-        flavor_product_id = info.get("product_id")
-        slice_count = info.get("slice_count", 0)
-        if not flavor_product_id or slice_count <= 0:
-            continue
+    ids = sorted(consumido)
+    ingredientes = db.query(Ingredient).filter(
+        Ingredient.id.in_(ids),
+        Ingredient.restaurant_id == sale.restaurant_id,
+    ).order_by(Ingredient.id).with_for_update().all()
 
-        fraction = slice_count / total_slices  # Ej: 3/8 = 0.375
-
-        recipe_items = db.query(RecipeItem).filter(
-            RecipeItem.product_id == flavor_product_id
-        ).all()
-
-        if not recipe_items:
-            # Si el sabor no tiene receta configurada, simplemente se omite
-            continue
-
-        flavor_product = db.query(Product).filter(Product.id == flavor_product_id).first()
-
-        for ri in recipe_items:
-            ingredient = _lock_ingredient(db, ri.ingredient_id)
-
-            if not ingredient or not ingredient.track_inventory:
-                continue
-
-            qty_needed = float(ri.quantity_needed) * fraction * scale_factor
-            qty_before = float(ingredient.stock_qty)
-            qty_after = qty_before - qty_needed
-
-            # M5: pre-validar stock — no permitir sobreventa silenciosa.
-            # Coherente con el camino normal (_descontar_stock_ingredientes).
-            if qty_after < 0:
-                raise HTTPException(
-                    status_code=400,
-                    detail=(
-                        f"Ingrediente '{ingredient.name}' insuficiente para el sabor "
-                        f"'{flavor_name}'. Disponible: {qty_before} {ingredient.unit}, "
-                        f"necesario: {round(qty_needed, 4)} {ingredient.unit}."
-                    )
-                )
-
-            ingredient.stock_qty = qty_after
-
-            movement = IngredientMovement(
-                restaurant_id=restaurant_id,
-                ingredient_id=ingredient.id,
-                sale_id=sale_id,
-                movement_type='VENTA',
-                quantity_delta=-qty_needed,
-                qty_before=qty_before,
-                qty_after=qty_after,
-                unit_cost=ingredient.cost_per_unit,
-                notes=(
-                    f"Pizza fracción {slice_count}/{total_slices} del sabor '{flavor_name}' "
-                    f"(producto #{flavor_product_id})"
-                )
-            )
-            db.add(movement)
-
-    # ── Descontar inventario de los EXTRAS (Borde de Queso, etc.) ────────────
-    # A1: este bloque va FUERA del bucle de sabores (se aplica una sola vez por
-    # pizza) y lee de `extras_assignments` (selected_options), no de config.
-    extras_assignments = extras_assignments or {}
-    for extra_name, data in extras_assignments.items():
-        extra_product_id = data.get("product_id")
-        if not extra_product_id:
-            continue
-
-        recipe_items = db.query(RecipeItem).filter(
-            RecipeItem.product_id == extra_product_id
-        ).all()
-
-        if not recipe_items:
-            continue
-
-        for ri in recipe_items:
-            ingredient = _lock_ingredient(db, ri.ingredient_id)
-
-            if not ingredient or not ingredient.track_inventory:
-                continue
-
-            # Un extra se aplica 1 sola vez por la pizza entera (fraction = 1.0)
-            qty_needed = float(ri.quantity_needed)
-            qty_before = float(ingredient.stock_qty)
-            qty_after = qty_before - qty_needed
-
-            if qty_after < 0:
-                qty_after = 0
-
-            ingredient.stock_qty = qty_after
-
-            movement = IngredientMovement(
-                restaurant_id=restaurant_id,
-                ingredient_id=ingredient.id,
-                sale_id=sale_id,
-                movement_type='VENTA',
-                quantity_delta=-qty_needed,
-                qty_before=qty_before,
-                qty_after=qty_after,
-                unit_cost=ingredient.cost_per_unit,
-                notes=(
-                    f"Adicional '{extra_name}' (producto #{extra_product_id}) "
-                    f"en Pizza"
-                )
-            )
-            db.add(movement)
-
-
-def _devolver_pizza_ingredientes(
-    db: Session,
-    config: dict,
-    slice_assignments: dict,
-    total_slices: int,
-    sale_id: int,
-    restaurant_id: int,
-    is_merma: bool = False,
-    scale_factor: float = 1.0,
-    extras_assignments: dict = None
-):
-    import json
-    from app.models.ingredient_model import RecipeItem, Ingredient, IngredientMovement
-    from app.models.product_model import Product
-
-    if not slice_assignments or total_slices <= 0:
-        return
-
-    for flavor_name, info in slice_assignments.items():
-        flavor_product_id = info.get("product_id")
-        slice_count = info.get("slice_count", 0)
-        if not flavor_product_id or slice_count <= 0:
-            continue
-
-        fraction = slice_count / total_slices
-
-        recipe_items = db.query(RecipeItem).filter(
-            RecipeItem.product_id == flavor_product_id
-        ).all()
-
-        if not recipe_items:
-            continue
-
-        for ri in recipe_items:
-            ingredient = _lock_ingredient(db, ri.ingredient_id)
-
-            if not ingredient or not ingredient.track_inventory:
-                continue
-
-            qty_to_return = float(ri.quantity_needed) * fraction * scale_factor
-            qty_before = float(ingredient.stock_qty)
-
-            if is_merma:
-                qty_after = qty_before
-                movement_type = 'MERMA'
-                delta = 0
-                notes = f"Merma por cancelación. Fracción {slice_count}/{total_slices} de '{flavor_name}'"
-            else:
-                qty_after = qty_before + qty_to_return
-                movement_type = 'DEVOLUCION'
-                delta = qty_to_return
-                notes = f"Devolución fracción {slice_count}/{total_slices} de '{flavor_name}'"
-                ingredient.stock_qty = qty_after
-
-            movement = IngredientMovement(
-                restaurant_id=restaurant_id,
-                ingredient_id=ingredient.id,
-                sale_id=sale_id,
-                movement_type=movement_type,
-                quantity_delta=delta,
-                qty_before=qty_before,
-                qty_after=qty_after,
-                unit_cost=ingredient.cost_per_unit,
-                notes=notes
-            )
-            db.add(movement)
-
-    # A1: los extras se devuelven una sola vez y desde `extras_assignments`
-    # (selected_options), simétrico al descuento.
-    extras_assignments = extras_assignments or {}
-    if extras_assignments:
-        for extra_name, data in extras_assignments.items():
-            extra_product_id = data.get("product_id")
-            if not extra_product_id:
-                continue
-
-            recipe_items = db.query(RecipeItem).filter(
-                RecipeItem.product_id == extra_product_id
-            ).all()
-
-            if not recipe_items:
-                continue
-
-            for ri in recipe_items:
-                ingredient = _lock_ingredient(db, ri.ingredient_id)
-
-                if not ingredient or not ingredient.track_inventory:
-                    continue
-
-                qty_to_return = float(ri.quantity_needed)
-                qty_before = float(ingredient.stock_qty)
-
-                if is_merma:
-                    qty_after = qty_before
-                    movement_type = 'MERMA'
-                    delta = 0
-                    notes = f"Merma por cancelación. Extra '{extra_name}'"
-                else:
-                    qty_after = qty_before + qty_to_return
-                    movement_type = 'DEVOLUCION'
-                    delta = qty_to_return
-                    notes = f"Devolución Extra '{extra_name}'"
-                    ingredient.stock_qty = qty_after
-
-                movement = IngredientMovement(
-                    restaurant_id=restaurant_id,
-                    ingredient_id=ingredient.id,
-                    sale_id=sale_id,
-                    movement_type=movement_type,
-                    quantity_delta=delta,
-                    qty_before=qty_before,
-                    qty_after=qty_after,
-                    unit_cost=ingredient.cost_per_unit,
-                    notes=notes
-                )
-                db.add(movement)
-
-
-def _devolver_stock_ingredientes(db: Session, product_id: int, quantity: int, sale_id: int, is_merma: bool = False):
-    """
-    Devuelve ingredientes al inventario cuando se cancela una venta, 
-    o los marca como MERMA si la orden ya estaba preparada.
-    """
-    from app.models.ingredient_model import RecipeItem, Ingredient, IngredientMovement
-
-    has_recipe = db.execute(
-        text("SELECT COUNT(*) FROM recipe_items WHERE product_id = :pid"),
-        {"pid": product_id}
-    ).scalar()
-
-    if not has_recipe or int(has_recipe) == 0:
-        return  # Sin receta, nada que devolver
-
-    # Intentar con Oracle solo si NO es merma (Oracle asume devolución física)
-    if not is_merma:
-        try:
-            db.execute(
-                text("BEGIN PKG_INVENTARIO.PRC_DEVOLVER_INGREDIENTES(:pid, :qty, :sid); END;"),
-                {"pid": product_id, "qty": quantity, "sid": sale_id}
-            )
-            return
-        except Exception as e:
-            logger.debug(f"Oracle proc no disponible, usando fallback Python: {e}")
-
-    # Fallback Python: devolución directa via SQLAlchemy
-    recipe_items = db.query(RecipeItem).filter(
-        RecipeItem.product_id == product_id
-    ).order_by(RecipeItem.ingredient_id).all()
-
-    product = db.query(Product).filter(Product.id == product_id).first()
-    rest_id = product.restaurant_id if product else None
-
-    for ri in recipe_items:
-        _ingredients = db.query(Ingredient).filter(
-            Ingredient.id == ri.ingredient_id,
-            Ingredient.active == True
-        ).with_for_update().all()
-        ingredient = _ingredients[0] if _ingredients else None
-
-        if not ingredient:
-            continue
-            
-        if not ingredient.track_inventory:
-            continue
-
-        qty_to_return = float(ri.quantity_needed) * quantity
-        qty_before = float(ingredient.stock_qty)
-        
+    for ingredient in ingredientes:
+        qty = consumido[ingredient.id]
+        qty_before = Decimal(ingredient.stock_qty or 0)
         if is_merma:
-            # Si es merma, el stock físico NO se devuelve (ya se perdió)
             qty_after = qty_before
-            movement_type = 'MERMA'
-            delta = 0
-            notes = f"Merma por cancelación en cocina. Plato ID: {product_id}"
+            movement_type, delta = "MERMA", 0
+            notes = f"Merma por cancelación en cocina: {qty:g} {ingredient.unit}"
         else:
-            # Devolución normal
-            qty_after = qty_before + qty_to_return
-            movement_type = 'DEVOLUCION'
-            delta = qty_to_return
-            notes = f"Devolución por cancelación. Plato ID: {product_id}"
+            qty_after = qty_before + qty
+            movement_type, delta = "DEVOLUCION", qty
+            notes = "Devolución por cancelación"
             ingredient.stock_qty = qty_after
+            ingredient.last_updated = datetime.utcnow()
+            resolver_alertas_si_repuesto(db, ingredient)
 
-        movement = IngredientMovement(
-            restaurant_id=rest_id,
+        db.add(IngredientMovement(
+            restaurant_id=sale.restaurant_id,
             ingredient_id=ingredient.id,
-            sale_id=sale_id,
+            sale_id=sale.id,
             movement_type=movement_type,
             quantity_delta=delta,
             qty_before=qty_before,
             qty_after=qty_after,
             unit_cost=ingredient.cost_per_unit,
-            notes=notes
-        )
-        db.add(movement)
+            notes=notes,
+        ))
+
+
+def _detail_rows_from_sale(sale: Sale) -> list:
+    """Convierte los detalles guardados al formato que espera _descontar_stock_ingredientes."""
+    return [
+        {
+            "product_id": d.product_id,
+            "quantity": d.quantity,
+            "selected_options": d.selected_options,
+        }
+        for d in sale.details
+    ]
+
+
+def _set_lock_timeout(db: Session) -> None:
+    """
+    Limita a 3 s la espera por un bloqueo de fila (FOR UPDATE) en ESTA
+    transacción. Sin esto, una fila bloqueada por una transacción colgada
+    deja la petición esperando hasta el timeout de Gunicorn.
+    SET LOCAL solo dura hasta el commit/rollback, así que no contamina la
+    conexión del pool (compatible con el pooler de Neon en modo transacción).
+    El error resultante (55P03) se traduce a HTTP 409 en main.py.
+    """
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SET LOCAL lock_timeout = '3000ms'"))
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# SERVICIOS ASYNC: la BD corre en el threadpool, el event loop solo hace I/O
+# ─────────────────────────────────────────────────────────────────────────────
+# La sesión de SQLAlchemy es síncrona y estas transacciones toman FOR UPDATE con
+# lock_timeout de 3 s. Si corrieran directo dentro de `async def`, una fila
+# ocupada congelaría TODO el worker (demás peticiones y WebSockets) mientras
+# espera. Por eso cada servicio async delega el trabajo de BD a una función
+# síncrona (`_..._sync`) vía run_in_threadpool, y en el loop solo queda el
+# broadcast/WhatsApp. La sesión nunca se usa desde dos hilos a la vez: la
+# corrutina espera a que el hilo termine antes de volver a tocarla.
+
+# Referencias a tareas fire-and-forget (sin esto el GC puede cancelarlas).
+_background_tasks: set = set()
+
+
+def _fire_and_forget(coro) -> None:
+    task = asyncio.create_task(coro)
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
 
 
 async def create_sale_service(
+    db: Session,
+    sale_data: SaleCreate,
+    current_user=None,
+    skip_tenant_check: bool = False
+) -> Sale:
+    new_sale = await run_in_threadpool(
+        _create_sale_sync, db, sale_data, current_user, skip_tenant_check
+    )
+    await _broadcast_safe(sale_data.restaurant_id, {
+        "type": "SALE_CREATED",
+        "sale_id": new_sale.id,
+        "payment_method": new_sale.payment_method
+    })
+    return new_sale
+
+
+def _create_sale_sync(
     db: Session,
     sale_data: SaleCreate,
     current_user=None,
@@ -520,6 +483,8 @@ async def create_sale_service(
 
     if not sale_data.items or len(sale_data.items) == 0:
         raise HTTPException(status_code=400, detail="La venta debe tener al menos un producto")
+
+    _set_lock_timeout(db)
 
     # Buscar sesión de caja abierta.
     # M4 (anti-TOCTOU): se bloquea la sesión de caja con FOR UPDATE para serializar
@@ -577,15 +542,7 @@ async def create_sale_service(
         # La verificación detallada y descuento se hace después del flush (ver abajo).
 
         # ── SNAPSHOT DE COSTO Y MARGEN (Módulo 1) ────────────────────────────
-        # Intentar obtener el costo real por receta; si no, usar cost_price manual
-        try:
-            real_cost = db.execute(
-                text("SELECT PKG_INVENTARIO.FN_COSTO_REAL_PLATO(:pid) FROM DUAL"),
-                {"pid": item.product_id}
-            ).scalar()
-            effective_cost = float(real_cost) if real_cost else float(product.cost_price or 0)
-        except Exception:
-            effective_cost = float(product.cost_price or 0)
+        effective_cost = float(product.cost_price or 0)
 
         margin_pct_snap = _compute_margin_pct(product.price, effective_cost)
 
@@ -691,22 +648,23 @@ async def create_sale_service(
     # Numeración consecutiva por restaurante, tomada bajo FOR UPDATE para que
     # dos ventas simultáneas jamás repitan número. La contención es nula: la
     # transacción ya serializa por restaurante con el lock de la caja (M4).
-    # Si la columna aún no existe (BD sin migrar), la venta sigue sin número
-    # fiscal — nunca se bloquea una venta por esto.
+    # La consulta con FOR UPDATE va FUERA del try: en Postgres un error de BD
+    # tragado deja la transacción abortada y el INSERT de la venta fallaría
+    # después con un error confuso. Solo el formateo (sin BD) es tolerante.
     fiscal_number = None
-    try:
-        _rests = db.query(Restaurant).filter(
-            Restaurant.id == sale_data.restaurant_id
-        ).with_for_update().all()
-        _rest = _rests[0] if _rests else None
-        if _rest is not None:
-            _seq = int(getattr(_rest, "next_fiscal_number", None) or 1)
+    _rests = db.query(Restaurant).filter(
+        Restaurant.id == sale_data.restaurant_id
+    ).with_for_update().all()
+    _rest = _rests[0] if _rests else None
+    if _rest is not None:
+        _seq = int(getattr(_rest, "next_fiscal_number", None) or 1)
+        try:
             fiscal_number = format_fiscal_number(
                 getattr(_rest, "invoice_prefix", None), _seq
             )
             _rest.next_fiscal_number = _seq + 1
-    except Exception as _fiscal_err:
-        logger.warning(f"No se pudo asignar consecutivo fiscal: {_fiscal_err}")
+        except Exception as _fiscal_err:
+            logger.warning(f"No se pudo asignar consecutivo fiscal: {_fiscal_err}")
 
     new_sale = Sale(
         restaurant_id=sale_data.restaurant_id,
@@ -732,7 +690,7 @@ async def create_sale_service(
         total=total
     )
 
-    # Normalizar payment_method al valor exacto que acepta el CHECK constraint de Oracle
+    # Normalizar payment_method al valor canónico (cash/card/transfer/nequi/daviplata)
     raw_pm = new_sale.payment_method.lower().strip() if new_sale.payment_method else "cash"
     new_sale.payment_method = PAYMENT_METHOD_MAP.get(raw_pm, raw_pm)
 
@@ -755,87 +713,14 @@ async def create_sale_service(
         )
         db.add(detail)
 
-        if discount_stock_now:
-            # Verificar si es una pizza con configuración de porciones
-            pizza_options = row.get("selected_options")
-            product_obj = db.query(Product).filter(Product.id == row["product_id"]).first()
-            modifiers_cfg = getattr(product_obj, "modifiers_config", None)
-
-            if pizza_options and modifiers_cfg:
-                # ── Pizza Builder: descuento fraccional por sabor ──
-                import json
-                try:
-                    opts = json.loads(pizza_options)
-                    cfg = json.loads(modifiers_cfg)
-                    slice_assignments = opts.get("slice_assignments", {})
-                    extras_assignments = opts.get("extras_assignments", {})
-                    total_slices = cfg.get("slice_count", 8)
-                    if slice_assignments:
-                        _descontar_pizza_ingredientes(
-                            db=db,
-                            config=cfg,
-                            slice_assignments=slice_assignments,
-                            total_slices=total_slices,
-                            sale_id=new_sale.id,
-                            restaurant_id=new_sale.restaurant_id,
-                            scale_factor=float(getattr(product_obj, "scale_factor", 1.0) or 1.0),
-                            extras_assignments=extras_assignments
-                        )
-                    else:
-                        # Fallback: descuento normal de la pizza base
-                        _descontar_stock_ingredientes(
-                            db, row["product_id"], row["quantity"], new_sale.id
-                        )
-                except HTTPException:
-                    # Errores de negocio (p.ej. stock insuficiente, M5) deben
-                    # propagarse y abortar la venta, no caer al fallback.
-                    raise
-                except Exception as pizza_err:
-                    logger.warning(f"Error en descuento pizza fraccional: {pizza_err}")
-                    # Fallback seguro solo ante errores de parseo/datos
-                    _descontar_stock_ingredientes(
-                        db, row["product_id"], row["quantity"], new_sale.id
-                    )
-            else:
-                # ── Producto normal: descuento completo de ingredientes ──
-                _descontar_stock_ingredientes(
-                    db, row["product_id"], row["quantity"], new_sale.id
-                )
+    if discount_stock_now:
+        _descontar_stock_ingredientes(db, detail_rows, new_sale.id, sale_data.restaurant_id)
 
     # ── CREAR PAGOS con detalle completo (Módulo 4) ───────────────────────────
-    for p in sale_data.payments:
-        raw_pm_pay = p.payment_method.lower().strip()
-        normalized_pm = PAYMENT_METHOD_MAP.get(raw_pm_pay, raw_pm_pay)
-
-        payment = SalePayment(
-            sale_id=new_sale.id,
-            payment_method=normalized_pm,
-            amount=p.amount,
-            # Tarjeta
-            card_last4=p.card_last4,
-            card_brand=p.card_brand,
-            card_type=p.card_type,
-            bank_name=p.bank_name,
-            auth_code=p.auth_code,
-            terminal_id=p.terminal_id,
-            # Transferencia
-            transaction_ref=p.transaction_ref,
-            sender_phone=p.sender_phone,
-            # Efectivo
-            cash_received=p.cash_received,
-            cash_change=p.cash_change,
-        )
-        db.add(payment)
+    db.add_all(_build_payments(new_sale.id, sale_data.payments, total))
 
     db.commit()
     db.refresh(new_sale)
-
-    await _broadcast_safe(sale_data.restaurant_id, {
-        "type": "SALE_CREATED", 
-        "sale_id": new_sale.id,
-        "payment_method": new_sale.payment_method
-    })
-
     return new_sale
 
 
@@ -843,52 +728,63 @@ def open_cash_session_service(db: Session, data: CashOpenCreate, current_user):
     # ── AUTORIZACIÓN TENANT ──────────────────────────────────────────────────
     assert_restaurant_access(db, data.restaurant_id, current_user, "abrir caja")
 
-    # Ejecutar procedimiento Oracle para abrir caja
+    # Crear sesión directamente (la BD garantiza unicidad para status='open')
+    new_session = CashSession(
+        restaurant_id=data.restaurant_id,
+        user_id=current_user.id if not hasattr(current_user, "pin_hash") else None,
+        staff_id=current_user.id if hasattr(current_user, "pin_hash") else None,
+        opening_amount=data.opening_amount,
+        notes=data.notes,
+        status="open"
+    )
+    db.add(new_session)
+    
     try:
-        db.execute(
-            text("BEGIN PKG_CAJA.PRC_ABRIR_CAJA(:p_restaurant_id, :p_opening_amount, :p_session_id); END;"),
-            {
-                "p_restaurant_id": data.restaurant_id,
-                "p_opening_amount": data.opening_amount,
-                "p_session_id": 0,
-            },
-        )
-    except Exception:
-        # Fallback: crear sesión directamente si el proc no está disponible
-        new_session = CashSession(
-            restaurant_id=data.restaurant_id,
-            user_id=current_user.id if not hasattr(current_user, "pin_hash") else None,
-            opening_amount=data.opening_amount,
-            notes=data.notes,
-            status="open"
-        )
-        db.add(new_session)
         db.commit()
         db.refresh(new_session)
-        log_event(
-            db, data.restaurant_id, ACTION_CASH_OPENED, actor=current_user,
-            entity="caja", entity_id=new_session.id,
-            detail=f"Apertura de caja con base ${float(data.opening_amount):,.0f}",
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=400,
+            detail="Ya existe una caja abierta para este restaurante. Por favor, actualiza la página."
         )
-        return new_session
 
-    new_session = db.query(CashSession).filter(
-        CashSession.restaurant_id == data.restaurant_id
-    ).order_by(CashSession.id.desc()).first()
-    if new_session:
-        log_event(
-            db, data.restaurant_id, ACTION_CASH_OPENED, actor=current_user,
-            entity="caja", entity_id=new_session.id,
-            detail=f"Apertura de caja con base ${float(data.opening_amount):,.0f}",
-        )
+    log_event(
+        db, data.restaurant_id, ACTION_CASH_OPENED, actor=current_user,
+        entity="caja", entity_id=new_session.id,
+        detail=f"Apertura de caja con base ${float(data.opening_amount):,.0f}",
+    )
     return new_session
 
 
+def _efectivo_esperado_en_caja(session: CashSession, sales: list) -> float:
+    """
+    Efectivo que DEBERÍA haber en el cajón (antes PKG_CAJA.FN_TOTAL_ESPERADO_CAJA):
+    base inicial + pagos en efectivo de las ventas no canceladas de la sesión,
+    menos el domicilio de las ventas delivery (se le paga al domiciliario).
+    """
+    esperado = float(session.opening_amount or 0)
+    for s in sales:
+        efectivo = sum(
+            float(p.amount or 0) for p in s.payments
+            if (p.payment_method or "").lower() in ("cash", "efectivo")
+        )
+        if s.sale_type == "delivery" and efectivo > 0:
+            efectivo -= min(float(s.delivery_fee or 0), efectivo)
+        esperado += efectivo
+    return round(esperado, 2)
+
+
 def close_cash_session_service(db: Session, cash_session_id: int, data: CashCloseCreate, current_user):
-    session = db.query(CashSession).filter(
+    _set_lock_timeout(db)
+
+    # FOR UPDATE: create_sale bloquea esta misma fila, así que mientras se
+    # cierra la caja no puede entrar una venta nueva a la sesión.
+    _sessions = db.query(CashSession).filter(
         CashSession.id == cash_session_id,
         CashSession.status == "open"
-    ).first()
+    ).with_for_update().all()
+    session = _sessions[0] if _sessions else None
     if not session:
         raise HTTPException(status_code=404, detail="No hay caja abierta con ese ID")
 
@@ -897,7 +793,7 @@ def close_cash_session_service(db: Session, cash_session_id: int, data: CashClos
 
     # ── VALIDACIÓN DE VENTAS POR COBRAR ──────────────────────────────────────
     # Evitar cerrar caja si hay ventas (que no estén canceladas) sin el pago completo
-    sales_in_session = db.query(Sale).filter(
+    sales_in_session = db.query(Sale).options(joinedload(Sale.payments)).filter(
         Sale.cash_session_id == cash_session_id,
         Sale.status != "cancelada"
     ).all()
@@ -910,38 +806,32 @@ def close_cash_session_service(db: Session, cash_session_id: int, data: CashClos
 
     if unpaid_invoices:
         raise HTTPException(
-            status_code=400, 
+            status_code=400,
             detail=f"No se puede cerrar la caja. Hay órdenes sin cobrar en su totalidad: {', '.join(unpaid_invoices)}"
         )
 
-    try:
-        db.execute(
-            text("BEGIN PKG_CAJA.PRC_CERRAR_CAJA(:p_session_id, :p_closing_amount); END;"),
-            {
-                "p_session_id": cash_session_id,
-                "p_closing_amount": data.closing_amount,
-            },
-        )
-    except Exception as e:
-        logger.debug(f"Oracle proc no disponible para cerrar caja, usando fallback Python: {e}")
-        from datetime import datetime
-        session.closed_at = datetime.utcnow()
-        session.status = "closed"
-        session.closing_amount = data.closing_amount
-        db.commit()
+    esperado = _efectivo_esperado_en_caja(session, sales_in_session)
+    declarado = float(data.closing_amount)
+    diferencia = round(declarado - esperado, 2)
 
-    db.refresh(session)
+    session.closed_at = datetime.utcnow()
+    session.status = "closed"
+    session.closing_amount = data.closing_amount
 
-    # Auditoría: el cierre con el monto declarado permite al dueño detectar
-    # descuadres comparando contra las ventas de la sesión.
+    # Auditoría atómica con el cierre: el dueño ve el descuadre (sobrante o
+    # faltante) sin tener que recalcularlo a mano.
     log_event(
         db, session.restaurant_id, ACTION_CASH_CLOSED, actor=current_user,
         entity="caja", entity_id=session.id,
         detail=(
-            f"Cierre de caja #{session.id} | declarado ${float(data.closing_amount):,.0f} | "
-            f"base inicial ${float(session.opening_amount or 0):,.0f}"
+            f"Cierre de caja #{session.id} | base ${float(session.opening_amount or 0):,.0f} | "
+            f"esperado ${esperado:,.0f} | declarado ${declarado:,.0f} | "
+            f"diferencia ${diferencia:,.0f}"
         ),
+        commit=False,
     )
+    db.commit()
+    db.refresh(session)
     return session
 
 
@@ -979,7 +869,7 @@ def get_sales_service(
     if start_date:
         query = query.filter(Sale.created_at >= start_date)
     if end_date:
-        query = query.filter(Sale.created_at <= end_date)
+        query = query.filter(Sale.created_at < end_date)
     if sale_type:
         query = query.filter(Sale.sale_type == sale_type)
     if payment_method:
@@ -1000,6 +890,24 @@ def get_sales_service(
 
 
 async def update_sale_status_service(db: Session, sale_id: int, status: str, current_user, background_tasks=None, skip_tenant_check: bool = False):
+    sale = await run_in_threadpool(
+        _update_sale_status_sync, db, sale_id, status, current_user, background_tasks, skip_tenant_check
+    )
+    await _broadcast_safe(sale.restaurant_id, {
+        "type": "SALE_UPDATED",
+        "sale_id": sale.id,
+        "status": sale.status,
+        "staff_id": sale.staff_id,
+        "invoice_number": sale.invoice_number,
+        "table_number": sale.table_number,
+        "customer_name": sale.customer_name
+    })
+    return sale
+
+
+def _update_sale_status_sync(db: Session, sale_id: int, status: str, current_user, background_tasks=None, skip_tenant_check: bool = False) -> Sale:
+    _set_lock_timeout(db)
+
     # ── PESSIMISTIC LOCKING EN SALE ──────────────────────────────────────────
     _sales = db.query(Sale).filter(Sale.id == sale_id).with_for_update().all()
     sale = _sales[0] if _sales else None
@@ -1039,37 +947,10 @@ async def update_sale_status_service(db: Session, sale_id: int, status: str, cur
                 )
             
         if sale.stock_discounted:
+            # Ya en cocina (preparando/lista) → el insumo se perdió: MERMA.
+            # Antes de cocina → el insumo vuelve al inventario: DEVOLUCION.
             is_merma = sale.status in ["preparando", "lista"]
-            sorted_details = sorted(sale.details, key=lambda d: d.product_id)
-            for detail in sorted_details:
-                pizza_options = detail.selected_options
-                product_obj = db.query(Product).filter(Product.id == detail.product_id).first()
-                modifiers_cfg = getattr(product_obj, "modifiers_config", None)
-                
-                if pizza_options and modifiers_cfg:
-                    import json
-                    try:
-                        opts = json.loads(pizza_options)
-                        cfg = json.loads(modifiers_cfg)
-                        slice_assignments = opts.get("slice_assignments", {})
-                        extras_assignments = opts.get("extras_assignments", {})
-                        total_slices = cfg.get("slice_count", 8)
-                        if slice_assignments:
-                            _devolver_pizza_ingredientes(
-                                db, cfg, slice_assignments, total_slices, sale.id, sale.restaurant_id, is_merma,
-                                scale_factor=float(getattr(product_obj, "scale_factor", 1.0) or 1.0),
-                                extras_assignments=extras_assignments
-                            )
-                        else:
-                            _devolver_stock_ingredientes(db, detail.product_id, detail.quantity, sale.id, is_merma=is_merma)
-                    except Exception as pizza_err:
-                        _devolver_stock_ingredientes(db, detail.product_id, detail.quantity, sale.id, is_merma=is_merma)
-                else:
-                    _devolver_stock_ingredientes(
-                        db, detail.product_id, detail.quantity, sale.id, is_merma=is_merma
-                    )
-            # Si fue merma, los ingredientes NO regresaron al stock físico,
-            # pero contablemente ya está resuelto el movimiento
+            _revertir_stock_venta(db, sale, is_merma=is_merma)
             sale.stock_discounted = False
 
         # ── CRM (A3): revertir los acumulados del cliente para no inflar stats ──
@@ -1092,12 +973,11 @@ async def update_sale_status_service(db: Session, sale_id: int, status: str, cur
                     customer.status = "Nuevo"
 
     elif status == "confirmada" and not sale.stock_discounted:
-        # Descontar ingredientes según receta de cada producto
-        sorted_details = sorted(sale.details, key=lambda d: d.product_id)
-        for detail in sorted_details:
-            _descontar_stock_ingredientes(
-                db, detail.product_id, detail.quantity, sale.id
-            )
+        # Pedido por transferencia (WhatsApp/QR): el stock se descuenta al
+        # validar el pago. Un solo llamado consolidado, igual que en create_sale.
+        _descontar_stock_ingredientes(
+            db, _detail_rows_from_sale(sale), sale.id, sale.restaurant_id
+        )
         sale.stock_discounted = True
 
     old_status = sale.status
@@ -1124,8 +1004,10 @@ async def update_sale_status_service(db: Session, sale_id: int, status: str, cur
 
     # Si pasa a confirmada, avisar por WhatsApp al cliente que ya está en cocina
     if old_status == "creada" and status == "confirmada" and sale.customer_phone and background_tasks:
-        from app.core.config import settings
         from app.services.whatsapp_service import send_whatsapp_message
+        wa_token, wa_phone_id = _whatsapp_credentials(
+            db.query(Restaurant).filter(Restaurant.id == sale.restaurant_id).first()
+        )
         msg = (
             f"✅ *¡Pago Confirmado!*\n\n"
             f"Hemos validado exitosamente el pago de tu pedido *{sale.invoice_number}*.\n"
@@ -1135,9 +1017,9 @@ async def update_sale_status_service(db: Session, sale_id: int, status: str, cur
         background_tasks.add_task(
             send_whatsapp_message, 
             sale.customer_phone, 
-            msg, 
-            settings.WHATSAPP_ACCESS_TOKEN, 
-            settings.WHATSAPP_PHONE_NUMBER_ID
+            msg,
+            wa_token,
+            wa_phone_id,
         )
 
     # Si la orden cambia a 'lista' y es 'delivery', notificar al domiciliario
@@ -1158,20 +1040,11 @@ async def update_sale_status_service(db: Session, sale_id: int, status: str, cur
         }
         trigger_delivery_notification_webhook(background_tasks, sale_payload)
 
-    await _broadcast_safe(sale.restaurant_id, {
-        "type": "SALE_UPDATED",
-        "sale_id": sale.id,
-        "status": sale.status,
-        "staff_id": sale.staff_id,
-        "invoice_number": sale.invoice_number,
-        "table_number": sale.table_number,
-        "customer_name": sale.customer_name
-    })
-
     return sale
 
 
 def add_product_to_sale_service(db: Session, sale_id: int, product_id: int, quantity: int, current_user):
+    _set_lock_timeout(db)
     _sales = db.query(Sale).filter(Sale.id == sale_id).with_for_update().all()
     sale = _sales[0] if _sales else None
     if not sale:
@@ -1191,15 +1064,10 @@ def add_product_to_sale_service(db: Session, sale_id: int, product_id: int, quan
     if not product:
         raise HTTPException(status_code=404, detail="Producto no encontrado en este restaurante")
 
-    # Snapshot de costo al momento de agregar el producto
-    try:
-        real_cost = db.execute(
-            text("SELECT PKG_INVENTARIO.FN_COSTO_REAL_PLATO(:pid) FROM DUAL"),
-            {"pid": product_id}
-        ).scalar()
-        effective_cost = float(real_cost) if real_cost else float(product.cost_price or 0)
-    except Exception:
-        effective_cost = float(product.cost_price or 0)
+    # Snapshot de costo al momento de agregar el producto (Fase 2 Postgres)
+    from app.services.product_service import calcular_costo_real_plato
+    real_cost = calcular_costo_real_plato(db, product_id)
+    effective_cost = real_cost if real_cost > 0 else float(product.cost_price or 0)
 
     margin_pct_snap = _compute_margin_pct(product.price, effective_cost)
 
@@ -1215,8 +1083,16 @@ def add_product_to_sale_service(db: Session, sale_id: int, product_id: int, quan
     )
     db.add(detail)
 
-    # Descontar ingredientes según receta (sin tocar products.stock)
-    _descontar_stock_ingredientes(db, product_id, quantity, sale.id)
+    # Descontar ingredientes solo si la venta ya descontó su stock. Si aún no
+    # (pedido por transferencia sin validar), se descontará al confirmarla
+    # junto con el resto de detalles; descontar aquí lo haría dos veces.
+    if sale.stock_discounted:
+        _descontar_stock_ingredientes(
+            db,
+            [{"product_id": product.id, "quantity": quantity, "selected_options": None}],
+            sale.id,
+            sale.restaurant_id,
+        )
 
     sale.subtotal += detail.line_total
     sale.total += detail.line_total
@@ -1226,40 +1102,39 @@ def add_product_to_sale_service(db: Session, sale_id: int, product_id: int, quan
 
 
 def add_payment_to_sale_service(db: Session, sale_id: int, payments_data: AddPaymentRequest, current_user):
-    sale = db.query(Sale).filter(Sale.id == sale_id).first()
+    _set_lock_timeout(db)
+    # FOR UPDATE: dos cobros simultáneos sobre la misma venta no pueden
+    # superar el total (sin el lock ambos leían el mismo "ya pagado").
+    _sales = db.query(Sale).filter(Sale.id == sale_id).with_for_update().all()
+    sale = _sales[0] if _sales else None
     if not sale:
         raise HTTPException(status_code=404, detail="Venta no encontrada")
 
     assert_object_belongs_to_tenant(sale, current_user, db, "venta")
 
+    if sale.status == "cancelada":
+        raise HTTPException(status_code=400, detail="No se pueden registrar pagos en una venta cancelada")
+
     current_paid = sum(float(p.amount) for p in sale.payments)
-    new_payments_total = sum(float(p.amount) for p in payments_data.payments)
+    saldo = round(float(sale.total) - current_paid, 2)
+    if saldo <= 0:
+        raise HTTPException(status_code=400, detail="La orden ya está pagada en su totalidad")
 
-    if round(current_paid + new_payments_total, 2) > round(float(sale.total), 2):
-        raise HTTPException(status_code=400, detail="El monto de pago excede el total de la orden")
-
-    for p in payments_data.payments:
-        normalized_pm = PAYMENT_METHOD_MAP.get(p.payment_method.lower().strip(), p.payment_method)
-        payment = SalePayment(
-            sale_id=sale.id,
-            payment_method=normalized_pm,
-            amount=p.amount,
-            # Módulo 4: campos de detalle de transacción
-            card_last4=p.card_last4,
-            card_brand=p.card_brand,
-            card_type=p.card_type,
-            bank_name=p.bank_name,
-            auth_code=p.auth_code,
-            terminal_id=p.terminal_id,
-            transaction_ref=p.transaction_ref,
-            sender_phone=p.sender_phone,
-            cash_received=p.cash_received,
-            cash_change=p.cash_change,
-        )
-        db.add(payment)
+    db.add_all(_build_payments(sale.id, payments_data.payments, saldo))
     db.commit()
     db.refresh(sale)
     return sale
+
+
+def _whatsapp_credentials(restaurant: Optional[Restaurant]) -> tuple:
+    """(access_token, phone_id) del restaurante; si no tiene, los globales."""
+    token = phone_id = None
+    if restaurant is not None and restaurant.whatsapp_access_token:
+        from app.core.whatsapp_security import decrypt_whatsapp_token
+        token = decrypt_whatsapp_token(restaurant.whatsapp_access_token)
+        phone_id = restaurant.whatsapp_phone_number_id
+    from app.core.config import settings
+    return token or settings.WHATSAPP_ACCESS_TOKEN, phone_id or settings.WHATSAPP_PHONE_NUMBER_ID
 
 
 async def dispatch_sale_service(
@@ -1269,27 +1144,64 @@ async def dispatch_sale_service(
     delivery_service_id: Optional[int],
     current_user
 ) -> Sale:
-    import logging
-    from typing import Optional
-    from app.models.sale_model import Sale, SalePayment, CashSession
+    sale, aviso = await run_in_threadpool(
+        _dispatch_sale_sync, db, sale_id, staff_id, delivery_service_id, current_user
+    )
+
+    # Si es mensajería externa, enviar la solicitud por WhatsApp sin demorar
+    # la respuesta. Un fallo aquí nunca deshace el despacho (ya hizo commit).
+    if aviso is not None:
+        from app.services.whatsapp_service import send_whatsapp_message
+        _fire_and_forget(send_whatsapp_message(*aviso))
+
+    await _broadcast_safe(sale.restaurant_id, {
+        "type": "SALE_UPDATED",
+        "sale_id": sale.id,
+        "status": sale.status,
+        "invoice_number": sale.invoice_number,
+        "staff_id": sale.staff_id,
+        "delivery_service_id": sale.delivery_service_id,
+        "customer_name": sale.customer_name
+    })
+    return sale
+
+
+def _dispatch_sale_sync(
+    db: Session,
+    sale_id: int,
+    staff_id: Optional[int],
+    delivery_service_id: Optional[int],
+    current_user
+) -> tuple:
+    """
+    Despacha la venta y hace commit. Devuelve (sale, aviso) donde aviso es
+    (teléfono, mensaje, token, phone_id) para la mensajería externa o None.
+    """
     from app.models.staff_model import Staff
     from app.models.delivery_service_model import DeliveryService
-    from app.models.restaurant_model import Restaurant
-    from app.core.tenant_policy import assert_object_belongs_to_tenant
-    
-    logger = logging.getLogger("app.services.sale_service")
-    
+
+    _set_lock_timeout(db)
+
     # 1. Pessimistic lock
     _sales = db.query(Sale).filter(Sale.id == sale_id).with_for_update().all()
     sale = _sales[0] if _sales else None
     if not sale:
         raise HTTPException(status_code=404, detail="Venta no encontrada")
-        
+
     assert_object_belongs_to_tenant(sale, current_user, db, "venta")
-    
+
     if sale.status in ["cancelada", "entregada"]:
         raise HTTPException(status_code=400, detail=f"No se puede despachar una venta {sale.status}")
-        
+
+    # Un pedido por transferencia sin validar todavía no descontó inventario
+    # (se descuenta al confirmarlo). Despacharlo así dejaría el stock inflado
+    # para siempre, porque 'despachada' ya no pasa por 'confirmada'.
+    if not sale.stock_discounted:
+        raise HTTPException(
+            status_code=400,
+            detail="Confirma el pago del pedido antes de despacharlo.",
+        )
+
     if staff_id and delivery_service_id:
         raise HTTPException(status_code=400, detail="Debe asignar un domiciliario interno o un servicio externo, no ambos")
     if not staff_id and not delivery_service_id:
@@ -1331,12 +1243,15 @@ async def dispatch_sale_service(
     balance = float(sale.total) - total_paid
     
     if sale.payment_method == "cash" and balance > 0:
-        # Buscar sesión de caja abierta
-        cash_session = db.query(CashSession).filter(
+        # Sesión de caja abierta, bloqueada: el cierre de caja (que también
+        # toma FOR UPDATE) no puede colarse entre este cobro y el commit, o
+        # el efectivo quedaría fuera del arqueo.
+        _cash = db.query(CashSession).filter(
             CashSession.restaurant_id == sale.restaurant_id,
             CashSession.status == "open"
-        ).first()
-        
+        ).with_for_update().all()
+        cash_session = _cash[0] if _cash else None
+
         if not cash_session:
             raise HTTPException(
                 status_code=400,
@@ -1359,22 +1274,24 @@ async def dispatch_sale_service(
         
     db.commit()
     db.refresh(sale)
-    
-    # 3. Si es mensajería externa, enviar la solicitud por WhatsApp
+
+    # 3. Si es mensajería externa, preparar la solicitud por WhatsApp (el
+    #    envío lo hace la corrutina, fuera del hilo de BD).
+    aviso = None
     if delivery_service_id:
         try:
-            from app.services.whatsapp_service import send_whatsapp_message
             restaurant = db.query(Restaurant).filter(Restaurant.id == sale.restaurant_id).first()
             restaurant_name = restaurant.name if restaurant else "Restaurante"
-            
+            wa_token, wa_phone_id = _whatsapp_credentials(restaurant)
+
             # Formatear el detalle de productos
             products_lines = []
             for d in sale.details:
                 products_lines.append(f"• {d.quantity}x {d.product_name}")
             products_breakdown = "\n".join(products_lines)
-            
+
             subtotal = sale.total - sale.delivery_fee
-            
+
             msg = (
                 f"🛵 *SOLICITUD DE DOMICILIO* 🛵\n"
                 f"────────────────────\n"
@@ -1396,21 +1313,16 @@ async def dispatch_sale_service(
                 f"👉 Escribe *'No'* si rechazas el servicio."
             )
             
-            import asyncio
-            asyncio.create_task(send_whatsapp_message(service.phone, msg))
-            logger.info(f"Solicitud de despacho enviada a la mensajería {service.name} ({service.phone})")
-            
+            if wa_token and wa_phone_id:
+                aviso = (service.phone, msg, wa_token, wa_phone_id)
+                logger.info(f"Solicitud de despacho a la mensajería {service.name} en cola")
+            else:
+                logger.warning(
+                    f"Restaurante {sale.restaurant_id} sin credenciales de WhatsApp; "
+                    "no se avisó a la mensajería externa."
+                )
         except Exception as e:
-            logger.error(f"Error al enviar notificación de despacho por WhatsApp: {e}")
-            
-    await _broadcast_safe(sale.restaurant_id, {
-        "type": "SALE_UPDATED",
-        "sale_id": sale.id,
-        "status": sale.status,
-        "invoice_number": sale.invoice_number,
-        "staff_id": sale.staff_id,
-        "delivery_service_id": sale.delivery_service_id,
-        "customer_name": sale.customer_name
-    })
-    
-    return sale
+            # El despacho ya quedó guardado; solo se pierde el aviso.
+            logger.error(f"Error preparando aviso de despacho por WhatsApp: {e}", exc_info=True)
+
+    return sale, aviso

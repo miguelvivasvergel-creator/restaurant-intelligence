@@ -10,7 +10,7 @@ class Customer(Base):
 
     id = Column(Integer, Identity(start=1), primary_key=True)  # Oracle requiere Identity para autoincremento
 
-    restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=False)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=False, index=True)
 
     name = Column(String(150), nullable=False)
     email = Column(String(255), nullable=True)

@@ -42,8 +42,8 @@ class Ingredient(Base):
 
     track_inventory = Column(Boolean, nullable=False, default=True)
     active        = Column(Boolean, nullable=False, default=True)
-    last_updated  = Column(Date, default=datetime.utcnow)
-    created_at    = Column(Date, default=datetime.utcnow)
+    last_updated  = Column(DateTime, default=datetime.utcnow)
+    created_at    = Column(DateTime, default=datetime.utcnow)
 
     # Constraints (duplicados de Oracle para validación en Python también)
     __table_args__ = (
@@ -98,15 +98,15 @@ class InventoryAlert(Base):
 
     id              = Column(Integer, Identity(start=1), primary_key=True)
     restaurant_id   = Column(Integer, ForeignKey("restaurants.id"), nullable=False)
-    ingredient_id   = Column(Integer, ForeignKey("ingredients.id"), nullable=True)
+    ingredient_id   = Column(Integer, ForeignKey("ingredients.id"), nullable=True, index=True)
     ingredient_name = Column(String(150), nullable=False)
     current_qty     = Column(Numeric(12, 4), nullable=True)
     min_qty         = Column(Numeric(12, 4), nullable=True)
     alert_type      = Column(String(30), nullable=False)  # LOW_STOCK | OUT_OF_STOCK
     resolved        = Column(Boolean, nullable=False, default=False)
-    resolved_at     = Column(Date, nullable=True)
+    resolved_at     = Column(DateTime, nullable=True)
     notes           = Column(String(500), nullable=True)
-    created_at      = Column(Date, default=datetime.utcnow)
+    created_at      = Column(DateTime, default=datetime.utcnow)
 
     __table_args__ = (
         Index("idx_inv_alerts_rest", "restaurant_id", "resolved", "created_at"),
@@ -129,7 +129,7 @@ class IngredientMovement(Base):
     restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=False)
     ingredient_id = Column(Integer, ForeignKey("ingredients.id"), nullable=False)
     sale_id       = Column(Integer, ForeignKey("sales.id"),       nullable=True)
-    created_by    = Column(Integer, ForeignKey("users.id"),       nullable=True)
+    created_by    = Column(Integer, ForeignKey("users.id"),       nullable=True, index=True)
 
     movement_type  = Column(String(20), nullable=False)  # VENTA|RESTOCK|AJUSTE|MERMA|DEVOLUCION
     quantity_delta = Column(Numeric(12, 4), nullable=False)  # Negativo=salida, Positivo=entrada
@@ -138,7 +138,7 @@ class IngredientMovement(Base):
     unit_cost      = Column(Numeric(12, 4), nullable=True)
     supplier_name  = Column(String(200), nullable=True)
     notes          = Column(String(500), nullable=True)
-    created_at     = Column(Date, default=datetime.utcnow)
+    created_at     = Column(DateTime, default=datetime.utcnow)
 
     __table_args__ = (
         Index("idx_ing_mov_rest", "restaurant_id", "created_at"),
@@ -163,7 +163,7 @@ class RestaurantSubscription(Base):
     max_locations = Column(Integer, default=1)
     billing_date  = Column(Date, nullable=True)
     active        = Column(Boolean, default=True)
-    created_at    = Column(Date, default=datetime.utcnow)
+    created_at    = Column(DateTime, default=datetime.utcnow)
 
     __table_args__ = (
         Index("idx_sub_owner", "owner_id", "active"),

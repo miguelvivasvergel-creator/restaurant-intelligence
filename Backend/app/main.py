@@ -11,7 +11,6 @@ Aplicación FastAPI con arquitectura de seguridad completa:
 - Exception handlers seguros (sin information disclosure)
 """
 import os
-import time
 import logging
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query, HTTPException, status
@@ -20,8 +19,9 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from dotenv import load_dotenv
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
-from app.db.session import engine, Base
+from app.db.session import engine
 from app.models import (
     user_model,
     restaurant_model,
@@ -142,16 +142,17 @@ import asyncio
 async def lifespan(app: FastAPI):
     # ── STARTUP ───────────────────────────────────────────────────────────────
     from app.services.cleanup_service import TokenCleanupService
-    from app.db.migrations import run_manual_migrations
 
-    # Migraciones manuales + creación de tablas nuevas, con reintentos de conexión
+    # El esquema lo gestiona Alembic (`alembic upgrade head` en entrypoint.sh,
+    # antes de levantar los workers). Aquí solo se espera a que la BD responda,
+    # útil cuando Neon está "dormida" y tarda unos segundos en despertar.
     max_retries = 10
     retry_delay = 5
     for attempt in range(max_retries):
         try:
-            run_manual_migrations(engine)               # 1. Añadir columnas faltantes
-            Base.metadata.create_all(bind=engine)       # 2. Crear tablas nuevas
-            logger.info("Database connection and schema init completed successfully.")
+            with engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+            logger.info("Database connection verified.")
             break
         except Exception:
             if attempt < max_retries - 1:
@@ -159,7 +160,7 @@ async def lifespan(app: FastAPI):
                     f"Database connection failed. Retrying in {retry_delay}s... "
                     f"({attempt + 1}/{max_retries})"
                 )
-                time.sleep(retry_delay)
+                await asyncio.sleep(retry_delay)
             else:
                 logger.error("Failed to connect to the database after maximum retries.")
 
@@ -299,6 +300,28 @@ def rate_limit_exceeded_handler(request, exc):
     )
 
 
+@app.exception_handler(OperationalError)
+async def db_operational_error_handler(request, exc):
+    """
+    Errores de concurrencia transitorios -> 409 para que el cliente reintente,
+    en vez de un 500 genérico:
+      - 55P03 lock_timeout: otra transacción tiene bloqueada la fila (stock,
+        caja, venta) por más de 3 s.
+      - 40P01 deadlock: Postgres abortó esta transacción para romper un ciclo
+        de bloqueos. No debería pasar (orden global productos -> ingredientes),
+        pero si pasa se registra para investigarlo.
+    """
+    pgcode = getattr(getattr(exc, "orig", None), "pgcode", None)
+    if pgcode in ("55P03", "40P01"):
+        kind = "LOCK_TIMEOUT" if pgcode == "55P03" else "DEADLOCK"
+        logger.warning(f"{kind} en {request.method} {request.url.path}")
+        return JSONResponse(
+            status_code=409,
+            content={"detail": "El sistema está procesando otra operación sobre estos datos. Intenta de nuevo en unos segundos."},
+        )
+    return await generic_exception_handler(request, exc)
+
+
 # Handler genérico para excepciones no manejadas (evita stack traces al cliente)
 @app.exception_handler(Exception)
 async def generic_exception_handler(request, exc):
@@ -347,7 +370,7 @@ async def readiness_check():
 
     def _db_ping():
         with engine.connect() as conn:
-            conn.execute(text("SELECT 1 FROM DUAL"))
+            conn.execute(text("SELECT 1"))
 
     try:
         await asyncio.to_thread(_db_ping)

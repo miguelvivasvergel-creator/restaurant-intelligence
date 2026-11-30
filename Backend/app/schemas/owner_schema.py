@@ -2,7 +2,7 @@
 app/schemas/owner_schema.py
 
 Schemas Pydantic para el dashboard multi-restaurante del dueño.
-Consume PKG_OWNER (Oracle) y VW_OWNER_DASHBOARD.
+Respuestas de app/routers/owner.py (SQL nativo de Postgres).
 """
 from pydantic import BaseModel
 from typing import Optional, List
@@ -67,7 +67,7 @@ class TopPlatoResponse(BaseModel):
 
 
 class RentabilidadPlatoResponse(BaseModel):
-    """Rentabilidad por plato en un período (PRC_REPORTE_RENTABILIDAD)."""
+    """Rentabilidad por plato en un período."""
     product_id: int
     producto: str
     categoria: Optional[str] = None
@@ -83,7 +83,7 @@ class RentabilidadPlatoResponse(BaseModel):
 
 
 class PagosAnalisisResponse(BaseModel):
-    """Análisis de pagos por método (PRC_ANALISIS_PAGOS)."""
+    """Análisis de pagos por método."""
     metodo_pago: Optional[str] = None   # NULL = fila ROLLUP (total)
     num_transacciones: int = 0
     total_recaudado: float = 0.0

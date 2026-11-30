@@ -3,7 +3,7 @@ venv/
 __pycache__/
 *.pyc
 .env
-Backend/alembic.ini
+# Backend/alembic.ini se versiona: no tiene credenciales y el contenedor lo necesita para migrar
 Backend/RestaurantDB.mdf
 Backend/RestaurantDB_log.ldf
 sql_data/

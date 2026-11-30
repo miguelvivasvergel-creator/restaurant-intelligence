@@ -2,22 +2,29 @@
 app/routers/owner.py
 
 Router para el dashboard multi-restaurante del dueño (Módulo 2).
-Consume PKG_OWNER, PRC_REPORTE_RENTABILIDAD y PRC_ANALISIS_PAGOS de Oracle.
+SQL nativo de Postgres (reemplaza PKG_OWNER, VW_OWNER_DASHBOARD,
+PRC_REPORTE_RENTABILIDAD, PRC_ANALISIS_PAGOS y FN_MARGEN_GANANCIA de Oracle).
 Todos los endpoints requieren rol 'admin' (owner/dueño).
-"""
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.orm import Session
-from sqlalchemy import text
-from typing import List, Optional
-from datetime import date, datetime
 
+Fechas: las ventas se guardan en UTC (datetime.utcnow), así que "hoy" y
+"este mes" se calculan en UTC. Los rangos se pasan como límites semiabiertos
+[inicio, fin) para que Postgres pueda usar el índice (restaurant_id, created_at).
+"""
+from datetime import date, datetime, timedelta
+from app.core.business_time import day_bounds_utc, local_today, month_bounds_utc
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.core.security import require_manager
+from app.core.tenant_policy import assert_restaurant_access
 from app.db.session import get_db
 from app.schemas.owner_schema import (
-    RestaurantKPIResponse, OwnerKPIGlobalResponse,
-    LocalComparativoResponse, TopPlatoResponse,
-    RentabilidadPlatoResponse, PagosAnalisisResponse
+    LocalComparativoResponse, OwnerKPIGlobalResponse, PagosAnalisisResponse,
+    RentabilidadPlatoResponse, RestaurantKPIResponse, TopPlatoResponse,
 )
-from app.core.security import require_manager
 
 router = APIRouter(prefix="/owner", tags=["Owner Dashboard"])
 
@@ -32,12 +39,133 @@ def _require_owner(current_user):
         )
 
 
+def _month_bounds(day: date) -> tuple[datetime, datetime]:
+    """Mes LOCAL del negocio -> [inicio, fin) en UTC naive (como se guardan las ventas)."""
+    return month_bounds_utc(day)
 
 
+def _day_bounds(day: date) -> tuple[datetime, datetime]:
+    """Día LOCAL del negocio -> [00:00 local, 00:00 local siguiente) en UTC naive."""
+    return day_bounds_utc(day)
+
+
+def _period_bounds(fecha_ini: date, fecha_fin: date) -> tuple[datetime, datetime]:
+    """Período por días, ambos inclusive → [fecha_ini 00:00, fecha_fin+1 00:00)."""
+    if fecha_fin < fecha_ini:
+        raise HTTPException(status_code=400, detail="fecha_fin no puede ser anterior a fecha_ini")
+    return _day_bounds(fecha_ini)[0], _day_bounds(fecha_fin)[1]
+
+
+def _f(value) -> float:
+    return float(value or 0)
+
+
+def _opt_f(value) -> Optional[float]:
+    return float(value) if value is not None else None
+
+
+# Costo real por receta (antes FN_COSTO_REAL_PLATO). Mismo cálculo que
+# product_service.calcular_costo_real_plato.
+_RECIPE_COST_CTE = """
+    recipe_cost AS (
+        SELECT ri.product_id,
+               SUM(ri.quantity_needed * COALESCE(i.cost_per_unit, 0)) AS costo
+        FROM recipe_items ri
+        JOIN ingredients i ON i.id = ri.ingredient_id
+        GROUP BY ri.product_id
+    )
+"""
+
+# Margen % (antes FN_MARGEN_GANANCIA): prioriza el costo por receta sobre el
+# costo manual; NULL si precio o costo son 0 (no hay dato para calcularlo).
+_MARGIN_EXPR = """
+    CASE
+        WHEN p.price > 0 AND COALESCE(rc.costo, p.cost_price, 0) > 0
+        THEN ROUND(((p.price - COALESCE(rc.costo, p.cost_price, 0)) / p.price * 100)::numeric, 2)
+    END
+"""
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# KPI GLOBAL (PKG_OWNER.PRC_KPI_GLOBAL)
+# DASHBOARD POR LOCAL (antes VW_OWNER_DASHBOARD)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _dashboard_rows(db: Session, owner_id: int) -> List[RestaurantKPIResponse]:
+    hoy = local_today()
+    hoy_ini, hoy_fin = _day_bounds(hoy)
+    mes_ini, mes_fin = _month_bounds(hoy)
+
+    rows = db.execute(
+        text("""
+            WITH ventas AS (
+                SELECT s.restaurant_id, s.status, s.total, s.created_at,
+                       (SELECT SUM(COALESCE(sd.cost_price_snapshot, 0) * sd.quantity)
+                        FROM sale_details sd WHERE sd.sale_id = s.id) AS costo
+                FROM sales s
+                JOIN restaurants r ON r.id = s.restaurant_id
+                WHERE r.owner_id = :owner_id
+                  AND s.created_at >= :mes_ini AND s.created_at < :mes_fin
+            ),
+            agg AS (
+                SELECT restaurant_id,
+                       COUNT(*) FILTER (
+                           WHERE created_at >= :hoy_ini AND created_at < :hoy_fin
+                             AND status <> 'cancelada'
+                       ) AS ventas_hoy,
+                       COUNT(*) FILTER (WHERE status = 'entregada') AS entregadas_mes,
+                       COALESCE(SUM(total) FILTER (WHERE status = 'entregada'), 0) AS ingresos_mes,
+                       COALESCE(SUM(costo) FILTER (WHERE status = 'entregada'), 0) AS costo_mes
+                FROM ventas
+                GROUP BY restaurant_id
+            )
+            SELECT u.id, u.username, u.email,
+                   r.id, r.name, r.active,
+                   COALESCE(a.ventas_hoy, 0),
+                   COALESCE(a.ingresos_mes, 0) AS ingresos_mes,
+                   COALESCE(a.costo_mes, 0),
+                   COALESCE(a.ingresos_mes, 0) - COALESCE(a.costo_mes, 0),
+                   (SELECT COUNT(*) FROM staff st
+                    WHERE st.restaurant_id = r.id AND st.active) AS staff_activo,
+                   ROUND((a.ingresos_mes / NULLIF(a.entregadas_mes, 0))::numeric, 2)
+            FROM restaurants r
+            JOIN users u ON u.id = r.owner_id
+            LEFT JOIN agg a ON a.restaurant_id = r.id
+            WHERE r.owner_id = :owner_id
+            ORDER BY ingresos_mes DESC, r.name
+        """),
+        {
+            "owner_id": owner_id,
+            "hoy_ini": hoy_ini, "hoy_fin": hoy_fin,
+            "mes_ini": mes_ini, "mes_fin": mes_fin,
+        },
+    ).fetchall()
+
+    return [
+        RestaurantKPIResponse(
+            owner_id=r[0], owner_name=r[1], owner_email=r[2],
+            restaurant_id=r[3], restaurant_name=r[4],
+            local_activo=int(bool(r[5])) if r[5] is not None else None,
+            ventas_hoy=int(r[6] or 0), ingresos_mes=_f(r[7]),
+            costo_mes=_f(r[8]), ganancia_mes=_f(r[9]),
+            staff_activo=int(r[10] or 0),
+            ticket_promedio_mes=_opt_f(r[11]),
+        )
+        for r in rows
+    ]
+
+
+@router.get("/dashboard", response_model=List[RestaurantKPIResponse])
+def get_owner_dashboard(
+    db: Session = Depends(get_db),
+    current_user=Depends(require_manager)
+):
+    """KPIs del mes actual de cada restaurante del dueño, de mayor a menor ingreso."""
+    _require_owner(current_user)
+    return _dashboard_rows(db, current_user.id)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# KPI GLOBAL (antes PKG_OWNER.PRC_KPI_GLOBAL)
 # ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/kpi", response_model=OwnerKPIGlobalResponse)
@@ -46,106 +174,28 @@ def get_owner_kpi_global(
     current_user=Depends(require_manager)
 ):
     """
-    KPIs consolidados de toda la cadena del dueño en el mes actual.
-    - Total de locales activos
-    - Ventas hoy en la cadena
-    - Ingresos y ganancia del mes
-    - Ticket promedio de la cadena
-    - Alerta si algún local opera en pérdidas (FN_TIENE_PERDIDAS_CADENA)
+    KPIs consolidados de toda la cadena del dueño en el mes actual:
+    locales, ventas de hoy, ingresos, ganancia, ticket promedio y una
+    alerta si algún local opera en pérdidas.
     """
     _require_owner(current_user)
-    owner_id = current_user.id
+    locales = _dashboard_rows(db, current_user.id)
+    if not locales:
+        return OwnerKPIGlobalResponse()
 
-    try:
-        rows = db.execute(
-            text("""
-                SELECT total_locales, ventas_hoy_cadena, ingresos_cadena_mes,
-                       ganancia_cadena_mes, ticket_promedio_cadena, alerta_perdidas
-                FROM (
-                    SELECT
-                        COUNT(DISTINCT restaurant_id)        AS total_locales,
-                        NVL(SUM(ventas_hoy), 0)              AS ventas_hoy_cadena,
-                        NVL(SUM(ingresos_mes), 0)            AS ingresos_cadena_mes,
-                        NVL(SUM(ganancia_mes), 0)            AS ganancia_cadena_mes,
-                        ROUND(AVG(ticket_promedio_mes), 2)   AS ticket_promedio_cadena,
-                        PKG_OWNER.FN_TIENE_PERDIDAS_CADENA(:owner_id)  AS alerta_perdidas
-                    FROM VW_OWNER_DASHBOARD
-                    WHERE owner_id = :owner_id
-                )
-            """),
-            {"owner_id": owner_id}
-        ).fetchone()
-
-        if not rows:
-            return OwnerKPIGlobalResponse()
-
-        return OwnerKPIGlobalResponse(
-            total_locales=int(rows[0] or 0),
-            ventas_hoy_cadena=int(rows[1] or 0),
-            ingresos_cadena_mes=float(rows[2] or 0),
-            ganancia_cadena_mes=float(rows[3] or 0),
-            ticket_promedio_cadena=float(rows[4]) if rows[4] else None,
-            alerta_perdidas=int(rows[5] or 0),
-        )
-    except Exception as e:
-        # Fallback simplificado si VW_OWNER_DASHBOARD no está disponible
-        raise HTTPException(
-            status_code=503,
-            detail=f"Vista de dashboard no disponible. Ejecuta 002_db_enhancements.sql primero. Error: {str(e)}"
-        )
+    tickets = [loc.ticket_promedio_mes for loc in locales if loc.ticket_promedio_mes is not None]
+    return OwnerKPIGlobalResponse(
+        total_locales=len(locales),
+        ventas_hoy_cadena=sum(loc.ventas_hoy for loc in locales),
+        ingresos_cadena_mes=round(sum(loc.ingresos_mes for loc in locales), 2),
+        ganancia_cadena_mes=round(sum(loc.ganancia_mes for loc in locales), 2),
+        ticket_promedio_cadena=round(sum(tickets) / len(tickets), 2) if tickets else None,
+        alerta_perdidas=int(any(loc.ganancia_mes < 0 for loc in locales)),
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# DASHBOARD POR LOCAL (VW_OWNER_DASHBOARD)
-# ─────────────────────────────────────────────────────────────────────────────
-
-@router.get("/dashboard", response_model=List[RestaurantKPIResponse])
-def get_owner_dashboard(
-    db: Session = Depends(get_db),
-    current_user=Depends(require_manager)
-):
-    """
-    Dashboard consolidado: KPIs del mes actual de cada restaurante del dueño.
-    Usa VW_OWNER_DASHBOARD (Oracle).
-    Ordenado de mayor a menor ingreso del mes.
-    """
-    _require_owner(current_user)
-    owner_id = current_user.id
-
-    try:
-        rows = db.execute(
-            text("""
-                SELECT owner_id, owner_name, owner_email,
-                       restaurant_id, restaurant_name, local_activo,
-                       ventas_hoy, ingresos_mes, costo_mes,
-                       ganancia_mes, staff_activo, ticket_promedio_mes
-                FROM VW_OWNER_DASHBOARD
-                WHERE owner_id = :owner_id
-                ORDER BY ingresos_mes DESC
-            """),
-            {"owner_id": owner_id}
-        ).fetchall()
-
-        return [
-            RestaurantKPIResponse(
-                owner_id=r[0], owner_name=r[1], owner_email=r[2],
-                restaurant_id=r[3], restaurant_name=r[4], local_activo=r[5],
-                ventas_hoy=int(r[6] or 0), ingresos_mes=float(r[7] or 0),
-                costo_mes=float(r[8] or 0), ganancia_mes=float(r[9] or 0),
-                staff_activo=int(r[10] or 0),
-                ticket_promedio_mes=float(r[11]) if r[11] else None,
-            )
-            for r in rows
-        ]
-    except Exception as e:
-        raise HTTPException(
-            status_code=503,
-            detail=f"Vista no disponible. Verifica que 002_db_enhancements.sql fue ejecutado. Error: {str(e)}"
-        )
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# COMPARATIVO ENTRE LOCALES (PKG_OWNER.PRC_COMPARAR_LOCALES)
+# COMPARATIVO ENTRE LOCALES (antes PKG_OWNER.PRC_COMPARAR_LOCALES)
 # ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/compare", response_model=List[LocalComparativoResponse])
@@ -154,65 +204,59 @@ def compare_locations(
     db: Session = Depends(get_db),
     current_user=Depends(require_manager)
 ):
-    """
-    Comparativo mensual entre todos los locales del dueño.
-    Muestra ingresos, costos, ganancia y ranking dentro de la cadena.
-    """
+    """Comparativo mensual entre locales: ingresos, costos, ganancia y ranking."""
     _require_owner(current_user)
-    owner_id = current_user.id
 
-    # Parsear el mes o usar el mes actual
     if mes:
         try:
-            mes_date = datetime.strptime(mes, "%Y-%m").date().replace(day=1)
+            mes_date = datetime.strptime(mes, "%Y-%m").date()
         except ValueError:
             raise HTTPException(status_code=400, detail="Formato de mes inválido. Usa YYYY-MM")
     else:
-        today = date.today()
-        mes_date = today.replace(day=1)
+        mes_date = local_today()
+    mes_ini, mes_fin = _month_bounds(mes_date)
 
-    try:
-        rows = db.execute(
-            text("""
-                SELECT r.id AS restaurant_id, r.name AS restaurant_name,
-                       TO_CHAR(TRUNC(:mes, 'MM'), 'YYYY-MM') AS mes,
-                       COUNT(s.id) AS total_ventas,
-                       NVL(SUM(s.total), 0) AS ingresos_brutos,
-                       NVL(SUM(
-                           (SELECT SUM(NVL(sd.cost_price_snapshot,0) * sd.quantity)
-                            FROM sale_details sd WHERE sd.sale_id = s.id)
-                       ), 0) AS costo_estimado,
-                       NVL(SUM(s.total), 0) - NVL(SUM(
-                           (SELECT SUM(NVL(sd.cost_price_snapshot,0) * sd.quantity)
-                            FROM sale_details sd WHERE sd.sale_id = s.id)
-                       ), 0) AS ganancia_estimada,
-                       RANK() OVER (ORDER BY NVL(SUM(s.total), 0) DESC) AS ranking_cadena
-                FROM restaurants r
-                LEFT JOIN sales s ON s.restaurant_id = r.id
-                    AND s.status = 'entregada'
-                    AND TRUNC(s.created_at, 'MM') = TRUNC(:mes, 'MM')
+    rows = db.execute(
+        text("""
+            WITH ventas AS (
+                SELECT s.restaurant_id, s.total,
+                       (SELECT SUM(COALESCE(sd.cost_price_snapshot, 0) * sd.quantity)
+                        FROM sale_details sd WHERE sd.sale_id = s.id) AS costo
+                FROM sales s
+                JOIN restaurants r ON r.id = s.restaurant_id
                 WHERE r.owner_id = :owner_id
-                GROUP BY r.id, r.name
-                ORDER BY ingresos_brutos DESC
-            """),
-            {"owner_id": owner_id, "mes": mes_date}
-        ).fetchall()
-
-        return [
-            LocalComparativoResponse(
-                restaurant_id=r[0], restaurant_name=r[1], mes=r[2],
-                total_ventas=int(r[3] or 0), ingresos_brutos=float(r[4] or 0),
-                costo_estimado=float(r[5] or 0), ganancia_estimada=float(r[6] or 0),
-                ranking_cadena=int(r[7] or 1),
+                  AND s.status = 'entregada'
+                  AND s.created_at >= :mes_ini AND s.created_at < :mes_fin
             )
-            for r in rows
-        ]
-    except Exception as e:
-        raise HTTPException(status_code=503, detail=str(e))
+            SELECT r.id, r.name,
+                   COUNT(v.restaurant_id) AS total_ventas,
+                   COALESCE(SUM(v.total), 0) AS ingresos,
+                   COALESCE(SUM(v.costo), 0) AS costo,
+                   COALESCE(SUM(v.total), 0) - COALESCE(SUM(v.costo), 0) AS ganancia,
+                   RANK() OVER (ORDER BY COALESCE(SUM(v.total), 0) DESC) AS ranking
+            FROM restaurants r
+            LEFT JOIN ventas v ON v.restaurant_id = r.id
+            WHERE r.owner_id = :owner_id
+            GROUP BY r.id, r.name
+            ORDER BY ingresos DESC, r.name
+        """),
+        {"owner_id": current_user.id, "mes_ini": mes_ini, "mes_fin": mes_fin},
+    ).fetchall()
+
+    etiqueta = mes_ini.strftime("%Y-%m")
+    return [
+        LocalComparativoResponse(
+            restaurant_id=r[0], restaurant_name=r[1], mes=etiqueta,
+            total_ventas=int(r[2] or 0), ingresos_brutos=_f(r[3]),
+            costo_estimado=_f(r[4]), ganancia_estimada=_f(r[5]),
+            ranking_cadena=int(r[6] or 1),
+        )
+        for r in rows
+    ]
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# TOP PLATOS DE LA CADENA (PKG_OWNER.PRC_TOP_PLATOS_CADENA)
+# TOP PLATOS DE LA CADENA (antes PKG_OWNER.PRC_TOP_PLATOS_CADENA)
 # ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/top-dishes", response_model=List[TopPlatoResponse])
@@ -221,189 +265,202 @@ def get_top_dishes(
     db: Session = Depends(get_db),
     current_user=Depends(require_manager)
 ):
-    """
-    Ranking de los N platos más vendidos/rentables en toda la cadena del dueño.
-    Usa FN_MARGEN_GANANCIA (Oracle) para el margen % de cada plato.
-    """
+    """Ranking de los N platos con más ingresos (ventas entregadas) en toda la cadena."""
     _require_owner(current_user)
-    owner_id = current_user.id
 
-    try:
-        rows = db.execute(
-            text("""
-                SELECT *
-                FROM (
-                    SELECT
-                        p.name                          AS producto,
-                        r.name                          AS restaurante,
-                        p.price                         AS precio_venta,
-                        NVL(p.cost_price, 0)            AS costo,
-                        PKG_INVENTARIO.FN_MARGEN_GANANCIA(p.id)        AS margen_pct,
-                        NVL(SUM(sd.quantity), 0)        AS unidades_vendidas,
-                        NVL(SUM(sd.line_total), 0)      AS ingresos_totales,
-                        RANK() OVER (ORDER BY NVL(SUM(sd.line_total), 0) DESC) AS ranking
-                    FROM products p
-                    JOIN restaurants r ON r.id = p.restaurant_id AND r.owner_id = :owner_id
-                    LEFT JOIN sale_details sd ON sd.product_id = p.id
-                    LEFT JOIN sales s ON s.id = sd.sale_id AND s.status = 'entregada'
-                    WHERE p.active = 1
-                    GROUP BY p.id, p.name, p.price, p.cost_price, r.name
-                )
-                WHERE ranking <= :top_n
-                ORDER BY ranking
-            """),
-            {"owner_id": owner_id, "top_n": top_n}
-        ).fetchall()
-
-        return [
-            TopPlatoResponse(
-                producto=r[0], restaurante=r[1],
-                precio_venta=float(r[2] or 0),
-                costo=float(r[3] or 0),
-                margen_pct=float(r[4]) if r[4] else None,
-                unidades_vendidas=int(r[5] or 0),
-                ingresos_totales=float(r[6] or 0),
-                ranking=int(r[7] or 1),
+    rows = db.execute(
+        text(f"""
+            WITH {_RECIPE_COST_CTE},
+            vendidos AS (
+                SELECT sd.product_id,
+                       SUM(sd.quantity)   AS unidades,
+                       SUM(sd.line_total) AS ingresos
+                FROM sale_details sd
+                JOIN sales s       ON s.id = sd.sale_id AND s.status = 'entregada'
+                JOIN restaurants r ON r.id = s.restaurant_id AND r.owner_id = :owner_id
+                GROUP BY sd.product_id
+            ),
+            ranked AS (
+                SELECT p.name AS producto, r.name AS restaurante,
+                       p.price AS precio_venta,
+                       COALESCE(p.cost_price, 0) AS costo,
+                       {_MARGIN_EXPR} AS margen_pct,
+                       COALESCE(v.unidades, 0) AS unidades,
+                       COALESCE(v.ingresos, 0) AS ingresos,
+                       -- ROW_NUMBER y no RANK: con RANK todos los platos sin
+                       -- ventas empatan y "top N" devolvería el menú entero.
+                       ROW_NUMBER() OVER (ORDER BY COALESCE(v.ingresos, 0) DESC, p.id) AS ranking
+                FROM products p
+                JOIN restaurants r       ON r.id = p.restaurant_id AND r.owner_id = :owner_id
+                LEFT JOIN vendidos v     ON v.product_id = p.id
+                LEFT JOIN recipe_cost rc ON rc.product_id = p.id
+                WHERE p.active
             )
-            for r in rows
-        ]
-    except Exception as e:
-        raise HTTPException(status_code=503, detail=str(e))
+            SELECT producto, restaurante, precio_venta, costo, margen_pct,
+                   unidades, ingresos, ranking
+            FROM ranked
+            WHERE ranking <= :top_n
+            ORDER BY ranking, producto
+        """),
+        {"owner_id": current_user.id, "top_n": top_n},
+    ).fetchall()
+
+    return [
+        TopPlatoResponse(
+            producto=r[0], restaurante=r[1],
+            precio_venta=_f(r[2]), costo=_f(r[3]),
+            margen_pct=_opt_f(r[4]),
+            unidades_vendidas=int(r[5] or 0),
+            ingresos_totales=_f(r[6]),
+            ranking=int(r[7] or 1),
+        )
+        for r in rows
+    ]
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# RENTABILIDAD POR PLATO (PRC_REPORTE_RENTABILIDAD)
+# RENTABILIDAD POR PLATO (antes PRC_REPORTE_RENTABILIDAD)
 # ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/profitability", response_model=List[RentabilidadPlatoResponse])
 def get_profitability_report(
     restaurant_id: int = Query(...),
-    fecha_ini: date = Query(default_factory=lambda: date.today().replace(day=1),
+    fecha_ini: date = Query(default_factory=lambda: local_today().replace(day=1),
                             description="Fecha inicio del período (YYYY-MM-DD)"),
-    fecha_fin: date = Query(default_factory=date.today,
-                            description="Fecha fin del período (YYYY-MM-DD)"),
+    fecha_fin: date = Query(default_factory=lambda: local_today(),
+                            description="Fecha fin del período, inclusive (YYYY-MM-DD)"),
     db: Session = Depends(get_db),
     current_user=Depends(require_manager)
 ):
     """
-    Reporte de rentabilidad por plato en un período.
-    Usa PRC_REPORTE_RENTABILIDAD y FN_MARGEN_GANANCIA (Oracle).
-    Clasifica cada plato: ESTRELLA ≥60% | RENTABLE ≥35% | MARGINAL ≥10% | CRITICO <10%
+    Rentabilidad por plato en un período (solo ventas entregadas).
+    El costo vendido usa el snapshot de costo de cada venta (lo que costaba
+    el plato ese día), con el costo actual como respaldo.
+    Clasificación por margen: ESTRELLA ≥60% | RENTABLE ≥35% | MARGINAL ≥10% | CRITICO <10%
     """
     _require_owner(current_user)
+    assert_restaurant_access(db, restaurant_id, current_user, "ver rentabilidad")
+    fi, ff = _period_bounds(fecha_ini, fecha_fin)
 
-    try:
-        rows = db.execute(
-            text("""
-                SELECT
-                    p.id AS product_id,
-                    p.name AS producto,
-                    p.category AS categoria,
-                    p.price AS precio_venta,
-                    NVL(p.cost_price, 0) AS costo_produccion,
-                    PKG_INVENTARIO.FN_MARGEN_GANANCIA(p.id) AS margen_pct,
-                    NVL(SUM(sd.quantity), 0) AS unidades_vendidas,
-                    NVL(SUM(sd.line_total), 0) AS ingresos_brutos,
-                    NVL(SUM(sd.quantity * NVL(p.cost_price,0)), 0) AS costo_total_vendido,
-                    NVL(SUM(sd.line_total), 0) -
-                      NVL(SUM(sd.quantity * NVL(p.cost_price,0)), 0) AS ganancia_neta,
-                    CASE
-                        WHEN PKG_INVENTARIO.FN_MARGEN_GANANCIA(p.id) >= 60 THEN 'ESTRELLA'
-                        WHEN PKG_INVENTARIO.FN_MARGEN_GANANCIA(p.id) >= 35 THEN 'RENTABLE'
-                        WHEN PKG_INVENTARIO.FN_MARGEN_GANANCIA(p.id) >= 10 THEN 'MARGINAL'
-                        WHEN PKG_INVENTARIO.FN_MARGEN_GANANCIA(p.id) < 10  THEN 'CRITICO'
-                        ELSE 'SIN_DATOS'
-                    END AS clasificacion
+    rows = db.execute(
+        text(f"""
+            WITH {_RECIPE_COST_CTE},
+            vendidos AS (
+                SELECT sd.product_id,
+                       SUM(sd.quantity)   AS unidades,
+                       SUM(sd.line_total) AS ingresos,
+                       SUM(sd.quantity * COALESCE(sd.cost_price_snapshot, p.cost_price, 0)) AS costo
+                FROM sale_details sd
+                JOIN sales s    ON s.id = sd.sale_id
+                JOIN products p ON p.id = sd.product_id
+                WHERE s.restaurant_id = :rid
+                  AND s.status = 'entregada'
+                  AND s.created_at >= :fi AND s.created_at < :ff
+                GROUP BY sd.product_id
+            ),
+            base AS (
+                SELECT p.id, p.name, p.category, p.price,
+                       COALESCE(p.cost_price, 0) AS costo_produccion,
+                       {_MARGIN_EXPR} AS margen_pct,
+                       COALESCE(v.unidades, 0) AS unidades,
+                       COALESCE(v.ingresos, 0) AS ingresos,
+                       COALESCE(v.costo, 0)    AS costo_vendido
                 FROM products p
-                LEFT JOIN sale_details sd ON sd.product_id = p.id
-                LEFT JOIN sales s ON s.id = sd.sale_id
-                    AND s.restaurant_id = :rid
-                    AND s.status = 'entregada'
-                    AND TRUNC(s.created_at) BETWEEN :fi AND :ff
-                WHERE p.restaurant_id = :rid AND p.active = 1
-                GROUP BY p.id, p.name, p.category, p.price, p.cost_price
-                ORDER BY ganancia_neta DESC NULLS LAST
-            """),
-            {"rid": restaurant_id, "fi": fecha_ini, "ff": fecha_fin}
-        ).fetchall()
-
-        return [
-            RentabilidadPlatoResponse(
-                product_id=r[0], producto=r[1], categoria=r[2],
-                precio_venta=float(r[3] or 0), costo_produccion=float(r[4] or 0),
-                margen_pct=float(r[5]) if r[5] else None,
-                unidades_vendidas=int(r[6] or 0), ingresos_brutos=float(r[7] or 0),
-                costo_total_vendido=float(r[8] or 0), ganancia_neta=float(r[9] or 0),
-                clasificacion=r[10] or "SIN_DATOS",
+                LEFT JOIN vendidos v     ON v.product_id = p.id
+                LEFT JOIN recipe_cost rc ON rc.product_id = p.id
+                WHERE p.restaurant_id = :rid AND p.active
             )
-            for r in rows
-        ]
-    except Exception as e:
-        raise HTTPException(status_code=503, detail=str(e))
+            SELECT id, name, category, price, costo_produccion, margen_pct,
+                   unidades, ingresos, costo_vendido,
+                   ingresos - costo_vendido AS ganancia_neta,
+                   CASE
+                       WHEN margen_pct IS NULL THEN 'SIN_DATOS'
+                       WHEN margen_pct >= 60 THEN 'ESTRELLA'
+                       WHEN margen_pct >= 35 THEN 'RENTABLE'
+                       WHEN margen_pct >= 10 THEN 'MARGINAL'
+                       ELSE 'CRITICO'
+                   END AS clasificacion
+            FROM base
+            ORDER BY ganancia_neta DESC NULLS LAST, name
+        """),
+        {"rid": restaurant_id, "fi": fi, "ff": ff},
+    ).fetchall()
+
+    return [
+        RentabilidadPlatoResponse(
+            product_id=r[0], producto=r[1], categoria=r[2],
+            precio_venta=_f(r[3]), costo_produccion=_f(r[4]),
+            margen_pct=_opt_f(r[5]),
+            unidades_vendidas=int(r[6] or 0), ingresos_brutos=_f(r[7]),
+            costo_total_vendido=_f(r[8]), ganancia_neta=_f(r[9]),
+            clasificacion=r[10] or "SIN_DATOS",
+        )
+        for r in rows
+    ]
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# ANÁLISIS DE PAGOS (PRC_ANALISIS_PAGOS)
+# ANÁLISIS DE PAGOS (antes PRC_ANALISIS_PAGOS)
 # ─────────────────────────────────────────────────────────────────────────────
 
 @router.get("/payment-analysis", response_model=List[PagosAnalisisResponse])
 def get_payment_analysis(
     restaurant_id: int = Query(...),
-    fecha_ini: date = Query(default_factory=lambda: date.today().replace(day=1)),
-    fecha_fin: date = Query(default_factory=date.today),
+    fecha_ini: date = Query(default_factory=lambda: local_today().replace(day=1)),
+    fecha_fin: date = Query(default_factory=lambda: local_today()),
     db: Session = Depends(get_db),
     current_user=Depends(require_manager)
 ):
     """
-    Análisis de pagos por método de pago en un período.
-    Incluye detalle de pagos crédito/débito, banco más frecuente,
-    efectivo recibido y cambio devuelto.
-    Usa PRC_ANALISIS_PAGOS (Oracle).
+    Análisis de pagos por método en un período (ventas no canceladas).
+    La última fila, con metodo_pago = null, es el total del período.
     """
     _require_owner(current_user)
+    assert_restaurant_access(db, restaurant_id, current_user, "ver análisis de pagos")
+    fi, ff = _period_bounds(fecha_ini, fecha_fin)
 
-    try:
-        rows = db.execute(
-            text("""
-                SELECT
-                    sp.payment_method,
-                    COUNT(*) AS num_transacciones,
-                    NVL(SUM(sp.amount), 0) AS total_recaudado,
-                    ROUND(NVL(AVG(sp.amount), 0), 2) AS ticket_promedio,
-                    ROUND(
-                        NVL(SUM(sp.amount), 0) /
-                        NULLIF(SUM(SUM(sp.amount)) OVER(), 0) * 100
-                    , 2) AS pct_del_total,
-                    COUNT(CASE WHEN sp.card_type = 'credit' THEN 1 END) AS pagos_credito,
-                    COUNT(CASE WHEN sp.card_type = 'debit'  THEN 1 END) AS pagos_debito,
-                    MAX(sp.bank_name) AS banco_mas_frecuente,
-                    NVL(SUM(sp.cash_received), 0) AS total_efectivo_recibido,
-                    NVL(SUM(sp.cash_change), 0) AS total_cambio_devuelto
+    rows = db.execute(
+        text("""
+            WITH pagos AS (
+                SELECT sp.payment_method, sp.amount, sp.card_type, sp.bank_name,
+                       sp.cash_received, sp.cash_change
                 FROM sale_payments sp
                 JOIN sales s ON s.id = sp.sale_id
                 WHERE s.restaurant_id = :rid
-                  AND TRUNC(sp.created_at) BETWEEN :fi AND :ff
-                  AND s.status != 'cancelada'
-                GROUP BY ROLLUP(sp.payment_method)
-                ORDER BY total_recaudado DESC NULLS LAST
-            """),
-            {"rid": restaurant_id, "fi": fecha_ini, "ff": fecha_fin}
-        ).fetchall()
+                  AND s.status <> 'cancelada'
+                  AND sp.created_at >= :fi AND sp.created_at < :ff
+            ),
+            gran_total AS (SELECT SUM(amount) AS total FROM pagos)
+            SELECT payment_method,
+                   COUNT(*) AS num_transacciones,
+                   COALESCE(SUM(amount), 0) AS total_recaudado,
+                   ROUND(COALESCE(AVG(amount), 0), 2) AS ticket_promedio,
+                   ROUND(COALESCE(SUM(amount), 0) * 100
+                         / NULLIF((SELECT total FROM gran_total), 0), 2) AS pct_del_total,
+                   COUNT(*) FILTER (WHERE card_type = 'credit') AS pagos_credito,
+                   COUNT(*) FILTER (WHERE card_type = 'debit')  AS pagos_debito,
+                   MODE() WITHIN GROUP (ORDER BY bank_name) AS banco_mas_frecuente,
+                   COALESCE(SUM(cash_received), 0) AS total_efectivo_recibido,
+                   COALESCE(SUM(cash_change), 0)   AS total_cambio_devuelto
+            FROM pagos
+            GROUP BY ROLLUP(payment_method)
+            ORDER BY GROUPING(payment_method), total_recaudado DESC
+        """),
+        {"rid": restaurant_id, "fi": fi, "ff": ff},
+    ).fetchall()
 
-        return [
-            PagosAnalisisResponse(
-                metodo_pago=r[0],
-                num_transacciones=int(r[1] or 0),
-                total_recaudado=float(r[2] or 0),
-                ticket_promedio=float(r[3] or 0),
-                pct_del_total=float(r[4]) if r[4] else None,
-                pagos_credito=int(r[5] or 0),
-                pagos_debito=int(r[6] or 0),
-                banco_mas_frecuente=r[7],
-                total_efectivo_recibido=float(r[8] or 0),
-                total_cambio_devuelto=float(r[9] or 0),
-            )
-            for r in rows
-        ]
-    except Exception as e:
-        raise HTTPException(status_code=503, detail=str(e))
+    return [
+        PagosAnalisisResponse(
+            metodo_pago=r[0],
+            num_transacciones=int(r[1] or 0),
+            total_recaudado=_f(r[2]),
+            ticket_promedio=_f(r[3]),
+            pct_del_total=_opt_f(r[4]),
+            pagos_credito=int(r[5] or 0),
+            pagos_debito=int(r[6] or 0),
+            banco_mas_frecuente=r[7],
+            total_efectivo_recibido=_f(r[8]),
+            total_cambio_devuelto=_f(r[9]),
+        )
+        for r in rows
+    ]

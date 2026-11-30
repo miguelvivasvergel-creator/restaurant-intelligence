@@ -9,8 +9,10 @@ from dotenv import load_dotenv
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("app.core.config")
 
-# Cargar variables de entorno
-load_dotenv(override=True)
+# Cargar variables de entorno desde .env SIN pisar las reales: el entorno del
+# proceso (Render, docker-compose, CI, TEST_DATABASE_URL) siempre gana sobre
+# el archivo. Con override=True, un .env montado redirigía todo a Neon.
+load_dotenv(override=False)
 
 class Settings(BaseModel):
     DATABASE_URL: str
@@ -35,7 +37,7 @@ class Settings(BaseModel):
     @classmethod
     def validate_db_url(cls, v: str) -> str:
         if not v:
-            raise ValueError("DATABASE_URL es obligatoria en las variables de entorno para conectar a Oracle.")
+            raise ValueError("DATABASE_URL es obligatoria en las variables de entorno.")
         return v
 
     @field_validator("SECRET_KEY")

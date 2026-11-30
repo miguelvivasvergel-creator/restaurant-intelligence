@@ -14,8 +14,8 @@ class CashSession(Base):
     id = Column(Integer, Identity(start=1), primary_key=True)  # Oracle requiere Identity para autoincremento
 
     restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=False)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
-    staff_id = Column(Integer, ForeignKey("staff.id"), nullable=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    staff_id = Column(Integer, ForeignKey("staff.id"), nullable=True, index=True)
 
     opening_amount = Column(Float, nullable=False, default=0)
     closing_amount = Column(Float, nullable=True)
@@ -41,11 +41,11 @@ class Sale(Base):
     id = Column(Integer, Identity(start=1), primary_key=True)  # Oracle requiere Identity para autoincremento
 
     restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=False)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
-    cash_session_id = Column(Integer, ForeignKey("cash_sessions.id"), nullable=True)
-    staff_id = Column(Integer, ForeignKey("staff.id"), nullable=True)
-    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=True)
-    delivery_service_id = Column(Integer, ForeignKey("delivery_services.id"), nullable=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    cash_session_id = Column(Integer, ForeignKey("cash_sessions.id"), nullable=True, index=True)
+    staff_id = Column(Integer, ForeignKey("staff.id"), nullable=True, index=True)
+    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=True, index=True)
+    delivery_service_id = Column(Integer, ForeignKey("delivery_services.id"), nullable=True, index=True)
 
     invoice_number = Column(String(50), unique=True, nullable=False, index=True)
     # Consecutivo fiscal DIAN (ej. POS-00001234), asignado al crear la venta.
@@ -108,8 +108,8 @@ class SaleDetail(Base):
 
     id = Column(Integer, Identity(start=1), primary_key=True)  # Oracle requiere Identity para autoincremento
 
-    sale_id = Column(Integer, ForeignKey("sales.id"), nullable=False)
-    product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
+    sale_id = Column(Integer, ForeignKey("sales.id"), nullable=False, index=True)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False, index=True)
 
     product_name = Column(String(150), nullable=False)
     quantity = Column(Integer, nullable=False)
@@ -146,7 +146,7 @@ class SalePayment(Base):
 
     id = Column(Integer, Identity(start=1), primary_key=True)  # Oracle requiere Identity para autoincremento
 
-    sale_id = Column(Integer, ForeignKey("sales.id"), nullable=False)
+    sale_id = Column(Integer, ForeignKey("sales.id"), nullable=False, index=True)
     payment_method = Column(String(20), nullable=False)  # cash / card / transfer / nequi / daviplata
     amount = Column(Numeric(12, 2), nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -186,3 +186,9 @@ class SalePayment(Base):
 # =========================
 Index("idx_sales_restaurant_date", Sale.restaurant_id, Sale.created_at)
 Index("idx_cash_sessions_restaurant_status", CashSession.restaurant_id, CashSession.status)
+Index(
+    "idx_unique_open_session",
+    CashSession.restaurant_id,
+    unique=True,
+    postgresql_where=(CashSession.status == 'open')
+)

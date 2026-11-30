@@ -379,7 +379,7 @@ class TestSecureLogging:
 
     def test_db_url_password_redacted(self):
         """Passwords en URLs de BD deben ser redactados."""
-        db_url = "oracle+oracledb://rivelis_user:SuperSecret123@localhost:1521/XE"
+        db_url = "postgresql+psycopg2://rivelis_user:SuperSecret123@localhost:5432/rivelis"
         result = _redact_string(db_url)
         assert "SuperSecret123" not in result
         assert "[PASS_REDACTED]" in result

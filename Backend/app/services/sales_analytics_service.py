@@ -1,3 +1,4 @@
+from app.core.business_time import BUSINESS_TZ_NAME
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, desc, cast, Date
 from datetime import datetime
@@ -44,7 +45,7 @@ def _build_sales_base_query(
         query = query.filter(Sale.created_at >= start_date)
 
     if end_date:
-        query = query.filter(Sale.created_at <= end_date)
+        query = query.filter(Sale.created_at < end_date)
 
     return query
 
@@ -90,7 +91,7 @@ def sales_summary_service(
     if start_date:
         expenses_query = expenses_query.filter(Expense.date >= start_date)
     if end_date:
-        expenses_query = expenses_query.filter(Expense.date <= end_date)
+        expenses_query = expenses_query.filter(Expense.date < end_date)
     
     total_expenses = float(expenses_query.scalar() or 0)
 
@@ -99,7 +100,7 @@ def sales_summary_service(
     if start_date:
         cogs_query = cogs_query.filter(Sale.created_at >= start_date)
     if end_date:
-        cogs_query = cogs_query.filter(Sale.created_at <= end_date)
+        cogs_query = cogs_query.filter(Sale.created_at < end_date)
     
     total_cogs = float(cogs_query.scalar() or 0)
 
@@ -144,7 +145,7 @@ def top_products_service(
     if start_date:
         query = query.filter(Sale.created_at >= start_date)
     if end_date:
-        query = query.filter(Sale.created_at <= end_date)
+        query = query.filter(Sale.created_at < end_date)
 
     results = (
         query.group_by(SaleDetail.product_id, SaleDetail.product_name)
@@ -174,7 +175,7 @@ def daily_sales_service(
     validate_restaurant_access(db, restaurant_id, current_user)
 
     query = db.query(
-        cast(Sale.created_at, Date).label("date"),
+        cast(func.timezone(BUSINESS_TZ_NAME, func.timezone('UTC', Sale.created_at)), Date).label("date"),
         func.sum(Sale.total).label("total_revenue"),
         func.count(Sale.id).label("total_sales")
     ).filter(
@@ -186,11 +187,11 @@ def daily_sales_service(
         query = query.filter(Sale.created_at >= start_date)
 
     if end_date:
-        query = query.filter(Sale.created_at <= end_date)
+        query = query.filter(Sale.created_at < end_date)
 
     results = (
-        query.group_by(cast(Sale.created_at, Date))
-        .order_by(cast(Sale.created_at, Date))
+        query.group_by(cast(func.timezone(BUSINESS_TZ_NAME, func.timezone('UTC', Sale.created_at)), Date))
+        .order_by(cast(func.timezone(BUSINESS_TZ_NAME, func.timezone('UTC', Sale.created_at)), Date))
         .all()
     )
 
@@ -229,7 +230,7 @@ def sales_by_payment_method_service(
         query = query.filter(Sale.created_at >= start_date)
 
     if end_date:
-        query = query.filter(Sale.created_at <= end_date)
+        query = query.filter(Sale.created_at < end_date)
 
     results = (
         query.group_by(SalePayment.payment_method)
@@ -266,7 +267,7 @@ def orders_by_status_service(
         query = query.filter(Sale.created_at >= start_date)
 
     if end_date:
-        query = query.filter(Sale.created_at <= end_date)
+        query = query.filter(Sale.created_at < end_date)
 
     results = (
         query.group_by(Sale.status)

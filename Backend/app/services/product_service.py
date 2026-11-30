@@ -1,10 +1,9 @@
 from sqlalchemy.orm import Session
-from sqlalchemy import text
 from fastapi import HTTPException
 from datetime import datetime
 
 from app.models.product_model import Product
-from app.models.restaurant_model import Restaurant
+from app.core.tenant_policy import assert_restaurant_access
 from app.services.audit_service import (
     log_event,
     ACTION_PRICE_CHANGED,
@@ -13,24 +12,31 @@ from app.services.audit_service import (
 
 
 def _verify_product_permissions(db: Session, restaurant_id: int, current_user):
-    # Si es staff, verificamos que pertenezca al restaurante
-    is_staff = hasattr(current_user, "restaurant_id") and current_user.restaurant_id == restaurant_id
-    
-    # Si es dueño, verificamos que sea el propietario
-    is_owner = False
-    restaurant = db.query(Restaurant).filter(Restaurant.id == restaurant_id).first()
-    if restaurant and restaurant.owner_id == current_user.id:
-        is_owner = True
+    """Política central de tenant (dueño del restaurante o personal asignado a él)."""
+    assert_restaurant_access(db, restaurant_id, current_user, "gestionar productos")
 
-    if not (is_staff or is_owner):
+
+def _validar_margen(price, cost) -> None:
+    """
+    Antes TRG_VALIDATE_MARGIN (Oracle): no se permite guardar un plato cuyo
+    precio sea menor o igual a su costo — se vendería a pérdida garantizada.
+    Si no hay costo cargado (0/None) no se valida: falta el dato, no hay pérdida.
+    """
+    price = float(price or 0)
+    cost = float(cost or 0)
+    if cost > 0 and price > 0 and price <= cost:
         raise HTTPException(
-            status_code=403,
-            detail="No tienes permiso para gestionar productos en este restaurante"
+            status_code=400,
+            detail=(
+                f"El precio (${price:,.0f}) debe ser mayor al costo del plato (${cost:,.0f}). "
+                "Sube el precio o revisa la receta."
+            ),
         )
 
 
 def create_product_service(db: Session, product_data, current_user):
     _verify_product_permissions(db, product_data.restaurant_id, current_user)
+    _validar_margen(product_data.price, product_data.cost_price)
 
     new_product = Product(
         name=product_data.name,
@@ -49,6 +55,31 @@ def create_product_service(db: Session, product_data, current_user):
     db.refresh(new_product)
 
     return new_product
+
+
+def calcular_costo_real_plato(db: Session, product_id: int) -> float:
+    """
+    Calcula el costo real de un plato sumando el costo de sus ingredientes.
+    (Única fuente de verdad - Fase 2 Postgres)
+    """
+    from app.models.ingredient_model import RecipeItem, Ingredient
+
+    recipe_items = db.query(RecipeItem).filter(RecipeItem.product_id == product_id).all()
+    if not recipe_items:
+        return 0.0
+
+    ingredient_ids = [ri.ingredient_id for ri in recipe_items]
+    ingredients = db.query(Ingredient).filter(Ingredient.id.in_(ingredient_ids)).all()
+    ingredients_map = {ing.id: ing for ing in ingredients}
+
+    total_cost = 0.0
+    for ri in recipe_items:
+        ing = ingredients_map.get(ri.ingredient_id)
+        if ing:
+            cost_per_unit = float(ing.cost_per_unit) if ing.cost_per_unit is not None else 0.0
+            total_cost += float(ri.quantity_needed) * cost_per_unit
+
+    return total_cost
 
 
 def update_product_service(db: Session, product_id: int, product_data, current_user):
@@ -70,33 +101,25 @@ def update_product_service(db: Session, product_id: int, product_data, current_u
             commit=False,
         )
 
+    # Si el plato tiene receta, su costo real manda sobre el costo manual.
+    real_cost = calcular_costo_real_plato(db, product_id)
+    new_cost = real_cost if real_cost > 0 else product_data.cost_price
+
+    # Igual que el trigger original: se valida solo si cambió precio o costo,
+    # para no bloquear ediciones de nombre/foto de un plato ya existente.
+    cost_changed = round(float(new_cost or 0), 2) != round(float(product.cost_price or 0), 2)
+    if round(old_price, 2) != round(new_price, 2) or cost_changed:
+        _validar_margen(new_price, new_cost)
+
     product.name = product_data.name
     product.description = product_data.description
     product.price = product_data.price
-    product.cost_price = product_data.cost_price   # Módulo 1
-    # stock y min_stock eliminados — inventario via ingredientes
+    product.cost_price = new_cost
     product.category = product_data.category
     product.image_url = product_data.image_url
     product.last_updated = datetime.utcnow()
 
-    db.commit()
-
-    # Sincronizar cost_price con FN_COSTO_REAL_PLATO si el plato tiene receta
-    # (el trigger TRG_SYNC_PRODUCT_COST también lo hace al cambiar ingredientes)
-    try:
-        real_cost = db.execute(
-            text("SELECT PKG_INVENTARIO.FN_COSTO_REAL_PLATO(:pid) FROM DUAL"),
-            {"pid": product_id}
-        ).scalar()
-        if real_cost and float(real_cost) > 0:
-            db.execute(
-                text("UPDATE products SET cost_price = :cost WHERE id = :pid"),
-                {"cost": float(real_cost), "pid": product_id}
-            )
-            db.commit()
-    except Exception:
-        pass  # Si la función Oracle no está disponible, usamos cost_price manual
-
+    db.commit()   # una sola transacción: datos + costo + auditoría de precio
     db.refresh(product)
     return product
 

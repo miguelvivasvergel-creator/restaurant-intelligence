@@ -14,7 +14,7 @@ class User(Base):
     # M6: permite desactivar cuentas (dueño/gerente) sin borrarlas.
     active = Column(Boolean, nullable=False, default=True)
 
-    restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=True)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=True, index=True)
 
     restaurant = relationship(
         "Restaurant",

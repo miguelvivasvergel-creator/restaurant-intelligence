@@ -2,7 +2,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import asc, desc, func, text
 from typing import Optional
-from math import floor
 
 from app.db.session import get_db
 from app.models.product_model import Product
@@ -18,6 +17,7 @@ from app.services.product_service import (
 )
 from app.services.pricing_engine import _load_json
 from app.services.pizza_options import resolve_pizza_options
+from app.services.inventory_service import porciones_posibles
 
 router = APIRouter(prefix="/products", tags=["Products"])
 
@@ -30,42 +30,30 @@ def _calcular_stock_disponible(db: Session, product_id: int) -> int:
     """
     Calcula cuántas porciones de un plato se pueden preparar
     según la materia prima disponible (ingredientes) y la receta.
+    (Única fuente de verdad — Fase 2 Postgres. Sin llamadas a Oracle.)
 
-    Intenta usar la función Oracle FN_CALCULAR_STOCK_DISPONIBLE.
-    Si no está disponible, hace el cálculo equivalente en Python.
+    Algoritmo:
+      Para cada ingrediente de la receta:
+        porciones_posibles = floor(stock_actual / cantidad_requerida_por_unidad)
+      El stock disponible del producto = min(porciones_posibles de todos los ingredientes).
     """
-    try:
-        result = db.execute(
-            text("SELECT PKG_INVENTARIO.FN_CALCULAR_STOCK_DISPONIBLE(:pid) FROM DUAL"),
-            {"pid": product_id}
-        ).scalar()
-        return int(result or 0)
-    except Exception:
-        pass
-
-    # Fallback Python: cálculo equivalente sin función Oracle
     recipe_items = db.query(RecipeItem).filter(
         RecipeItem.product_id == product_id
     ).all()
 
     if not recipe_items:
-        return 0  # Sin receta = no hay stock disponible
+        return 0  # Sin receta = sin stock calculable
 
-    min_portions = None
+    ingredientes = {}
     for item in recipe_items:
         ingredient = db.query(Ingredient).filter(
             Ingredient.id == item.ingredient_id,
-            Ingredient.active == True
+            Ingredient.active == True  # noqa: E712
         ).first()
-
-        if not ingredient or float(item.quantity_needed) <= 0:
-            return 0  # Ingrediente inactivo o cantidad inválida
-
-        portions = floor(float(ingredient.stock_qty) / float(item.quantity_needed))
-        if min_portions is None or portions < min_portions:
-            min_portions = portions
-
-    return min_portions if min_portions is not None else 0
+        if not ingredient:
+            return 0  # Ingrediente inactivo o no encontrado -> no se puede producir
+        ingredientes[ingredient.id] = ingredient
+    return porciones_posibles(recipe_items, ingredientes)
 
 
 def _product_has_recipe(db: Session, product_id: int) -> bool:
@@ -111,9 +99,7 @@ def _stock_disponible_batch(db: Session, product_ids: list) -> dict:
     Calcula el stock disponible de MUCHOS productos en 2 queries (no una función
     Oracle por producto). Replica exactamente la lógica del fallback Python de
     `_calcular_stock_disponible`:
-      - sin receta -> 0
-      - algún ingrediente inactivo/inexistente o quantity_needed <= 0 -> 0
-      - si no, min(floor(stock_qty / quantity_needed)) sobre la receta
+      misma regla que `porciones_posibles` (inventory_service).
     """
     from collections import defaultdict
     result = {pid: 0 for pid in product_ids}
@@ -132,21 +118,7 @@ def _stock_disponible_batch(db: Session, product_ids: list) -> dict:
         by_product[it.product_id].append(it)
 
     for pid in product_ids:
-        recipe = by_product.get(pid)
-        if not recipe:
-            result[pid] = 0
-            continue
-        min_portions = None
-        invalid = False
-        for it in recipe:
-            ing = ingredients.get(it.ingredient_id)
-            if not ing or not ing.active or float(it.quantity_needed) <= 0:
-                invalid = True
-                break
-            portions = floor(float(ing.stock_qty) / float(it.quantity_needed))
-            if min_portions is None or portions < min_portions:
-                min_portions = portions
-        result[pid] = 0 if invalid else (min_portions if min_portions is not None else 0)
+        result[pid] = porciones_posibles(by_product.get(pid), ingredients)
     return result
 
 

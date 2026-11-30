@@ -1,27 +1,59 @@
-# NOTA IMPORTANTE:
-# Oracle Database NO se ejecuta como contenedor Docker en este proyecto.
-# En cambio, el backend se conecta a un servidor Oracle externo (remoto o local).
-# Las credenciales de conexión se configuran en el archivo .env en la carpeta Backend.
+# ──────────────────────────────────────────────────────────────────────────────
+# Entorno de DESARROLLO local: API + PostgreSQL + Redis.
 #
-# Para correr el backend localmente sin Docker:
-#   1. Crea el archivo Backend/.env con tu DATABASE_URL de Oracle
-#   2. Ejecuta: pip install -r requirements.txt
-#   3. Ejecuta: uvicorn app.main:app --reload
+#   docker compose up --build
+#
+# - Toma el resto de variables (SECRET_KEY, JWT_*, etc.) de Backend/.env,
+#   pero fuerza DATABASE_URL/REDIS_URL a los contenedores locales para que
+#   nunca se escriba por accidente en la base de Neon.
+# - Aplica las migraciones (alembic upgrade head) antes de levantar la API.
+# - Producción usa docker-compose.prod.yml / entrypoint.sh, no este archivo.
+# ──────────────────────────────────────────────────────────────────────────────
 
 services:
+  db:
+    image: postgres:16-alpine
+    container_name: rivelis-db
+    environment:
+      POSTGRES_USER: rivelis
+      POSTGRES_PASSWORD: rivelis_dev
+      POSTGRES_DB: rivelis
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rivelis -d rivelis"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: rivelis-redis
+    ports:
+      - "127.0.0.1:6379:6379"
+
   api:
-    build: .
+    build:
+      context: .
+      target: runner
     container_name: restaurant-api
+    env_file: .env
+    environment:
+      DATABASE_URL: "postgresql+psycopg2://rivelis:rivelis_dev@db:5432/rivelis"
+      REDIS_URL: "redis://redis:6379/0"
+      ENVIRONMENT: "development"
     ports:
       - "8000:8000"
-    environment:
-      # La DATABASE_URL debe apuntar a tu servidor Oracle.
-      # Formato: oracle+oracledb://USUARIO:PASSWORD@HOST:PUERTO/?service_name=NOMBRE_SERVICIO
-      # Reemplaza los valores de ejemplo con los reales de tu entorno.
-      DATABASE_URL: "oracle+oracledb://RESTAURANT_USER:TU_PASSWORD@TU_HOST_ORACLE:1521/?service_name=ORCL"
-      SECRET_KEY: "supersecretkey123"
-      ALGORITHM: "HS256"
-      ACCESS_TOKEN_EXPIRE_MINUTES: "60"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
     volumes:
       - .:/app
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+
+volumes:
+  pgdata:

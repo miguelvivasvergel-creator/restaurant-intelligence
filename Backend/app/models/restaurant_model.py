@@ -54,7 +54,7 @@ class Restaurant(Base):
     def has_whatsapp_token(self) -> bool:
         return bool(self.whatsapp_access_token)
 
-    owner_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    owner_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
 
     owner = relationship(
         "User",

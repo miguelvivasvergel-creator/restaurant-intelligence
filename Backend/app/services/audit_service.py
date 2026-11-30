@@ -79,13 +79,21 @@ def log_event(
             action=action,
             entity=entity,
             entity_id=entity_id,
-            # VARCHAR2(1000): truncar defensivamente para no reventar el insert
+            # VARCHAR(1000): truncar defensivamente para no reventar el insert
             detail=(detail or "")[:1000] or None,
             **describe_actor(actor),
         )
-        db.add(entry)
         if commit:
+            db.add(entry)
             db.commit()
+        else:
+            # SAVEPOINT: si el INSERT de auditoría falla, solo se revierte el
+            # savepoint y la transacción del caller sigue viva (en Postgres un
+            # error sin savepoint aborta TODA la transacción). Si el caller
+            # luego hace rollback, el evento se revierte con ella.
+            with db.begin_nested():
+                db.add(entry)
+                db.flush()
     except Exception as e:
         logger.warning(f"AUDIT: no se pudo registrar evento '{action}' (rest {restaurant_id}): {e}")
         if commit:

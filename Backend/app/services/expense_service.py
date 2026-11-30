@@ -52,7 +52,7 @@ def get_expenses_service(
     if start_date:
         query = query.filter(Expense.date >= start_date)
     if end_date:
-        query = query.filter(Expense.date <= end_date)
+        query = query.filter(Expense.date < end_date)
         
     return query.order_by(Expense.date.desc()).all()
 

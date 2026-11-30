@@ -1,4 +1,5 @@
 import logging
+import os
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Request, Header, Response
 from fastapi.security import OAuth2PasswordRequestForm
@@ -26,6 +27,17 @@ from app.core.exceptions import (
 logger = logging.getLogger("app.routers.auth")
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
+
+# Frontend (Vercel) y API (Render) viven en sitios distintos: con SameSite=lax el
+# navegador no manda la cookie de refresh en las peticiones del frontend y la
+# sesión muere al expirar el access token. En producción va SameSite=None+Secure.
+# COOKIE_SAMESITE permite forzarlo (p.ej. "lax" si ambos comparten dominio).
+_COOKIE_SAMESITE = os.getenv(
+    "COOKIE_SAMESITE",
+    "none" if os.getenv("ENVIRONMENT", "development").lower() == "production" else "lax",
+).lower()
+if _COOKIE_SAMESITE not in ("lax", "strict", "none"):
+    _COOKIE_SAMESITE = "lax"
 
 # ==========================================
 # REGISTRO DE USUARIO (DUEÑO)
@@ -76,7 +88,7 @@ async def login(
                 value=result["refresh_token"],
                 httponly=True,
                 secure=True,
-                samesite="lax",
+                samesite=_COOKIE_SAMESITE,
                 max_age=7 * 24 * 60 * 60  # 7 days
             )
         return result
@@ -127,7 +139,7 @@ async def staff_login(
                 value=result["refresh_token"],
                 httponly=True,
                 secure=True,
-                samesite="lax",
+                samesite=_COOKIE_SAMESITE,
                 max_age=7 * 24 * 60 * 60
             )
         return result
@@ -179,7 +191,7 @@ async def refresh_token(
                 value=result["refresh_token"],
                 httponly=True,
                 secure=True,
-                samesite="lax",
+                samesite=_COOKIE_SAMESITE,
                 max_age=7 * 24 * 60 * 60
             )
         return result
@@ -220,8 +232,8 @@ async def logout(
         )
         
     if response:
-        response.delete_cookie("refresh_token")
-        response.delete_cookie("staff_refresh_token")
+        for name in ("refresh_token", "staff_refresh_token"):
+            response.delete_cookie(name, httponly=True, secure=True, samesite=_COOKIE_SAMESITE)
         
     return {"message": "Sesión finalizada y revocada con éxito."}
 

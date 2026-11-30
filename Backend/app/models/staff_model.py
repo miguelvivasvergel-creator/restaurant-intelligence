@@ -7,7 +7,7 @@ class Staff(Base):
     __tablename__ = "staff"
 
     id = Column(Integer, Identity(start=1), primary_key=True)  # Oracle requiere Identity para autoincremento
-    restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=False)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=False, index=True)
     
     name = Column(String(150), nullable=False)
     role = Column(String(50), nullable=False)  # Mesero, Cajero, Cocina, Domicilio
@@ -30,8 +30,8 @@ class StaffShift(Base):
     __tablename__ = "staff_shifts"
 
     id = Column(Integer, Identity(start=1), primary_key=True)
-    staff_id = Column(Integer, ForeignKey("staff.id"), nullable=False)
-    restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=False)
+    staff_id = Column(Integer, ForeignKey("staff.id"), nullable=False, index=True)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=False, index=True)
     
     start_time = Column(DateTime, nullable=False, default=datetime.utcnow)
     end_time = Column(DateTime, nullable=True)

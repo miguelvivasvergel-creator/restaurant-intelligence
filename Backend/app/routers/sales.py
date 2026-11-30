@@ -31,6 +31,7 @@ from app.schemas.sale_schema import (
     AddPaymentRequest
 )
 from app.core.security import require_employee, require_cashier, require_sales_staff
+from app.core.business_time import normalize_range
 
 router = APIRouter(prefix="/sales", tags=["Sales"])
 
@@ -113,6 +114,8 @@ def get_sales(
     db: Session = Depends(get_db),
     current_user = Depends(require_employee)
 ):
+    # Fechas del cliente (hora local del negocio) -> UTC naive [inicio, fin)
+    start_date, end_date = normalize_range(start_date, end_date)
     sales = get_sales_service(
         db=db,
         restaurant_id=restaurant_id,
@@ -383,6 +386,8 @@ def sales_summary(
     db: Session = Depends(get_db),
     current_user = Depends(require_cashier)
 ):
+    # Fechas del cliente (hora local del negocio) -> UTC naive [inicio, fin)
+    start_date, end_date = normalize_range(start_date, end_date)
     return sales_summary_service(db, restaurant_id, current_user, start_date, end_date)
 
 
@@ -404,6 +409,8 @@ def daily_sales(
     db: Session = Depends(get_db),
     current_user = Depends(require_cashier)
 ):
+    # Fechas del cliente (hora local del negocio) -> UTC naive [inicio, fin)
+    start_date, end_date = normalize_range(start_date, end_date)
     return daily_sales_service(db, restaurant_id, current_user, start_date, end_date)
 
 
@@ -416,6 +423,8 @@ def dashboard(
     db: Session = Depends(get_db),
     current_user = Depends(require_cashier)
 ):
+    # Fechas del cliente (hora local del negocio) -> UTC naive [inicio, fin)
+    start_date, end_date = normalize_range(start_date, end_date)
     return dashboard_service(
         db,
         restaurant_id,

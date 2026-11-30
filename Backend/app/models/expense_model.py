@@ -7,9 +7,9 @@ class Expense(Base):
     __tablename__ = "expenses"
 
     id = Column(Integer, Identity(start=1), primary_key=True)  # Oracle requiere Identity para autoincremento
-    restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=False)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
-    staff_id = Column(Integer, ForeignKey("staff.id"), nullable=True)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    staff_id = Column(Integer, ForeignKey("staff.id"), nullable=True, index=True)
 
     category = Column(String(50), nullable=False)  # Nomina, Insumos, Servicios, Renta, Otros
     amount = Column(Float, nullable=False)

@@ -56,9 +56,9 @@ class IngredientResponse(BaseModel):
     supplier_phone: Optional[str] = None
     track_inventory: bool
     active: bool
-    last_updated: Optional[date] = None
-    created_at: Optional[date] = None
-    # Campos del semáforo (se calculan en el endpoint usando VW_INVENTARIO_ESTADO)
+    last_updated: Optional[datetime] = None
+    created_at: Optional[datetime] = None
+    # Campos del semáforo (se calculan en inventory_service.estado_inventario)
     estado: Optional[str] = None          # OK | PRECAUCION | BAJO | AGOTADO
     alertas_activas: Optional[int] = None
 
@@ -102,7 +102,7 @@ class RecipeResponse(BaseModel):
     product_name: str
     product_price: float
     items: List[RecipeItemResponse]
-    # Costo total real = suma de todos los ítems (= FN_COSTO_REAL_PLATO)
+    # Costo total real = suma de todos los ítems (product_service.calcular_costo_real_plato)
     costo_real_plato: float
     # Margen calculado = (price - costo) / price * 100
     margen_pct: Optional[float] = None
@@ -132,7 +132,7 @@ class IngredientMovementResponse(BaseModel):
     unit_cost: Optional[float] = None
     supplier_name: Optional[str] = None
     notes: Optional[str] = None
-    created_at: Optional[date] = None
+    created_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True
@@ -151,20 +151,20 @@ class InventoryAlertResponse(BaseModel):
     min_qty: Optional[float] = None
     alert_type: str   # LOW_STOCK | OUT_OF_STOCK
     resolved: bool
-    resolved_at: Optional[date] = None
+    resolved_at: Optional[datetime] = None
     notes: Optional[str] = None
-    created_at: Optional[date] = None
+    created_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# ESTADO DEL INVENTARIO (desde VW_INVENTARIO_ESTADO)
+# ESTADO DEL INVENTARIO (semáforo)
 # ─────────────────────────────────────────────────────────────────────────────
 
 class InventoryStatusResponse(BaseModel):
-    """Vista semáforo del inventario. Directamente de VW_INVENTARIO_ESTADO."""
+    """Vista semáforo del inventario (AGOTADO / BAJO / PRECAUCION / OK)."""
     ingredient_id: int
     nombre: str
     unidad: str
@@ -173,7 +173,7 @@ class InventoryStatusResponse(BaseModel):
     costo_por_unidad: float
     valor_inventario: float
     proveedor: Optional[str] = None
-    last_updated: Optional[date] = None
+    last_updated: Optional[datetime] = None
     estado: str        # OK | PRECAUCION | BAJO | AGOTADO
     alertas_activas: int
     usado_en_platos: int

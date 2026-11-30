@@ -9,6 +9,13 @@ WORKERS=${GUNICORN_WORKERS:-4}
 PORT=${PORT:-8000}
 TIMEOUT=${GUNICORN_TIMEOUT:-120}
 
+# ── MIGRACIONES ──────────────────────────────────────────────────────────────
+# Se aplican UNA vez aquí, antes de los workers, para que 4 procesos no
+# intenten migrar a la vez. Si falla, el contenedor no arranca (set -e):
+# mejor caído que sirviendo con un esquema incompleto.
+echo "Aplicando migraciones de base de datos (alembic upgrade head)..."
+alembic upgrade head
+
 echo "Iniciando FastAPI con Gunicorn ($WORKERS workers) en el puerto $PORT..."
 
 # ── PRODUCCIÓN SEGURA ────────────────────────────────────────────────────────

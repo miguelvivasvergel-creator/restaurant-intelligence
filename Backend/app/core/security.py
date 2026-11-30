@@ -135,7 +135,9 @@ def decode_token(token: str, expected_type: str = "access") -> dict:
         # Validación de tipo de token
         typ = payload.get("typ")
         if typ != expected_type:
-            raise InvalidTokenException(f"Tipo de token inválido. Se esperaba '{expected_type}', se obtuvo '{typ}'")
+            # El detalle va al log, no al cliente (no revelar los tipos de token).
+            logger.warning(f"SECURITY: tipo de token inesperado (esperado={expected_type}, recibido={typ})")
+            raise InvalidTokenException("Token inválido.")
             
         return payload
         
