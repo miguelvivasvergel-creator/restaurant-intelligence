@@ -1574,7 +1574,7 @@ const Orders = ({ isComponent = false }) => {
               </div>
               <div style={styles.proofModalBody}>
                 <img
-                  src={proofModalImage.startsWith("http") ? proofModalImage : `http://localhost:8000${proofModalImage}`}
+                  src={proofModalImage.startsWith("http") ? proofModalImage : `${import.meta.env.VITE_API_URL || "http://localhost:8000"}${proofModalImage}`}
                   alt="Comprobante de pago"
                   style={styles.proofImage}
                 />
